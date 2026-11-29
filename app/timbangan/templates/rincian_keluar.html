@@ -18,7 +18,7 @@
     <div class="dk-sebar"><h2>{{ trx.nomor_polisi or trx.kode }}</h2></div>
     <p class="bantu">{{ trx.kode }} · {{ trx.tanggal|tgl(true) }}<br>Pengiriman · Keluar · Sopir {{ trx.nama_sopir or 'Belum tercatat' }}</p>
     <p>{{ ringkasan_pengiriman(keluar.data) or b.pihak_tampil }} · satu perjalanan</p>
-    <div class="rd-weight"><span>Berat barang seluruh truk setelah tara</span><strong>{{ trx.berat_barang_kg|kg if final and trx.berat_barang_kg is not none else 'Hasil akhir belum tersedia' }}</strong></div>
+    <div class="rd-weight"><span>Berat barang seluruh truk setelah tara</span><strong>{{ trx.berat_barang_kg|kg_hasil_tampilan if final and trx.berat_barang_kg is not none else 'Hasil akhir belum tersedia' }}</strong></div>
   <section class="kartu dk-integrasi" data-status-produksi="{{ keluar.produksi.kode }}">
     <h2 class="rd-shipping-title">Status timbang dan pengiriman</h2>
     <dl class="rd-shipping-status" data-status-timbang-pengiriman><div><dt>Penimbangan · TeraFlow</dt><dd>{{ keluar.tahap_pengiriman.timbang }}</dd></div><div><dt>Verifikasi pengiriman · PadiFlow</dt><dd>{{ keluar.tahap_pengiriman.verifikasi }}</dd></div></dl>

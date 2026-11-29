@@ -101,7 +101,9 @@ def ringkas_aturan(aturan: logic.AturanJenis) -> str:
 
 
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+from .label_bobot import kg_hasil_tampilan
 templates.env.filters.update({
+    "kg_hasil_tampilan": kg_hasil_tampilan,
     "angka": fmt.angka, "angka_rinci": fmt.angka_rinci, "kg": fmt.kg, "kg_tanda": fmt.kg_tanda,
     "persen": fmt.persen, "ton": fmt.ton, "tgl": fmt.tgl,
     "tgl_jam": fmt.tgl_jam, "iso": fmt.iso, "jam": fmt.jam,
