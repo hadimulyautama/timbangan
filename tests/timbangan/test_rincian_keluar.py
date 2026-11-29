@@ -183,7 +183,7 @@ async def test_hasil_nol_sah_berbeda_dengan_pembanding_historis_belum_ada(klien)
         assert d['acuan'] is None and t.berat_barang_kg==0
     await login(klien)
     r=await klien.get(f'/timbangan/transaksi/{tid}')
-    assert '<strong>0 kg</strong>' in r.text
+    assert '<strong>0,00 kg</strong>' in r.text
     assert '<span>Total acuan muatan</span><b>Belum tersedia</b>' in r.text
     assert 'Tanpa pembanding; selisih belum tersedia.' in r.text
 
