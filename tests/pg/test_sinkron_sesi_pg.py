@@ -19,7 +19,7 @@ async def test_sesi_sinkron_dan_POST_tetap_menolak_token_tidak_sah(mesin,klien,c
             else:actor.token_version+=1
             await db.commit()
     before=await snapshot(mesin);cookie={'Cookie':NAMA_COOKIE+'='+token}
-    assert (await klien.get('/timbangan/kiriman/sesi',headers=cookie,follow_redirects=False)).status_code==303
+    assert (await klien.get('/timbangan/kiriman/sesi',headers=cookie,follow_redirects=False)).status_code==401
     key=str(uuid4());headers={**cookie,'X-Timbangan-Kiriman':key,'X-Timbangan-Akun':str(aid)}
     response=await klien.post('/timbangan/timbang/GABAH_BASAH',headers=headers,data={'kunci':key,'berat_kg':'15000'},follow_redirects=False)
     assert response.status_code==401 and not response.json()['tersimpan']
