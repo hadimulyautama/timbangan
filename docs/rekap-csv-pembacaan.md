@@ -1,16 +1,16 @@
 # Pembacaan ekspor Rekap
 
 Ekspor CSV hanya memakai kolom snapshot tiket dan ringkasan pihak native.
-Foto, muatan dan langkah timbang tidak dipakai oleh21kolom ekspor. Memuat
+Foto, muatan dan langkah timbang tidak dipakai oleh 21 kolom ekspor. Memuat
 relasi tersebut secara otomatis menambah query dan materialisasi objek tanpa
 mengubah isi file.
 
 `daftar_transaksi` mempertahankan pembacaan relasi sebagai default untuk layar
 dan pemanggil lama. Hanya rute CSV meminta `muat_relasi=False`; akses relasi
 yang tidak dimuat akan gagal terang-terangan, bukan menambah query tersembunyi.
-Filter periode, status, urutan, batas10.000baris, snapshot bobot, ringkasan
+Filter periode, status, urutan, batas 10.000 baris, snapshot bobot, ringkasan
 pengiriman hidup, format waktu dan perlindungan formula CSV tetap native.
-Tidak ada perubahan izin, penulis transaksi, perangkat, cache, APIwire atau
+Tidak ada perubahan izin, penulis transaksi, perangkat, cache, kontrak API atau
 migrasi. Rekap biasa dan SSE tidak berubah.
 
 Uji PostgreSQL: `test_csv_relasi.py` menjaga byte yang sama dengan pembaca
