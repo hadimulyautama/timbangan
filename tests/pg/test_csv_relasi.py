@@ -32,7 +32,10 @@ async def test_csv_identik_tanpa_relasi_dan_pembaca_layar_tetap_lengkap(mesin,kl
     async with mesin() as db:
         baris=await service.daftar_transaksi(db,service.FilterTransaksi(dari=DARI,sampai=SAMPAI))
         foto=next(b.trx for b in baris if b.trx.kode=='UJB-000007').foto
-        assert len(foto)==1 and foto[0].konten==b'FOTO-SINTETIS'*1024
+        assert len(foto)==1 and foto[0].nama_file=='sintetis.jpg'
+        # Konten memang deferred pada model native; akses byte perlu await.
+        await db.refresh(foto[0],attribute_names=['konten'])
+        assert foto[0].konten==b'FOTO-SINTETIS'*1024
     staff={'Cookie':NAMA_COOKIE+'='+buat_token(data['akun'][2].id)}
     assert (await klien.get(path,headers=staff)).status_code==403
     assert await snapshot(mesin)==before
