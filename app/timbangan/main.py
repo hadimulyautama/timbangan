@@ -21,7 +21,7 @@ from __future__ import annotations
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.responses import RedirectResponse
 
 from app.timbangan.web import PREFIX, pasang
@@ -76,7 +76,7 @@ async def akar():
 
 
 @app.get("/health")
-async def health() -> dict:
+async def health(response: Response = None) -> dict:
     """Kesehatan, termasuk apakah SKEMA-nya selaras dengan kode ini.
 
     X-03 membuat migrasi 0027–0029 terlewat diam-diam, sehingga setiap kueri
@@ -84,14 +84,13 @@ async def health() -> dict:
     tetap "ok". Pos timbang menyala, tak bisa dipakai, dan tak ada satu tanda
     pun yang menyebut sebabnya. Temuan QA X-04.
     """
+    if response is not None:response.headers['Cache-Control']='no-store'
     from app.timbangan.skema import keadaan
 
+    from app.timbangan.identitas_build import identitas
     skema = await keadaan()
-    return {
-        "status": "ok" if skema["selaras"] else "skema-tidak-selaras",
-        "skema": skema,
-        "modul": "timbangan",
-    }
+    return dict(identitas(),status="ok" if skema["selaras"] else "skema-tidak-selaras",
+        skema=skema,modul="timbangan")
 
 
 from app.performa import PerformaMiddleware
