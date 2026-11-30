@@ -10,7 +10,7 @@ JS = Path(__file__).resolve().parents[2]/'app/timbangan/static/app.js'
 NODE = shutil.which('node')
 
 
-@pytest.mark.parametrize('case', ['first','same','inflight','input','dirty','queue','hidden','failure','redirect','account','url'])
+@pytest.mark.parametrize('case', ['first','same','inflight','continuous','input','dirty','queue','hidden','failure','redirect','account','url'])
 def test_first_marker_requires_verified_content(case):
     if NODE is None:
         pytest.skip('Node diperlukan untuk menjalankan controller JavaScript')
@@ -56,8 +56,17 @@ function answer(i,content='fresh',extra={}){calls[i].resolve({ok:true,redirected
   }else assert.equal(calls.length,1,'first valid marker must check SSR content');
   if(scenario==='inflight'){
     push('two');assert.equal(calls.length,1);answer(0,'obsolete');await flush();
-    assert.equal(root.innerHTML,'old','older response must not apply');assert.equal(calls.length,2);
+    assert.equal(root.innerHTML,'obsolete','single-flight snapshot must make progress');assert.equal(calls.length,2);
     answer(1,'latest');await flush();assert.equal(root.innerHTML,'latest');tick();assert.equal(calls.length,2);return;
+  }
+  if(scenario==='continuous'){
+    for(let i=0;i<4;i++){
+      push('during-'+i);assert.equal(calls.length,i+1,'no overlapping GET');
+      answer(i,'snapshot-'+i);await flush();
+      assert.equal(root.innerHTML,'snapshot-'+i,'continuous changes must not starve UI');
+      assert.equal(calls.length,i+2,'one pending read, not a fan-out');
+    }
+    answer(4,'latest');await flush();tick();assert.equal(root.innerHTML,'latest');assert.equal(calls.length,5);return;
   }
   if(scenario==='failure')calls[0].reject(new Error('fixture network failure'));
   else if(scenario==='redirect')calls[0].resolve({ok:true,redirected:true});

@@ -1317,6 +1317,7 @@
       if (membacaIsi || !bolehSegar()) { return; }
       membacaIsi = true;
       var perubahanDibaca = perubahanIsi;
+      var isiSah = false;
       var alamatSegar = location.href, akunSegar = badan.dataset.akunId;
       var sekarang = document.querySelector('.bingkai');
       if (!sekarang) { membacaIsi=false; return; }
@@ -1327,7 +1328,7 @@
       fetch(location.href, { credentials: 'same-origin', cache: 'no-store' })
         .then(function (r) { return r.ok && !r.redirected ? r.text() : null; })
         .then(function (teks) {
-          if (!teks || location.href !== alamatSegar || perubahanIsi !== perubahanDibaca) { return; }
+          if (!teks || location.href !== alamatSegar) { return; }
           // Diperiksa LAGI: orangnya bisa mulai mengetik tepat selagi
           // permintaan ini di jalan.
           if (!bolehSegar()) { return; }
@@ -1336,6 +1337,10 @@
           if (baru) baru.querySelectorAll('[data-luring-panel]').forEach(function (e) { e.remove(); });
           if (!baru) { return; }
           if (!doc.body || doc.body.dataset.akunId !== akunSegar || !window.KEADAAN_BACA) return;
+          // Hanya satu GET aktif: snapshot sah ini belum dapat ditimpa oleh
+          // respons GET yang lebih baru. Tetap tampilkan kemajuan saat marker
+          // terus berubah; kebutuhan marker berikutnya belum dianggap selesai.
+          isiSah = true;
           if (baru.innerHTML === lama) {
             isiDiperiksa = Math.max(isiDiperiksa, perubahanDibaca);
             return;
@@ -1352,7 +1357,7 @@
           membacaIsi=false;
           // Gabungkan perubahan selama GET menjadi satu pemeriksaan lanjutan.
           // Kegagalan tanpa marker baru menunggu denyut, bukan retry berputar.
-          if (perubahanIsi > perubahanDibaca) { setTimeout(periksaIsi, 0); }
+          if (isiSah && perubahanIsi > perubahanDibaca) { setTimeout(periksaIsi, 0); }
         });
     }
 
