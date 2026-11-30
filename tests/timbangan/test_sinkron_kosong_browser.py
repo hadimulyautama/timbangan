@@ -37,7 +37,10 @@ async def test_sinkron_kosong_tanpa_baca_sesi_dan_kiriman_tetap_dijaga(browser_n
             if case!='kosong':
                 await page.evaluate('''async c=>{
                   const db=await new Promise((ok,no)=>{const r=indexedDB.open('timbangan-luring-v2');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
-                  await new Promise((ok,no)=>{const t=db.transaction('kiriman','readwrite');t.objectStore('kiriman').put({kunci:'22222222-2222-4222-8222-222222222222',akun:c==='akun_lain'?'2':'1',jalur:'/timbangan/tiket/1',status:c==='terkirim'?'terkirim':'menunggu',created:1,label:'Fixture',waktu:new Date().toISOString(),data:[['kunci','22222222-2222-4222-8222-222222222222'],['berat_kg','5100']],lease:0});t.oncomplete=ok;t.onerror=()=>no(t.error)});db.close();
+                  await new Promise((ok,no)=>{const t=db.transaction('kiriman','readwrite');let row={kunci:'22222222-2222-4222-8222-222222222222',akun:c==='akun_lain'?'2':'1',jalur:'/timbangan/tiket/1',status:'menunggu',created:1,label:'Fixture',waktu:new Date().toISOString(),data:[['kunci','22222222-2222-4222-8222-222222222222'],['berat_kg','5100']],lease:0};
+                  // Native completed receipts already discard their payload.
+                  if(c==='terkirim')row={kunci:row.kunci,akun:'1',status:'terkirim',tujuan:null,peringatan:null,pesan:null};
+                  t.objectStore('kiriman').put(row);t.oncomplete=ok;t.onerror=()=>no(t.error)});db.close();
                 }''',case)
             before=await page.evaluate('window.timbanganLuring.antrean()')
             for _ in range(3):await page.evaluate('window.timbanganLuring.sinkronkan()')
