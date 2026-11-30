@@ -9,7 +9,7 @@ pytestmark=pytest.mark.asyncio
 
 @pytest.mark.parametrize('case',['kedaluwarsa','nonaktif','versi_naik'])
 async def test_sesi_sinkron_dan_POST_tetap_menolak_token_tidak_sah(mesin,klien,case):
-    fixture=await isi(mesin,3);aid=fixture['akun'][2].id;token=buat_token(aid)
+    fixture=await isi(mesin,30);aid=fixture['akun'][2].id;token=buat_token(aid)
     assert (await klien.get('/timbangan/kiriman/sesi',headers={'Cookie':NAMA_COOKIE+'='+token})).json()=={'akun_id':aid}
     if case=='kedaluwarsa':token=buat_token(aid,hari=-1)
     else:
