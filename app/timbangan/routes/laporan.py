@@ -85,7 +85,7 @@ async def _halaman(request, db, tab_awal="rekap"):
                jumlah_pemeriksaan_terbuka=jumlah_pemeriksaan_terbuka,
                kembali=f"{PREFIX}/")
     if tab == "rekap":
-        ctx["ringkasan"] = await service.ringkasan_dashboard(db, f)
+        ctx["ringkasan"] = await service.ringkasan_dashboard(db, f, tanggal_literal=True)
         ctx["perlu_periksa"] = await service.daftar_transaksi(
             db, service.FilterTransaksi(
                 dari=dari, sampai=sampai,

@@ -4191,13 +4191,17 @@ class FilterTransaksi:
     petugas_id: int | None = None
 
 
-def _terapkan_filter(q, f: FilterTransaksi):
+def _terapkan_filter(q, f: FilterTransaksi, *, tanggal_literal: bool = False):
     if not f.sertakan_void:
         q = q.where(TimbanganTransaksi.status_transaksi == TRX_AKTIF)
     if f.dari:
-        q = q.where(TimbanganTransaksi.tanggal >= f.dari)
+        q = q.where(TimbanganTransaksi.tanggal >= (
+            literal(f.dari, literal_execute=True)
+            if tanggal_literal and type(f.dari) is date else f.dari))
     if f.sampai:
-        q = q.where(TimbanganTransaksi.tanggal <= f.sampai)
+        q = q.where(TimbanganTransaksi.tanggal <= (
+            literal(f.sampai, literal_execute=True)
+            if tanggal_literal and type(f.sampai) is date else f.sampai))
     if f.supplier_id:
         q = q.where(TimbanganTransaksi.supplier_id == f.supplier_id)
     if f.arah:
@@ -4528,8 +4532,13 @@ async def daftar_pemeriksaan_terbuka(db: AsyncSession) -> list[BarisTransaksi]:
 
 
 async def ringkasan_dashboard(
-    db: AsyncSession, f: FilterTransaksi
+    db: AsyncSession, f: FilterTransaksi, *, tanggal_literal: bool = False,
 ) -> RingkasanDashboard:
+    # Hanya laporan periode yang opt-in. Tanggal hasil parse menjadi literal
+    # bertipe Date melalui compiler SQLAlchemy, bukan teks masukan pengguna.
+    # Dengan periode terlihat planner, prepared generic plan tidak menebak
+    # rentang 31 hari/365 hari sebagai rentang sempit yang sama. Tidak ada
+    # perubahan plan_cache_mode, cache driver atau filter/rumus lainnya.
     # Satu lintasan dan satu perjalanan database untuk seluruh ringkasan.
     # Pemeriksaan terbuka tetap global, sebagaimana rumus sebelumnya.
     t = TimbanganTransaksi
@@ -4546,7 +4555,7 @@ async def ringkasan_dashboard(
         func.coalesce(func.sum(case((masuk_syarat, t.berat_barang_kg), else_=0)), 0).label("masuk"),
         func.coalesce(func.sum(case((keluar_syarat, t.berat_barang_kg), else_=0)), 0).label("keluar"),
         lembar.label("lembar"),
-    ).select_from(t), f))).one()
+    ).select_from(t), f, tanggal_literal=tanggal_literal))).one()
     masuk, keluar = float(hasil.masuk), float(hasil.keluar)
     return RingkasanDashboard(
         jumlah=hasil.jumlah, tiket_terbuka=hasil.terbuka,
