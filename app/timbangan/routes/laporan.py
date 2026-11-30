@@ -128,7 +128,8 @@ async def ekspor(
     """Ekspor CSV — tanpa satu pun kolom harga, sama seperti seluruh modul."""
     dari, sampai = _rentang(request.query_params)
     baris = await service.daftar_transaksi(
-        db, service.FilterTransaksi(dari=dari, sampai=sampai), batas=10_000
+        db, service.FilterTransaksi(dari=dari, sampai=sampai), batas=10_000,
+        muat_relasi=False,
     )
 
     buf = io.StringIO()

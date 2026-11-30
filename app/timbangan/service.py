@@ -4276,7 +4276,8 @@ class BarisTransaksi:
 
 
 async def daftar_transaksi(
-    db: AsyncSession, f: FilterTransaksi, *, batas: int = 100, offset: int = 0
+    db: AsyncSession, f: FilterTransaksi, *, batas: int = 100, offset: int = 0,
+    muat_relasi: bool = True,
 ) -> list[BarisTransaksi]:
     q = _terapkan_filter(
         # Nama pihak diambil dari tabel mana pun yang terisi: supplier untuk
@@ -4290,6 +4291,10 @@ async def daftar_transaksi(
     ).order_by(
         TimbanganTransaksi.tanggal.desc(), TimbanganTransaksi.id.desc()
     ).limit(batas).offset(offset)
+    if not muat_relasi:
+        # CSV membaca snapshot kolom tiket, bukan foto/muatan/langkah timbang.
+        # Larang lazy load agar kolom baru tidak diam-diam menambah query.
+        q = q.options(raiseload("*"))
     from app.timbangan.pengiriman import ringkasan_hidup
     return await ringkasan_hidup(db, [BarisTransaksi(trx=t, supplier_nama=n) for t, n in (await db.execute(q)).all()])
 
