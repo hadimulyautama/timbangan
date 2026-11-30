@@ -407,10 +407,13 @@
     if (berjalan || !navigator.onLine || !siap) return;
     berjalan = true;
     try {
+      // Sesi diperiksa hanya bila ada kiriman milik akun ini. Layar baca
+      // dengan antrean kosong tidak perlu bertanya ke server tiap 15 detik.
+      var rows = (await baca('kiriman')).filter(function (r) { return r.akun === akun && r.status !== 'terkirim'; }).sort(function (a,b) { return a.created-b.created; });
+      if (!rows.length) return;
       var session = await fetch(PREFIX + '/kiriman/sesi', { credentials: 'same-origin', cache: 'no-store', redirect: 'error' });
       if (!session.ok) { tampilkanPesan('Sesi perlu diperiksa. Isian tetap di perangkat; masuk kembali untuk menyinkronkan.'); return; }
       if (String((await session.json()).akun_id) !== akun) { tampilkanPesan('Akun yang sedang masuk berbeda. Kiriman tetap milik akun pembuatnya dan belum dikirim.'); return; }
-      var rows = (await baca('kiriman')).filter(function (r) { return r.akun === akun && r.status !== 'terkirim'; }).sort(function (a,b) { return a.created-b.created; });
       var terhalang = new Set();
       function ketergantungan(r) {
         // Bacaan lanjutan tiket/partai yang SAMA tetap berurutan. Formulir
