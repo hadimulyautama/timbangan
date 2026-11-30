@@ -39,7 +39,7 @@ def test_ada_pemicu_penyegaran():
     assert "addEventListener('visibilitychange'" in JS, "kembali ke depan"
     assert "addEventListener('pageshow'" in JS, "simpanan maju-mundur peramban"
     # Denyut kini jalur kedua: hanya bertanya bila kanal dorong tak hidup.
-    assert "setInterval(function () { if (jalur !== 'sse') { periksa(); } }" in JS, "denyut untuk layar yang tergeletak"
+    assert "if (jalur !== 'sse') { periksa(); }" in JS, "denyut untuk layar yang tergeletak"
 
 
 def test_denyut_hanya_saat_terlihat():

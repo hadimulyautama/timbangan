@@ -1220,6 +1220,11 @@
      * pengalihan ke halaman masuk ditafsirkan sebagai "ada perubahan",
      * layarnya akan memuat ulang tanpa henti. */
     var penanda = null;
+    // Marker pertama belum membuktikan HTML awal sudah memuat commit itu.
+    // Catat pemeriksaan yang belum selesai, termasuk bila input sedang aktif
+    // atau jaringan gagal. Nomor baru tidak boleh diakui oleh GET yang lama.
+    var perubahanIsi = 0;
+    var isiDiperiksa = 0;
 
     function tanyaPenanda() {
       return fetch(PREFIX + '/keadaan', { credentials: 'same-origin', cache: 'no-store' })
@@ -1254,7 +1259,7 @@
 
     function tawarkanPerubahan() { periksaIsi(); }
 
-    function adaPerubahan() { periksaIsi(); }
+    function adaPerubahan() { perubahanIsi++; periksaIsi(); }
 
     function periksa() {
       if (!bolehSegar()) { return; }
@@ -1262,7 +1267,8 @@
       tanyaPenanda().then(function (p) {
         var sama = (p !== null && penanda !== null && p === penanda);
         if (p !== null) { penanda = p; }
-        if (!sama) { periksaIsi(); }   // tak sama: baru halamannya diambil
+        if (!sama) { adaPerubahan(); }
+        else if (isiDiperiksa < perubahanIsi) { periksaIsi(); }
       });
     }
 
@@ -1286,7 +1292,7 @@
         statistik.dorongan++;
         if (j.versi && VERSI_JALAN && String(j.versi) !== VERSI_JALAN) { tawarkanVersi(); }
         var p = String(j.n);
-        if (penanda !== null && p !== penanda) { adaPerubahan(); }
+        if (penanda === null || p !== penanda) { adaPerubahan(); }
         penanda = p;
       };
       es.onerror = function () {
@@ -1310,6 +1316,7 @@
     function periksaIsi() {
       if (membacaIsi || !bolehSegar()) { return; }
       membacaIsi = true;
+      var perubahanDibaca = perubahanIsi;
       var alamatSegar = location.href, akunSegar = badan.dataset.akunId;
       var sekarang = document.querySelector('.bingkai');
       if (!sekarang) { membacaIsi=false; return; }
@@ -1320,28 +1327,41 @@
       fetch(location.href, { credentials: 'same-origin', cache: 'no-store' })
         .then(function (r) { return r.ok && !r.redirected ? r.text() : null; })
         .then(function (teks) {
-          if (!teks || location.href !== alamatSegar) { return; }
+          if (!teks || location.href !== alamatSegar || perubahanIsi !== perubahanDibaca) { return; }
           // Diperiksa LAGI: orangnya bisa mulai mengetik tepat selagi
           // permintaan ini di jalan.
           if (!bolehSegar()) { return; }
           var doc = new DOMParser().parseFromString(teks, 'text/html');
           var baru = doc.querySelector('.bingkai');
           if (baru) baru.querySelectorAll('[data-luring-panel]').forEach(function (e) { e.remove(); });
-          if (!baru || baru.innerHTML === lama) { return; }
+          if (!baru) { return; }
           if (!doc.body || doc.body.dataset.akunId !== akunSegar || !window.KEADAAN_BACA) return;
+          if (baru.innerHTML === lama) {
+            isiDiperiksa = Math.max(isiDiperiksa, perubahanDibaca);
+            return;
+          }
           var root=document.querySelector('.bingkai'),keadaan=KEADAAN_BACA.ambil(root);
           KEADAAN_BACA.tukar(root,baru);
           KEADAAN_BACA.pulihkan(root,keadaan);
           document.title=doc.title;
           var pil=document.querySelector('.pil-perubahan');if(pil)pil.remove();
           window.dispatchEvent(new Event('teraflow:data'));
+          isiDiperiksa = Math.max(isiDiperiksa, perubahanDibaca);
         })
-        .catch(function () { /* data terakhir tetap terlihat saat jaringan terputus */ }).finally(function () { membacaIsi=false; });
+        .catch(function () { /* data terakhir tetap terlihat saat jaringan terputus */ }).finally(function () {
+          membacaIsi=false;
+          // Gabungkan perubahan selama GET menjadi satu pemeriksaan lanjutan.
+          // Kegagalan tanpa marker baru menunggu denyut, bukan retry berputar.
+          if (perubahanIsi > perubahanDibaca) { setTimeout(periksaIsi, 0); }
+        });
     }
 
     function mulaiDenyut() {
       if (denyut) { return; }
-      denyut = setInterval(function () { if (jalur !== 'sse') { periksa(); } }, DENYUT);
+      denyut = setInterval(function () {
+        if (jalur !== 'sse') { periksa(); }
+        else if (isiDiperiksa < perubahanIsi) { periksaIsi(); }
+      }, DENYUT);
     }
 
     function hentikanDenyut() {
