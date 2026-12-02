@@ -164,8 +164,11 @@ async def daftar(
     total = await service.hitung_transaksi(db, f)
     jumlah_halaman = max(1, (total + per_halaman - 1) // per_halaman)
     halaman = min(halaman, jumlah_halaman)
-    baris = await service.daftar_transaksi(
+    # Hitungan nol sudah cukup untuk keadaan kosong. Jangan pindai filter yang
+    # sama lagi untuk daftar; GET berikutnya tetap menghitung dari data terbaru.
+    baris = (await service.daftar_transaksi(
         db, f, batas=per_halaman, offset=(halaman - 1) * per_halaman)
+        if total else [])
     # Hanya membaca keadaan lembar yang nyata. Status kontrol yang tersimpan
     # tidak membuktikan lembar masih dibuka (atau bahwa Produksi memverifikasi).
     pemeriksaan = {}
