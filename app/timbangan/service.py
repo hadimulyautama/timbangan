@@ -4304,8 +4304,15 @@ async def daftar_transaksi(
 
 
 async def hitung_transaksi(db: AsyncSession, f: FilterTransaksi) -> int:
+    # Asyncpg mengikat date.min/max sebagai infinity, bukan tanggal finite.
+    # Pertahankan parameter native pada batas itu agar hasil tidak berubah.
+    # Batasi perencanaan periode ini ke hitungan yang memakai filter status.
+    literal_periode = (bool(f.status_kontrol)
+                       and f.dari not in (date.min, date.max)
+                       and f.sampai not in (date.min, date.max))
     q = _terapkan_filter(
-        select(func.count(TimbanganTransaksi.id)).select_from(TimbanganTransaksi), f
+        select(func.count(TimbanganTransaksi.id)).select_from(TimbanganTransaksi), f,
+        tanggal_literal=literal_periode,
     )
     return (await db.execute(q)).scalar_one()
 
