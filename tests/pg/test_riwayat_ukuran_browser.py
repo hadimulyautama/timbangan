@@ -135,3 +135,36 @@ async def test_ukuran_desktop_dan_scroll_ponsel(mesin,monkeypatch,width):
         assert not state['writes'] and await snapshot(mesin)==before
     finally:
         (Path(os.environ['PHASE_OUT'])/f'browser-{width}.json').write_text(json.dumps(result,indent=2)+'\n')
+
+
+async def test_scroll_menunggu_pilihan_aksi_dan_tidak_memilih_baris_baru(mesin,monkeypatch):
+    data,_=await siapkan_103(mesin,monkeypatch)
+    before=await snapshot(mesin)
+    state=dict(requests=[],writes=[])
+    async with server(mesin,state) as origin:
+        async with async_playwright() as p:
+            browser=await getattr(p,os.environ['OWNER_BROWSER']).launch(proxy={'server':origin})
+            ctx=await browser.new_context(viewport=dict(width=390,height=850),is_mobile=True,has_touch=True)
+            await ctx.add_cookies([dict(name=NAMA_COOKIE,value=buat_token(data['akun'][1].id),url=origin)])
+            page=await ctx.new_page()
+            try:
+                await page.goto(origin+'/timbangan/transaksi',wait_until='load')
+                await page.locator('#pembuka').wait_for(state='hidden')
+                await page.locator('[data-baris-pilih]').first.check()
+                await page.locator('[data-rh-more]').scroll_into_view_if_needed()
+                await expect(page.locator('[data-rh-more-status]')).to_contain_text('Selesaikan pilihan')
+                await expect(page.locator('[data-rh-load-more]')).to_be_disabled()
+                assert len(state['requests'])==1
+                await page.locator('[data-baris-pilih]').first.uncheck()
+                await page.locator('[data-rh-more]').scroll_into_view_if_needed()
+                await expect(page.locator('.rh-item')).to_have_count(40)
+                assert await page.locator('[data-baris-pilih]:checked').count()==0
+                await expect(page.locator('[data-jumlah-dipilih]')).to_have_text('0')
+                await page.locator('[data-baris-pilih]').nth(25).check()
+                await expect(page.locator('[data-jumlah-dipilih]')).to_have_text('1')
+                await expect(page.locator('[data-tombol-hapus-massal]')).to_be_enabled()
+                await page.reload(wait_until='load')
+                await expect(page.locator('.rh-item')).to_have_count(20)
+                assert await page.locator('[data-baris-pilih]:checked').count()==0
+            finally:await ctx.close();await browser.close()
+    assert not state['writes'] and await snapshot(mesin)==before

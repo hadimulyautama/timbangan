@@ -29,7 +29,8 @@ async def test_dua_minggu_semua_petugas_semua_status_dan_paginasi_server(klien):
         lama=await db.get(TimbanganTransaksi,semua[-1]);lama.tanggal=hari_ini()-timedelta(days=14)
         await db.commit()
     await login(klien)
-    first=(await klien.get(PREFIX+'/transaksi')).text
+    # Ukuran 50 tetap kompatibel; bawaan 20 diuji pada kontrak ukuran server.
+    first=(await klien.get(PREFIX+'/transaksi?per_halaman=50')).text
     assert 'Riwayat Timbang' in first and '63 transaksi' in first
     assert f'name="dari" value="{hari_ini()-timedelta(days=13)}"' in first
     assert 'value=""' in first and first.count('data-riwayat-id=')==50
@@ -77,7 +78,7 @@ async def test_paginasi_membawa_semua_filter_dan_kembali_bukan_redirect_luar(kli
         for t in rows:t.arah='MASUK';t.jenis_kode='GABAH_BASAH';t.status_kontrol='NORMAL';t.status_tiket='SELESAI'
         await db.commit()
     await login(klien)
-    q={'cari':'Sintetis','arah':'MASUK','jenis':'GABAH_BASAH','status':'NORMAL','tiket':'SELESAI','dari':str(hari_ini()-timedelta(days=7)),'sampai':str(hari_ini())}
+    q={'cari':'Sintetis','arah':'MASUK','jenis':'GABAH_BASAH','status':'NORMAL','tiket':'SELESAI','dari':str(hari_ini()-timedelta(days=7)),'sampai':str(hari_ini()),'per_halaman':'50'}
     first=(await klien.get(PREFIX+'/transaksi',params=q)).text
     next_url=url(first,'next');p=parse_qs(urlsplit(next_url).query)
     assert all(p[k]==[v] for k,v in q.items()) and p['hal']==['2']
@@ -90,7 +91,7 @@ async def test_paginasi_membawa_semua_filter_dan_kembali_bukan_redirect_luar(kli
     r=await klien.get(PREFIX+f'/transaksi/{semua[0]}?kembali=https://example.test/')
     assert 'href="https://example.test/" aria-label="Kembali"' not in r.text
     reset=(await klien.get(PREFIX+'/transaksi?hal=1')).text
-    assert len(ids(reset))==50
+    assert len(ids(reset))==20
 
 
 async def test_angka_dan_status_tersimpan_tidak_dijadikan_tugas_palsu(klien):
