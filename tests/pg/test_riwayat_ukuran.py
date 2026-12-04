@@ -140,3 +140,66 @@ async def test_filter_url_total_dan_aksi_tetap_native(mesin, monkeypatch):
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://uji') as c:
         denied = await c.get('/timbangan/transaksi?per_halaman=100')
     assert denied.status_code == 303 and '/masuk' in denied.headers['location']
+
+
+async def test_ukuran_tidak_membuka_ruang_perusahaan_lain(mesin, monkeypatch):
+    """Pola existing: deployment/DB berbeda, ID akun bertabrakan, token ditolak."""
+    import json
+    from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
+    from app import database
+    from app.database import Base
+    from hmu_core import Perusahaan, ProdukAplikasiPerusahaan, Warehouse
+    from hmu_identitas.ruang_data import KUNCI, pasang_pagar
+    from tests.pg.test_batas_laporan_pg import isi
+
+    a, today = await siapkan_103(mesin, monkeypatch)
+    token_a = buat_token(a['akun'][2].id)
+    url = mesin.kw['bind'].url
+    assert url.host == '127.0.0.1' and url.database.startswith('uji_')
+    name = url.database + '_peer'
+    admin = create_async_engine(url, isolation_level='AUTOCOMMIT')
+    peer = None; created = False
+    try:
+        async with admin.connect() as c:
+            assert not await c.scalar(text('SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname=:n)'), {'n':name})
+            await c.execute(text('CREATE DATABASE '+name));created=True
+        peer = create_async_engine(url.set(database=name))
+        async with peer.begin() as c:
+            await c.run_sync(Base.metadata.create_all)
+            await c.execute(text('CREATE TABLE setelan_pabrik(kunci VARCHAR(64) PRIMARY KEY,nilai TEXT NOT NULL)'))
+        factory = async_sessionmaker(peer,expire_on_commit=False)
+        b = await isi(factory,8)
+        room = '00000000-0000-4000-8000-000000000032'
+        async with factory() as db:
+            await service.pastikan_jenis(db)
+            db.add(Warehouse(nama_gudang='Gudang Sintetis B'))
+            db.add(Perusahaan(id=32,kode='page-peer',nama='Perusahaan Sintetis B'))
+            await db.flush()
+            db.add(ProdukAplikasiPerusahaan(company_id=32,produk='teraflow',aktif=True,warisan=True))
+            await db.execute(text('INSERT INTO setelan_pabrik(kunci,nilai) VALUES(:k,:v)'),
+                {'k':KUNCI,'v':json.dumps(dict(company_id=32,ruang_id=room,sesi_lama_sampai=0))})
+            await db.execute(text("UPDATE timbangan_transaksi SET tanggal=:d,kode='PEER-PRIVATE-'||id"),{'d':today})
+            await db.commit()
+        contexts=[]
+        for cid,rid,factory,own,foreign in [
+            (31,'00000000-0000-4000-8000-000000000031',mesin,a['akun'][2],None),
+            (32,room,factory,b['akun'][2],token_a)]:
+            with monkeypatch.context() as mp:
+                mp.setenv('HMU_COMPANY_ID',str(cid));mp.setenv('HMU_RUANG_DATA',rid)
+                mp.setattr(database,'SessionLocal',factory)
+                pasang_pagar(factory.kw['bind'],wajib=True)
+                async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://uji') as c:
+                    good = await c.get('/timbangan/transaksi?per_halaman=100',cookies={NAMA_COOKIE:buat_token(own.id)})
+                    assert good.status_code == 200
+                    soup=BeautifulSoup(good.text,'html.parser')
+                    contexts.append(soup.select_one('.rh-pagination')['data-rh-context'])
+                    if cid==31:assert 'PEER-PRIVATE-' not in good.text
+                    else:
+                        bad = await c.get('/timbangan/transaksi?per_halaman=100',cookies={NAMA_COOKIE:foreign})
+                        assert bad.status_code==303 and 'PEER-PRIVATE-' not in bad.text
+        assert contexts[0]!=contexts[1]
+    finally:
+        if peer is not None:await peer.dispose()
+        if created:
+            async with admin.connect() as c:await c.execute(text('DROP DATABASE '+name))
+        await admin.dispose()

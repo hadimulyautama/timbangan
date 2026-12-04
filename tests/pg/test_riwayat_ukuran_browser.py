@@ -3,6 +3,7 @@ import asyncio
 from contextlib import asynccontextmanager
 import json
 import os
+import re
 from pathlib import Path
 import socket
 from urllib.parse import parse_qs
@@ -92,6 +93,7 @@ async def test_ukuran_desktop_dan_scroll_ponsel(mesin,monkeypatch,width):
                         ids=await page.locator('.rh-item').evaluate_all('(xs)=>xs.map(x=>Number(x.dataset.riwayatId))')
                         assert ids==sorted(ids,reverse=True) and len(set(ids))==40
                         await page.locator('.rh-item').nth(25).get_by_role('link',name='Detail',exact=False).click()
+                        await page.wait_for_url(re.compile(r'/timbangan/transaksi/\d+'))
                         await page.locator('#pembuka').wait_for(state='hidden')
                         assert '/transaksi/' in page.url
                         # Jalur Kembali server menunjuk halaman asal kartu yang benar.
