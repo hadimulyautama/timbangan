@@ -21,6 +21,7 @@
   {% if akun.is_admin %}<p class="pesan pesan--err" data-hasil-unduh role="alert" hidden></p>{% endif %}
 
   <form method="get" action="{{ PREFIX }}/transaksi" class="rh-form kontrol-cari-kiri" aria-label="Filter riwayat timbang">
+    <input type="hidden" name="per_halaman" value="{{ per_halaman }}">
     <label>Cari tiket<input class="fld teks" type="search" name="cari" value="{{ f.cari or '' }}" placeholder="Nomor polisi, kode, nama"></label>
     <button type="submit" class="cari-berikon tbl rh-search-submit">Cari</button>
     <button type="button" class="filter-berikon tbl halus rh-filter-trigger" data-rh-filter hidden>Filter{% if filter_jumlah %} ({{ filter_jumlah }}){% endif %}</button>
@@ -49,7 +50,7 @@
           {% for kode, label in [('TERBUKA','Terbuka'),('SELESAI','Selesai'),('DITUTUP_PAKSA','Ditutup tanpa timbang kedua')] %}<option value="{{ kode }}" {{ 'selected' if f.status_tiket == kode }}>{{ label }}</option>{% endfor %}
         </select></label>
       </div>
-      <div class="rh-form-actions"><button type="submit" class="filter-berikon tbl">Terapkan filter</button><a class="tf-link" href="{{ PREFIX }}/transaksi">Hapus filter</a></div>
+      <div class="rh-form-actions"><button type="submit" class="filter-berikon tbl">Terapkan filter</button><a class="tf-link" href="{{ PREFIX }}/transaksi?per_halaman={{ per_halaman }}">Hapus filter</a></div>
       </div>
     </details>
   </form>
@@ -57,7 +58,7 @@
     <p>Cari berdasarkan nomor polisi, kode tiket, atau nama. Gunakan Filter untuk memilih periode, kegiatan, komoditas, status kontrol, dan status tiket, lalu tekan Terapkan filter.</p>
     <p>Daftar menampilkan semua petugas, terbaru dahulu. Status selesai timbang, kontrol berat, dan pemeriksaan merupakan informasi yang berbeda. Buka Detail untuk memeriksa satu transaksi.</p>
     {% if akun.is_admin %}<p>CSV periode mengunduh transaksi berdasarkan tanggal Dari dan Sampai. Pencarian dan filter lainnya tidak membatasi berkas CSV.</p>{% endif %}
-    {% if akun.is_super %}<p>Pilihan hapus massal hanya berlaku pada halaman yang sedang dibuka. Penghapusan permanen tetap meminta alasan dan konfirmasi jumlah, serta melindungi catatan yang tertaut.</p>{% endif %}
+    {% if akun.is_super %}<p>Pilihan hapus massal hanya berlaku pada baris yang ditampilkan. Penghapusan permanen tetap meminta alasan dan konfirmasi jumlah, serta melindungi catatan yang tertaut.</p>{% endif %}
   </div></details>
   {% call panel_panduan('rh-panduan', 'Panduan riwayat timbang', {}, {'data-rh-close':''}) %}<div data-rh-guide-slot></div>{% endcall %}
   {% if filter_jumlah or f.cari %}
@@ -74,7 +75,7 @@
     <div class="tf-section-title"><h2>{{ total }} transaksi</h2><span class="tf-sub">Terbaru dahulu</span></div>
     <form id="form-hapus-massal" method="post" action="{{ PREFIX }}/transaksi/hapus-massal" class="rh-results">
       {% if akun.is_super and baris %}
-        <div class="rh-select-all"><label class="rh-check"><input type="checkbox" data-pilih-semua> Pilih semua di halaman ini</label><span class="tf-sub" data-jumlah-dipilih-wadah><b data-jumlah-dipilih>0</b> baris dipilih</span></div>
+        <div class="rh-select-all"><label class="rh-check"><input type="checkbox" data-pilih-semua> Pilih semua yang ditampilkan</label><span class="tf-sub" data-jumlah-dipilih-wadah><b data-jumlah-dipilih>0</b> baris dipilih</span></div>
       {% endif %}
       {% if baris %}
       <table class="rh-table">
@@ -121,7 +122,7 @@
       {% if akun.is_super and baris %}
         <details class="rh-bulk"><summary>Kelola catatan · Hapus massal</summary>
           <div class="rh-form">
-            <p class="tf-sub">Permanen, bukan pembatalan transaksi. Pilihan hanya berlaku pada halaman ini. Catatan tertaut Produksi tetap dilindungi; baris yang tidak dapat dihapus akan dilaporkan sebagai dilewati. Jejak audit tetap dicatat.</p>
+            <p class="tf-sub">Permanen, bukan pembatalan transaksi. Pilihan hanya berlaku pada baris yang ditampilkan. Catatan tertaut Produksi tetap dilindungi; baris yang tidak dapat dihapus akan dilaporkan sebagai dilewati. Jejak audit tetap dicatat.</p>
             <label>Alasan penghapusan<textarea class="fld" name="alasan" rows="2" required></textarea></label>
             <label>Ketik jumlah baris yang dipilih<input class="fld" name="konfirmasi" required autocomplete="off" inputmode="numeric"></label>
             <button type="submit" class="tbl bahaya" data-tombol-hapus-massal disabled>Hapus baris terpilih</button>
@@ -130,13 +131,23 @@
       {% endif %}
     </form>
   </section>
-  <nav class="rh-pagination" aria-label="Halaman riwayat timbang">
-    <span>{{ ((halaman - 1) * per_halaman + 1) if total else 0 }}–{{ [halaman * per_halaman, total]|min }} dari {{ total }} transaksi</span>
+  <nav class="rh-pagination" aria-label="Halaman riwayat timbang" data-rh-context="{{ konteks_daftar }}" data-rh-page="{{ halaman }}" data-rh-size="{{ per_halaman }}" data-rh-total="{{ total }}">
+    <span data-rh-range>{{ ((halaman - 1) * per_halaman + 1) if total else 0 }}–{{ [halaman * per_halaman, total]|min }} dari {{ total }} transaksi</span>
+    <form method="get" action="{{ PREFIX }}/transaksi" class="rh-page-size" data-rh-page-size>
+      {% for key, value in parameter_daftar.items() %}{% if key != 'per_halaman' and value %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}{% endfor %}
+      <label for="rh-per-halaman">Tampilkan</label>
+      <select class="fld" id="rh-per-halaman" name="per_halaman" aria-label="Jumlah data per halaman">
+        {% for ukuran in ukuran_riwayat %}<option value="{{ ukuran }}"{{ ' selected' if per_halaman == ukuran }}>{{ ukuran }}</option>{% endfor %}
+      </select>
+      <span>per halaman</span>
+      <button class="tbl halus" type="submit" data-rh-page-size-submit>Terapkan</button>
+    </form>
     {% if jumlah_halaman > 1 %}<div class="rh-page-actions">
       {% if halaman > 1 %}<a class="tbl halus" rel="prev" href="{{ alamat(hal=halaman - 1) }}">← Sebelumnya</a>{% endif %}
       <span>Hal. {{ halaman }}/{{ jumlah_halaman }}</span>
       {% if halaman < jumlah_halaman %}<a class="tbl halus" rel="next" href="{{ alamat(hal=halaman + 1) }}">Berikutnya →</a>{% endif %}
     </div>{% endif %}
   </nav>
+  <div class="rh-more-rows" data-rh-more hidden><p role="status" aria-live="polite" data-rh-more-status>Gulir untuk memuat kartu berikutnya.</p><button type="button" class="tbl halus" data-rh-load-more>Muat lagi</button></div>
   {% if akun.is_admin %}<p class="rh-caption">CSV periode mengikuti rentang tanggal, tanpa transaksi batal. Filter kegiatan, komoditas, status, dan pencarian daftar tidak membatasi CSV.</p>{% endif %}
 {% endblock %}

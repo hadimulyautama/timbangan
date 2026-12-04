@@ -30,6 +30,10 @@ router = APIRouter(prefix=PREFIX)
 #: Dua arah retur digabung jadi satu pilihan filter — lihat `daftar()`.
 ARAH_RETUR = (logic.RETUR_MASUK, logic.RETUR_KELUAR)
 
+# Batas daftar berlaku di server, bukan pemotongan seluruh arsip di browser.
+UKURAN_RIWAYAT = (10, 20, 50, 100)
+UKURAN_RIWAYAT_BAWAAN = 20
+
 
 def _kembali_riwayat(request):
     """Konteks daftar baca saja, dibatasi ke URL lokal daftar yang lama."""
@@ -160,7 +164,9 @@ async def daftar(
         halaman = max(1, int(q.get("hal", 1) or 1))
     except ValueError:
         halaman = 1
-    per_halaman = 50
+    ukuran = q.get("per_halaman", "")
+    per_halaman = (int(ukuran) if ukuran in {str(n) for n in UKURAN_RIWAYAT}
+                   else UKURAN_RIWAYAT_BAWAAN)
     total = await service.hitung_transaksi(db, f)
     jumlah_halaman = max(1, (total + per_halaman - 1) // per_halaman)
     halaman = min(halaman, jumlah_halaman)
@@ -179,12 +185,14 @@ async def daftar(
             .order_by(TimbanganPemeriksaan.id)
         )).all())
 
+    parameter_daftar = {"dari": f.dari.isoformat(), "sampai": f.sampai.isoformat(),
+                       "arah": arah_pilih, "jenis": f.jenis_kode, "status": f.status_kontrol,
+                       "tiket": f.status_tiket, "cari": f.cari, "per_halaman": per_halaman}
+
     def alamat(**ganti):
         # Satu pembentuk URL untuk semua halaman. Tidak menyalin query mentah
         # agar pesan kilat dan parameter lain tak menjadi filter tersembunyi.
-        nilai = {"dari": f.dari.isoformat(), "sampai": f.sampai.isoformat(),
-                 "arah": arah_pilih, "jenis": f.jenis_kode, "status": f.status_kontrol,
-                 "tiket": f.status_tiket, "cari": f.cari, "hal": halaman, **ganti}
+        nilai = {**parameter_daftar, "hal": halaman, **ganti}
         return PREFIX + "/transaksi?" + urlencode({k: v for k, v in nilai.items() if v})
 
     def tujuan(path):
@@ -198,22 +206,32 @@ async def daftar(
     pencarian_lama = None
     if total == 0 and not belum_ada and (f.cari or '').strip() and date.min < f.dari <= f.sampai:
         # Satu tindakan eksplisit mencari satu jendela sebelumnya, bukan
-        # menghapus batas tanggal. Tetap 365 hari dan 50 baris per halaman,
+        # menghapus batas tanggal. Tetap 365 hari dan ukuran halaman terpilih,
         # meskipun petugas mengulangnya untuk arsip yang lebih lama lagi.
         akhir = f.dari - timedelta(days=1)
         awal = date.fromordinal(max(1, f.dari.toordinal() - 365))
         pencarian_lama = dict(dari=awal, sampai=akhir,
             url=alamat(dari=awal.isoformat(), sampai=akhir.isoformat(), hal=1))
-    return render(
+    from hashlib import sha256
+    import json
+    from hmu_identitas.ruang_data import klaim_sesi
+    konteks_daftar = sha256(json.dumps(
+        {"ruang": klaim_sesi(), "akun": akun.id, "peran": akun.role,
+         "filter": parameter_daftar}, sort_keys=True).encode()).hexdigest()
+    response = render(
         request, "daftar.html",
         f=f, halaman=halaman, per_halaman=per_halaman,
         arah_pilih=arah_pilih,
         total=total, baris=baris, jumlah_halaman=jumlah_halaman, alamat=alamat, tujuan=tujuan,
+        ukuran_riwayat=UKURAN_RIWAYAT, parameter_daftar=parameter_daftar,
+        konteks_daftar=konteks_daftar,
         pemeriksaan=pemeriksaan, belum_ada=belum_ada, pencarian_lama=pencarian_lama,
         jenis=[j for j in master if j.status == "aktif" or j.kode == f.jenis_kode],
         NAMA_JENIS={j.kode: j.nama for j in master},
         kembali=f"{PREFIX}/",
     )
+    response.headers['Cache-Control'] = 'private, no-store'
+    return response
 
 
 @router.get("/transaksi/{transaksi_id}")
