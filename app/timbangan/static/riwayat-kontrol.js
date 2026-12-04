@@ -91,5 +91,7 @@
   button.addEventListener('click',()=>{failed=false;load();});
   form?.addEventListener('change',ready);form?.addEventListener('input',ready);
   window.addEventListener('pagehide',()=>{controller?.abort();observer.disconnect();});
-  nav.classList.add('rh-infinite');ready();observer.observe(more);
+  nav.classList.add('rh-infinite');
+  nav.querySelector('[data-rh-size-unit]').textContent='kartu per muat';
+  ready();observer.observe(more);
 })();

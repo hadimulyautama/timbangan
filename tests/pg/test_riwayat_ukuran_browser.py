@@ -126,6 +126,9 @@ async def test_ukuran_desktop_dan_scroll_ponsel(mesin,monkeypatch,width):
                     await expect(page.locator('.rh-item')).to_have_count(50)
                     await page.go_forward(wait_until='load')
                     await expect(page.locator('.rh-item')).to_have_count(40)
+                    if width<700:
+                        await expect(page.locator('[data-rh-load-more]')).to_be_hidden()
+                        await expect(page.locator('[data-rh-size-unit]')).to_have_text('kartu per muat')
                     await page.locator('#pembuka').wait_for(state='hidden')
                     assert not await page.evaluate('document.documentElement.scrollWidth>innerWidth')
                     await page.evaluate('async()=>{await navigator.serviceWorker.ready;}')

@@ -139,7 +139,7 @@
       <select class="fld" id="rh-per-halaman" name="per_halaman" aria-label="Jumlah data per halaman">
         {% for ukuran in ukuran_riwayat %}<option value="{{ ukuran }}"{{ ' selected' if per_halaman == ukuran }}>{{ ukuran }}</option>{% endfor %}
       </select>
-      <span>per halaman</span>
+      <span data-rh-size-unit>per halaman</span>
       <button class="tbl halus" type="submit" data-rh-page-size-submit>Terapkan</button>
     </form>
     {% if jumlah_halaman > 1 %}<div class="rh-page-actions">

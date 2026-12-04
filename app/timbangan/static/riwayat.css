@@ -54,6 +54,7 @@ body.tf-riwayat .rh-page-size select { width:auto; min-width:72px; min-height:44
 body.tf-riwayat .rh-page-size [hidden] { display:none; }
 body.tf-riwayat .rh-more-rows { font-size:13px; color:var(--pd-muted); padding-bottom:16px; }
 body.tf-riwayat .rh-more-rows[hidden] { display:none; }
+body.tf-riwayat .rh-more-rows [hidden] { display:none; }
 @media(max-width:1199px) { body.tf-riwayat .rh-infinite .rh-page-actions { display:none; } }
 body.tf-riwayat .rh-caption { font-size:12px; color:var(--pd-muted); margin:0; }
 body.tf-riwayat :is(.rh-mobile-label,.rh-unit) { display:none; }
