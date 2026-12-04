@@ -106,6 +106,7 @@ async def test_ukuran_desktop_dan_scroll_ponsel(mesin,monkeypatch,width):
                         await expect(page.locator('.rh-item')).to_have_count(20)
                     else:
                         await page.locator('.rh-pagination a[rel=next]').click()
+                        await page.wait_for_url(re.compile(r'[?&]hal=2(?:&|$)'))
                         await expect(page.locator('.rh-item')).to_have_count(20)
                         assert 'hal=2' in page.url
                         await expect(page.locator('[data-rh-more]')).to_be_hidden()
