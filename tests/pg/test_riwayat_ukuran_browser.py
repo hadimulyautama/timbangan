@@ -129,7 +129,13 @@ async def test_ukuran_desktop_dan_scroll_ponsel(mesin,monkeypatch,width):
                     await page.locator('#pembuka').wait_for(state='hidden')
                     assert not await page.evaluate('document.documentElement.scrollWidth>innerWidth')
                     await page.evaluate('async()=>{await navigator.serviceWorker.ready;}')
-                    await page.screenshot(path=str(Path(os.environ['PHASE_OUT'])/f'riwayat-{width}.png'),full_page=True)
+                    await page.locator('.rh-pagination').scroll_into_view_if_needed()
+                    await page.evaluate('''async()=>{
+                      await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+                      if(document.activeViewTransition)await document.activeViewTransition.finished;
+                    }''')
+                    await page.wait_for_function("document.getAnimations().every(a=>a.playState!=='running')",timeout=5000)
+                    await page.screenshot(path=str(Path(os.environ['PHASE_OUT'])/f'riwayat-{width}.png'))
                     assert not errors,errors
                     result.update(status='PASS',requests=state['requests'],errors=errors,rows_per_response_bounded=True)
                 finally:await ctx.close();await browser.close()

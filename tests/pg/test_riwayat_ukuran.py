@@ -1,5 +1,8 @@
 """Ukuran halaman nyata di SQL/HTTP; hanya database loopback uji_* existing."""
 from urllib.parse import parse_qs, urlsplit
+import json
+import os
+from pathlib import Path
 
 from bs4 import BeautifulSoup
 import httpx
@@ -79,6 +82,9 @@ async def test_ukuran_membatasi_sql_dan_relasi_halaman_saja(mesin, monkeypatch, 
                 assert r.status_code == 200 and captured[-1]['ids'] == expected[((103-1)//size)*size:]
             # Lebih banyak kartu tidak menambah satu query per kartu.
             assert len(set(counts)) == 1
+            if os.environ.get('PHASE_OUT'):
+                (Path(os.environ['PHASE_OUT'])/f'query-count-role-{role}.json').write_text(json.dumps(
+                    dict(sizes=[10,20,50,100],query_counts=counts,role_index=role,fixture_rows=103))+'\n')
         assert all(size in (10,20,50,100) and n <= size for size,offset,n in calls)
         assert not writes
     finally:event.remove(engine, 'before_cursor_execute', sql)
