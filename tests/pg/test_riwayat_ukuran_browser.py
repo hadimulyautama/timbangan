@@ -28,7 +28,6 @@ async def server(mesin, state):
     def readonly(conn,cursor,sql,*args):
         assert sql.startswith('SELECT'), 'GET menjalankan SQL selain baca'
     engine = mesin.kw['bind'].sync_engine
-    event.listen(engine,'before_cursor_execute',readonly)
     async def local(scope,receive,send):
         if scope['type']=='http':
             r=Request(scope)
@@ -45,8 +44,10 @@ async def server(mesin, state):
                     state['fail_next']=False
                     return await Response(status_code=503)(scope,receive,send)
         return await app(scope,receive,send)
-    sock=socket.socket();sock.bind(('127.0.0.1',int(os.environ['FIXTURE_HTTP_PORT'])));sock.listen(64);sock.setblocking(False)
+    sock=socket.socket();sock.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+    sock.bind(('127.0.0.1',int(os.environ['FIXTURE_HTTP_PORT'])));sock.listen(64);sock.setblocking(False)
     worker=uvicorn.Server(uvicorn.Config(local,log_level='error',lifespan='off',timeout_graceful_shutdown=3))
+    event.listen(engine,'before_cursor_execute',readonly)
     task=asyncio.create_task(worker.serve(sockets=[sock]))
     try:
         for _ in range(400):
