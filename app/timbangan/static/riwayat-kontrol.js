@@ -28,6 +28,9 @@
 /* Kartu ponsel dibaca bertahap. Hanya satu GET halaman aktif berikutnya,
  * tanpa prefetch arsip atau menyalin skrip/form tulis dari respons baru. */
 (() => {
+  let hentikan=()=>{};
+  function pasang(){
+  hentikan();
   const nav=document.querySelector('.rh-pagination'),more=document.querySelector('[data-rh-more]');
   const table=document.querySelector('.rh-table tbody'),form=document.querySelector('#form-hapus-massal');
   if(!nav||!more||!table||!window.IntersectionObserver||!matchMedia('(max-width:1199px)').matches)return;
@@ -35,13 +38,15 @@
   const context=nav.dataset.rhContext,version=document.documentElement.dataset.versi;
   const initial=location.pathname+location.search,size=Number(nav.dataset.rhSize),total=Number(nav.dataset.rhTotal);
   const first=Number(nav.dataset.rhPage),seen=new Set(Array.from(table.querySelectorAll('.rh-item'),r=>r.dataset.riwayatId));
-  let last=first,link=nav.querySelector('[rel=next]')?.href,busy=false,failed=false,scrolled=false,controller;
-  const changed=()=>location.pathname+location.search!==initial;
+  let last=Number(nav.dataset.rhLoaded||first),link=nav.hasAttribute('data-rh-next')?nav.dataset.rhNext:nav.querySelector('[rel=next]')?.href;
+  let busy=false,failed=false,scrolled=false,controller,aktif=true;
+  const changed=()=>!aktif||location.pathname+location.search!==initial;
   function hasDraft(){
     return !!form?.querySelector('[data-baris-pilih]:checked,details[open]')||
       Array.from(form?.querySelectorAll('textarea,[name=konfirmasi]')||[]).some(n=>n.value.trim());
   }
   function ready(){
+    if(!aktif)return;
     more.hidden=false;
     button.disabled=busy||!link||hasDraft();
     if(!link){status.textContent='Semua hasil filter sudah ditampilkan.';button.hidden=true;}
@@ -72,9 +77,10 @@
         seen.add(row.dataset.riwayatId);table.append(copy);
       }
       last++;link=next.querySelector('[rel=next]')?.href;
+      nav.dataset.rhLoaded=String(last);nav.dataset.rhNext=link||'';
       nav.querySelector('[data-rh-range]').textContent=`${(first-1)*size+1}–${Math.min(last*size,total)} dari ${total} transaksi`;
       status.textContent=`${rows.length} kartu ditambahkan. Gulir untuk melanjutkan.`;
-      window.dispatchEvent(new Event('teraflow:data'));
+      window.dispatchEvent(new CustomEvent('teraflow:data',{detail:{riwayatAppend:true}}));
     }catch(e){
       if(!changed()){failed=true;status.textContent=e.name==='AbortError'?'Pembacaan terlalu lama. Coba lagi.':e.message;button.textContent='Coba lagi';}
     }finally{clearTimeout(timeout);busy=false;ready();}
@@ -83,15 +89,28 @@
     if(entries.some(e=>e.isIntersecting)&&scrolled&&!failed)load();
   },{rootMargin:'120px 0px'});
   // Tidak memuat kelompok lain hanya karena daftar pertama pendek.
-  document.addEventListener('scroll',()=>{
+  function gulir(){
     scrolled=true;
     const rect=more.getBoundingClientRect();
     if(rect.top<innerHeight+120&&rect.bottom>0&&!failed)load();
-  },{passive:true,capture:true});
-  button.addEventListener('click',()=>{failed=false;load();});
+  }
+  function coba(){failed=false;load();}
+  document.addEventListener('scroll',gulir,{passive:true,capture:true});
+  button.addEventListener('click',coba);
   form?.addEventListener('change',ready);form?.addEventListener('input',ready);
-  window.addEventListener('pagehide',()=>{controller?.abort();observer.disconnect();});
+  hentikan=()=>{
+    aktif=false;controller?.abort();observer.disconnect();
+    document.removeEventListener('scroll',gulir,true);button.removeEventListener('click',coba);
+    form?.removeEventListener('change',ready);form?.removeEventListener('input',ready);
+  };
   nav.classList.add('rh-infinite');
   nav.querySelector('[data-rh-size-unit]').textContent='kartu per muat';
   ready();observer.observe(more);
+  }
+  // Pembaruan native dapat memorf daftar kembali ke halaman URL asal.
+  // Ambil ulang node, total dan cursor; respons lama tidak boleh memasang data.
+  window.addEventListener('teraflow:data',e=>{if(!e.detail?.riwayatAppend)pasang();});
+  window.addEventListener('pagehide',()=>hentikan());
+  window.addEventListener('pageshow',pasang);
+  pasang();
 })();

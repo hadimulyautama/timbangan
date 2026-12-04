@@ -12,7 +12,7 @@ import pytest
 from playwright.async_api import async_playwright, expect
 from sqlalchemy import event
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import Response, JSONResponse
 import uvicorn
 
 from app.timbangan.main import app
@@ -38,8 +38,14 @@ async def server(mesin, state):
                 state['writes'].append(r.url.path)
                 return await Response(status_code=405)(scope,receive,send)
             if r.url.path=='/timbangan/aliran':return await Response(status_code=503)(scope,receive,send)
+            if r.url.path=='/timbangan/keadaan' and 'marker' in state:
+                return await JSONResponse({'n':str(state['marker'])})(scope,receive,send)
             if r.url.path=='/timbangan/transaksi':
                 state['requests'].append(r.url.query)
+                if state.get('hold_next') and r.query_params.get('hal')=='3':
+                    state['hold_next']=False
+                    state['held'].set()
+                    await state['release'].wait()
                 if state.get('fail_next') and r.query_params.get('hal')=='2':
                     state['fail_next']=False
                     return await Response(status_code=503)(scope,receive,send)
@@ -177,4 +183,62 @@ async def test_scroll_menunggu_pilihan_aksi_dan_tidak_memilih_baris_baru(mesin,m
                 await expect(page.locator('.rh-item')).to_have_count(20)
                 assert await page.locator('[data-baris-pilih]:checked').count()==0
             finally:await ctx.close();await browser.close()
+    assert not state['writes'] and await snapshot(mesin)==before
+
+
+@pytest.mark.parametrize('width',[320,390])
+async def test_scroll_disesuaikan_setelah_refresh_native_dan_kembali(mesin,monkeypatch,width):
+    data,_=await siapkan_103(mesin,monkeypatch)
+    before=await snapshot(mesin)
+    state=dict(requests=[],writes=[],marker=1,held=asyncio.Event(),release=asyncio.Event())
+    async with server(mesin,state) as origin:
+        async with async_playwright() as p:
+            browser=await getattr(p,os.environ['OWNER_BROWSER']).launch(proxy={'server':origin})
+            ctx=await browser.new_context(viewport=dict(width=width,height=850),is_mobile=True,has_touch=True)
+            await ctx.add_cookies([dict(name=NAMA_COOKIE,value=buat_token(data['akun'][2].id),url=origin)])
+            page=await ctx.new_page();errors=[]
+            page.on('pageerror',lambda e:errors.append(str(e)))
+            try:
+                await page.goto(origin+'/timbangan/transaksi',wait_until='load')
+                await page.locator('#pembuka').wait_for(state='hidden')
+                await page.locator('[data-rh-more]').scroll_into_view_if_needed()
+                await expect(page.locator('.rh-item')).to_have_count(40)
+                # Refresh benar-benar melewati marker dan pemasangan native app.js.
+                await page.locator('.rh-item').first.scroll_into_view_if_needed()
+                await page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+                await expect(page.locator('.rh-item')).to_have_count(20)
+                await page.locator('[data-rh-more]').scroll_into_view_if_needed()
+                await expect(page.locator('.rh-item')).to_have_count(40)
+                assert parse_qs(state['requests'][-1])['hal']==['2']
+                # Respons halaman lama yang tertahan tidak boleh masuk sesudah refresh.
+                state['hold_next']=True
+                await page.locator('[data-rh-more]').scroll_into_view_if_needed()
+                await page.get_by_role('button',name='Muat lagi',exact=True).click()
+                await asyncio.wait_for(state['held'].wait(),5)
+                await page.locator('.rh-item').first.scroll_into_view_if_needed()
+                state['marker']=2
+                await page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+                await expect(page.locator('.rh-item')).to_have_count(20)
+                state['release'].set()
+                await page.locator('[data-rh-more]').scroll_into_view_if_needed()
+                await expect(page.locator('.rh-item')).to_have_count(40)
+                assert parse_qs(state['requests'][-1])['hal']==['2']
+                ids=await page.locator('.rh-item').evaluate_all('(xs)=>xs.map(x=>Number(x.dataset.riwayatId))')
+                assert len(set(ids))==40 and ids==sorted(ids,reverse=True)
+                # Kembali native dari detail kartu page 2 harus bisa menuju page 1.
+                await page.locator('.rh-item').nth(25).get_by_role('link',name='Detail',exact=False).click()
+                await page.wait_for_url(re.compile(r'/timbangan/transaksi/\d+'))
+                await page.locator('#pembuka').wait_for(state='hidden')
+                await page.locator('.bar a[aria-label="Kembali"]').click()
+                await page.wait_for_url(re.compile(r'[?&]hal=2(?:&|$)'))
+                await page.locator('#pembuka').wait_for(state='hidden')
+                prev=page.locator('.rh-pagination [rel=prev]')
+                await expect(prev).to_be_visible()
+                await prev.click()
+                await page.wait_for_url(lambda url: parse_qs(url.split('?',1)[-1]).get('hal')==['1'])
+                await expect(page.locator('.rh-item')).to_have_count(20)
+                assert not errors,errors
+            finally:
+                state['release'].set()
+                await ctx.close();await browser.close()
     assert not state['writes'] and await snapshot(mesin)==before
