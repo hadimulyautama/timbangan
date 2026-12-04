@@ -48,7 +48,7 @@ async def test_ukuran_membatasi_sql_dan_relasi_halaman_saja(mesin, monkeypatch, 
     async with mesin() as db:
         expected = list((await db.scalars(select(T.id).order_by(T.tanggal.desc(), T.id.desc()))).all())
     before = await snapshot(mesin)
-    calls, page_sql, writes = [], [], []
+    calls, page_sql, writes, all_sql = [], [], [], []
     original = service.daftar_transaksi
     async def reader(db, f, **kwargs):
         rows = await original(db, f, **kwargs)
@@ -56,6 +56,7 @@ async def test_ukuran_membatasi_sql_dan_relasi_halaman_saja(mesin, monkeypatch, 
         return rows
     monkeypatch.setattr(service, 'daftar_transaksi', reader)
     def sql(conn, cursor, statement, params, ctx, many):
+        all_sql.append(statement)
         if statement.startswith(('INSERT', 'UPDATE', 'DELETE', 'CREATE', 'DROP', 'TRUNCATE')):writes.append(statement)
         if statement.startswith('SELECT timbangan_transaksi.id,') and 'coalesce(' in statement:
             assert 'LIMIT' in statement and 'OFFSET' in statement
@@ -69,6 +70,7 @@ async def test_ukuran_membatasi_sql_dan_relasi_halaman_saja(mesin, monkeypatch, 
             for size in (10, 20, 50, 100):
                 collected = []
                 for page in range(1, (103 + size - 1)//size + 1):
+                    all_sql.clear()
                     r = await c.get('/timbangan/transaksi', params={'per_halaman':size, 'hal':page})
                     assert r.status_code == 200 and r.headers['cache-control'] == 'private, no-store'
                     got = captured[-1]
@@ -76,12 +78,14 @@ async def test_ukuran_membatasi_sql_dan_relasi_halaman_saja(mesin, monkeypatch, 
                     assert got['ids'] == expected[(page-1)*size:page*size]
                     assert page_sql[-1] == (size, (page-1)*size)
                     collected += got['ids']
-                    if page == 1:counts.append(int(r.headers['x-sql-count']))
+                    if page == 1:counts.append(len(all_sql))
                 assert collected == expected and len(set(collected)) == 103
                 r = await c.get('/timbangan/transaksi', params={'per_halaman':size,'hal':999})
                 assert r.status_code == 200 and captured[-1]['ids'] == expected[((103-1)//size)*size:]
             # Lebih banyak kartu tidak menambah satu query per kartu.
-            assert len(set(counts)) == 1
+            # Event engine fixture nyata; header middleware bernilai nol bila
+            # penghitung runtime tidak dipasang pada engine fixture ini.
+            assert all(n > 0 for n in counts) and len(set(counts)) == 1
             if os.environ.get('PHASE_OUT'):
                 (Path(os.environ['PHASE_OUT'])/f'query-count-role-{role}.json').write_text(json.dumps(
                     dict(sizes=[10,20,50,100],query_counts=counts,role_index=role,fixture_rows=103))+'\n')
