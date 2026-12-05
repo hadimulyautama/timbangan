@@ -265,7 +265,14 @@ async def daftar_jenis(
     rows = [r for r in semua if (not hanya_aktif or r.status=='aktif') and (not arah or r.arah in (arah,logic.BEBAS))]
     from dataclasses import asdict,replace
     rows = [TimbanganJenis(**asdict(replace(_aturan_dari_baris(r),nama=master[r.kode].nama)),id=r.id,status=r.status,urutan=r.urutan) if r.kode in master else r for r in rows]
-    for aturan in (await _aturan_master_padiflow(db, aktif_saja=hanya_aktif)).values():
+    # Riwayat meminta semua jenis, sehingga dua pembacaan master ini punya
+    # parameter yang sama. Pakai hasil lokal yang sudah dilindungi lock baca;
+    # jangan ulangi pemeriksaan tabel/lock/SELECT. Tidak ada cache pada sesi
+    # atau antarpermintaan: pemanggilan berikutnya tetap membaca master baru.
+    # Jalur hanya-aktif tetap membaca saringan aktifnya sendiri seperti semula.
+    master_tambahan = (await _aturan_master_padiflow(db, aktif_saja=True)
+                       if hanya_aktif else master)
+    for aturan in master_tambahan.values():
         if aturan.kode in tertulis or arah and aturan.arah not in (arah, logic.BEBAS):
             continue
         rows.append(TimbanganJenis(**asdict(aturan), status='aktif', urutan=10000))
