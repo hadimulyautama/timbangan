@@ -76,7 +76,7 @@ jobs:
           produksi/.venv/bin/pip install -r produksi/requirements.txt
       - name: Official HTTPS apt sources for browser dependencies
         run: |
-          sudo python - <<'PYAPT'
+          sudo python3 - <<'PYAPT'
           from pathlib import Path
           import re
           # Runner sementara saja. Suite/keyring/signature paket tetap.
