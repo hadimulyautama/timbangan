@@ -15,7 +15,7 @@ async def main():
   count=await db.scalar(text('SELECT count(*) FROM timbangan_transaksi'));assert count==2003,'Benchmark seed already extended; inspect receipt'
   # Bounded INSERT SELECT batches, native typed columns, no business writer.
   for start in range(2004,100004,5000):
-   await db.execute(text("""INSERT INTO timbangan_transaksi SELECT (jsonb_populate_record(NULL::timbangan_transaksi,to_jsonb(t)||jsonb_build_object('id',g.i,'kode','RUST-SCALE-'||g.i,'kunci_kiriman',NULL,'tanggal',CURRENT_DATE-(g.i%30)::integer,'status_kontrol',CASE WHEN g.i%3=0 THEN 'NORMAL' ELSE 'PERLU_PEMERIKSAAN' END))).* FROM timbangan_transaksi t CROSS JOIN generate_series(:a,:b) g(i) WHERE t.id=1"""),dict(a=start,b=min(start+4999,100003)))
+   await db.execute(text("""INSERT INTO timbangan_transaksi SELECT (jsonb_populate_record(NULL::timbangan_transaksi,to_jsonb(t)||jsonb_build_object('id',g.i,'kode','RUST-SCALE-'||g.i,'kunci_kiriman',NULL,'tanggal',CURRENT_DATE-(g.i%30)::integer,'status_kontrol',CASE WHEN g.i%3=0 THEN 'NORMAL' ELSE 'PERLU_PEMERIKSAAN' END))).* FROM timbangan_transaksi t CROSS JOIN generate_series(CAST(:a AS integer),CAST(:b AS integer)) g(i) WHERE t.id=1"""),dict(a=start,b=min(start+4999,100003)))
    await db.commit()
   await db.execute(text('ANALYZE timbangan_transaksi'));await db.commit()
  before=await C.snapshot();await C.reader.mulai();assert C.reader._PROSES
