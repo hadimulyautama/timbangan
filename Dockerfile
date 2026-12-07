@@ -1,4 +1,13 @@
-# Image Pos Timbang — FastAPI, tanpa bot dan tanpa lapisan AI.
+# Satu jalur baca Riwayat memakai Laravel for Rust resmi; Python tetap
+# menangani sesi, HTML dan semua penulis. Pool Rust maksimal dua koneksi.
+FROM rust:1.99.0-slim-bookworm@sha256:ba81bc3eaa4422af576c0262515d96b0111a628a6ccc2c86557cf55c9a4bbee0 AS rust-reader
+ENV CARGO_BUILD_JOBS=1
+WORKDIR /reader
+COPY rust-reader/Cargo.toml rust-reader/Cargo.lock ./
+COPY rust-reader/src ./src
+RUN cargo build --release --locked
+
+# Image Pos Timbang — tanpa bot dan tanpa lapisan AI.
 FROM python:3.11-slim
 
 ENV PYTHONUNBUFFERED=1 \
@@ -19,6 +28,7 @@ COPY app ./app
 COPY migrations ./migrations
 COPY scripts ./scripts
 COPY alembic.ini .
+COPY --from=rust-reader /reader/target/release/teraflow-riwayat-reader /app/bin/teraflow-riwayat-reader
 COPY docker/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 

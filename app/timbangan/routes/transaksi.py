@@ -167,24 +167,30 @@ async def daftar(
     ukuran = q.get("per_halaman", "")
     per_halaman = (int(ukuran) if ukuran in {str(n) for n in UKURAN_RIWAYAT}
                    else UKURAN_RIWAYAT_BAWAAN)
-    total = await service.hitung_transaksi(db, f)
-    jumlah_halaman = max(1, (total + per_halaman - 1) // per_halaman)
-    halaman = min(halaman, jumlah_halaman)
-    # Hitungan nol sudah cukup untuk keadaan kosong. Jangan pindai filter yang
-    # sama lagi untuk daftar; GET berikutnya tetap menghitung dari data terbaru.
-    baris = (await service.daftar_transaksi(
-        db, f, batas=per_halaman, offset=(halaman - 1) * per_halaman)
-        if total else [])
-    # Hanya membaca keadaan lembar yang nyata. Status kontrol yang tersimpan
-    # tidak membuktikan lembar masih dibuka (atau bahwa Produksi memverifikasi).
-    pemeriksaan = {}
-    if baris:
-        pemeriksaan = dict((await db.execute(
-            select(TimbanganPemeriksaan.transaksi_id, TimbanganPemeriksaan.status)
-            .where(TimbanganPemeriksaan.transaksi_id.in_([b.trx.id for b in baris]))
-            .order_by(TimbanganPemeriksaan.id)
-        )).all())
-
+    from app.timbangan import riwayat_rust
+    data_rust = await riwayat_rust.baca(db, akun, f, halaman, per_halaman)
+    if data_rust is not None:
+        total, halaman = data_rust.total, data_rust.halaman
+        jumlah_halaman = max(1, (total + per_halaman - 1) // per_halaman)
+        baris, pemeriksaan = data_rust.baris, data_rust.pemeriksaan
+    else:
+        total = await service.hitung_transaksi(db, f)
+        jumlah_halaman = max(1, (total + per_halaman - 1) // per_halaman)
+        halaman = min(halaman, jumlah_halaman)
+        # Hitungan nol sudah cukup untuk keadaan kosong. Jangan pindai filter yang
+        # sama lagi untuk daftar; GET berikutnya tetap menghitung dari data terbaru.
+        baris = (await service.daftar_transaksi(
+            db, f, batas=per_halaman, offset=(halaman - 1) * per_halaman)
+            if total else [])
+        # Hanya membaca keadaan lembar yang nyata. Status kontrol yang tersimpan
+        # tidak membuktikan lembar masih dibuka (atau bahwa Produksi memverifikasi).
+        pemeriksaan = {}
+        if baris:
+            pemeriksaan = dict((await db.execute(
+                select(TimbanganPemeriksaan.transaksi_id, TimbanganPemeriksaan.status)
+                .where(TimbanganPemeriksaan.transaksi_id.in_([b.trx.id for b in baris]))
+                .order_by(TimbanganPemeriksaan.id)
+            )).all())
     parameter_daftar = {"dari": f.dari.isoformat(), "sampai": f.sampai.isoformat(),
                        "arah": arah_pilih, "jenis": f.jenis_kode, "status": f.status_kontrol,
                        "tiket": f.status_tiket, "cari": f.cari, "per_halaman": per_halaman}
@@ -198,10 +204,10 @@ async def daftar(
     def tujuan(path):
         return PREFIX + path + "?" + urlencode({"kembali": alamat()})
 
-    master = await service.daftar_jenis(db, hanya_aktif=False)
+    master = data_rust.master if data_rust is not None else await service.daftar_jenis(db, hanya_aktif=False)
     # Keadaan kosong hanya perlu tahu apakah satu tiket pernah tersimpan.
     # Jangan menghitung seluruh arsip untuk membedakannya dari hasil filter kosong.
-    belum_ada = total == 0 and (await db.scalar(
+    belum_ada = data_rust.belum_ada if data_rust is not None else total == 0 and (await db.scalar(
         select(TimbanganTransaksi.id).limit(1))) is None
     pencarian_lama = None
     if total == 0 and not belum_ada and (f.cari or '').strip() and date.min < f.dari <= f.sampai:
@@ -231,6 +237,7 @@ async def daftar(
         kembali=f"{PREFIX}/",
     )
     response.headers['Cache-Control'] = 'private, no-store'
+    response.headers['X-TeraFlow-Riwayat-Reader'] = 'laravel-rust' if data_rust is not None else 'native'
     return response
 
 

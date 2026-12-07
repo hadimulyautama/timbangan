@@ -1,0 +1,9 @@
+.git
+.env*
+.venv
+**/__pycache__
+**/*.pyc
+output
+rust-reader/target
+tests
+scripts/rust_riwayat

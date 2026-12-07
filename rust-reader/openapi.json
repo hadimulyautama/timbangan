@@ -1,0 +1,33 @@
+{
+  "openapi": "3.1.0",
+  "info": {"title": "TeraFlow Laravel Rust Riwayat internal", "version": "1.0.0", "description": "Private loopback data reader after native authentication. Not a public API; native HTML URL and writes are unchanged."},
+  "servers": [{"url": "http://127.0.0.1:{port}/api", "variables": {"port": {"default": "19091"}}}],
+  "paths": {
+    "/riwayat": {"get": {
+      "operationId": "bacaRiwayatV1", "security": [{"proof": [], "signature": []}],
+      "description": "URL-safe unpadded base64 JSON proof plus HMAC-SHA256 signature. Native validates current account/product/tenant before signing. contract=1, canonical path=/timbangan/transaksi, exp=current Unix time+2 seconds. Reader independently validates database company/room. Static bound SQL only; READ COMMITTED READ ONLY, no atomic count/list claim.",
+      "responses": {
+        "200": {"description": "Complete bounded page, no-store", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Page"}}}},
+        "400": {"description": "Unsupported date, page size or page"},
+        "403": {"description": "Missing/invalid/expired proof or wrong scope"},
+        "503": {"description": "Unavailable/timeout/invalid metadata; parent uses canonical native reader, never an empty substitute"}
+      }
+    }},
+    "/readiness": {"get": {"operationId": "instanceReadiness", "responses": {"200": {"description": "Process nonce and contract version; does not claim successful DB read", "content": {"application/json": {"schema": {"type": "object", "required": ["instance", "contract"], "properties": {"instance": {"type": "string"}, "contract": {"const": 1}}}}}}}}}
+  },
+  "components": {
+    "securitySchemes": {"proof": {"type": "apiKey", "in": "header", "name": "x-riwayat-proof"}, "signature": {"type": "apiKey", "in": "header", "name": "x-riwayat-signature"}},
+    "schemas": {
+      "Proof": {"type": "object", "additionalProperties": false, "required": ["company_id", "ruang_id", "actor", "role", "exp", "path", "contract", "params"], "properties": {
+        "company_id": {"type": "integer", "minimum": 1}, "ruang_id": {"type": "string"}, "actor": {"type": "integer", "minimum": 1}, "role": {"enum": ["ADMIN", "SUPERADMIN", "PETUGAS"]}, "exp": {"type": "integer"}, "path": {"const": "/timbangan/transaksi"}, "contract": {"const": 1},
+        "params": {"type": "object", "additionalProperties": false, "required": ["dari", "sampai", "arah", "jenis", "status", "tiket", "cari", "halaman", "ukuran"], "properties": {"dari": {"type": "string", "format": "date"}, "sampai": {"type": "string", "format": "date"}, "arah": {"type": "array", "maxItems": 2, "items": {"type": "string"}}, "jenis": {"type": ["string", "null"]}, "status": {"type": ["string", "null"]}, "tiket": {"type": ["string", "null"]}, "cari": {"type": ["string", "null"]}, "halaman": {"type": "integer", "minimum": 1}, "ukuran": {"enum": [10, 20, 50, 100]}}}
+      }},
+      "Page": {"type": "object", "additionalProperties": false, "required": ["total", "halaman", "ukuran", "baris", "master", "pemeriksaan", "belum_ada"], "properties": {
+        "total": {"type": "integer", "minimum": 0}, "halaman": {"type": "integer", "minimum": 1}, "ukuran": {"enum": [10, 20, 50, 100]}, "belum_ada": {"type": "boolean"},
+        "baris": {"type": "array", "maxItems": 100, "items": {"type": "object", "required": ["trx", "supplier_nama", "pengiriman_ringkasan", "penimbangan"], "properties": {"trx": {"type": "object", "description": "All current native TimbanganTransaksi columns; additive DB columns ignored by native adapter. Dates ISO, Numeric uses existing native float contract. No new business rounding."}, "supplier_nama": {"type": ["string", "null"]}, "pengiriman_ringkasan": {"type": ["string", "null"]}, "penimbangan": {"type": "array", "items": {"type": "object", "description": "All native TimbanganPenimbangan columns, ordered by urutan."}}}}},
+        "master": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["kode", "nama", "status"], "properties": {"kode": {"type": "string"}, "nama": {"type": "string"}, "status": {"type": "string"}}}},
+        "pemeriksaan": {"type": "array", "items": {"type": "object", "required": ["transaksi_id", "status"], "properties": {"transaksi_id": {"type": "integer"}, "status": {"type": "string"}}}}
+      }}
+    }
+  }
+}

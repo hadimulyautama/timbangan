@@ -54,9 +54,12 @@ async def lifespan(app: FastAPI):
     from contextlib import suppress
     from app.timbangan.transfer_pk import pekerja
     tugas=asyncio.create_task(pekerja())
+    from app.timbangan import riwayat_rust
     try:
+        await riwayat_rust.mulai()
         yield
     finally:
+        await riwayat_rust.tutup()
         await pengumpul.tutup()
         tugas.cancel()
         with suppress(asyncio.CancelledError):await tugas

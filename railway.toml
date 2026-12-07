@@ -1,0 +1,3 @@
+[build]
+# Pertahankan seluruh pemicu existing dan sertakan paket Laravel Rust.
+watchPatterns = ["app/**", "docker/**", "Dockerfile", "requirements.txt", "hmu_dokumen/**", "hmu_core/**", "hmu_identitas/**", "scripts/**", "alembic.ini", "migrations/**", "rust-reader/**", "railway.toml"]
