@@ -1,5 +1,8 @@
 import asyncio,os,json,time,base64,hmac,hashlib
 import common as C
+from jsonschema import Draft202012Validator
+SPEC=json.loads((C.SOURCE/"rust-reader/openapi.json").read_text())
+CONTRACT=Draft202012Validator(SPEC["components"]["schemas"]["Acuan"])
 from sqlalchemy import text
 async def main():
  C.protect();pairs=await C.clients();before=await C.snapshot();await C.reader.mulai();assert C.reader._PROSES
@@ -15,6 +18,7 @@ async def main():
     assert r.headers['x-teraflow-acuan-reader']==('native' if flag=='0' else 'laravel-rust')
     assert set(r.json())=={'pukul','daftar'};answers.append(r.json()['daftar'])
    assert answers[0]==answers[1]
+   CONTRACT.validate(answers[1])
    assert any('nonaktif ikut acuan' in x for x in answers[1][1]['isi']);assert 'RAHASIA' not in json.dumps(answers[1])
    # Shared proof and pool must leave existing Riwayat active and identical.
    html=[]

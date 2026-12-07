@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "TeraFlow Laravel Rust Riwayat internal",
+    "title": "TeraFlow Laravel Rust Riwayat dan Acuan internal",
     "version": "1.0.0",
     "description": "Private loopback data reader after native authentication. Not a public API; native HTML URL and writes are unchanged."
   },
@@ -78,7 +78,7 @@
         }
       }
     },
-    "/api/v1/acuan": {
+    "/v1/acuan": {
       "get": {
         "summary": "Empat kelompok nama; proof HMAC setelah autentikasi native",
         "parameters": [
@@ -101,13 +101,84 @@
         ],
         "responses": {
           "200": {
-            "description": "Pemasok, Pelanggan, Jenis barang, Kendaraan; setiap kelompok berisi judul dan isi string[]; no-store"
+            "description": "Pemasok, Pelanggan, Jenis barang, Kendaraan; setiap kelompok berisi judul dan isi string[]; no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Acuan"
+                }
+              }
+            }
           },
           "403": {
             "description": "Proof/tenant/ruang/peran/masa berlaku ditolak"
           },
           "503": {
             "description": "Pembaca belum siap; handler native membaca ulang seluruh acuan"
+          }
+        },
+        "operationId": "bacaAcuanV1",
+        "security": [
+          {
+            "proof": [],
+            "signature": []
+          }
+        ],
+        "description": "Native authenticates current account and company before signing. contract=1, path=/timbangan/acuan, params=null, exp=current Unix time+2 seconds. Shared max-two pool; READ COMMITTED READ ONLY. Entire four groups returned in fixed order; native fallback on incomplete/error."
+      }
+    },
+    "/v1/acuan/readiness": {
+      "get": {
+        "operationId": "kesiapanAcuanV1",
+        "description": "Private owned-process probe. Instance nonce required. Only company/room metadata and READ ONLY state; no business names or account proof.",
+        "parameters": [
+          {
+            "name": "x-reader-instance",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 32
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Same shared pool and read-only DB are ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "reader",
+                    "read_only",
+                    "pool_max",
+                    "contract"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "reader": {
+                      "const": "laravel-rust-acuan"
+                    },
+                    "read_only": {
+                      "const": true
+                    },
+                    "pool_max": {
+                      "const": 2
+                    },
+                    "contract": {
+                      "const": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing or different instance nonce"
+          },
+          "503": {
+            "description": "Database/room/read-only not ready"
           }
         }
       }
@@ -350,6 +421,90 @@
             }
           }
         }
+      },
+      "Acuan": {
+        "type": "array",
+        "minItems": 4,
+        "maxItems": 4,
+        "prefixItems": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "judul",
+              "isi"
+            ],
+            "properties": {
+              "judul": {
+                "const": "Pemasok"
+              },
+              "isi": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "judul",
+              "isi"
+            ],
+            "properties": {
+              "judul": {
+                "const": "Pelanggan"
+              },
+              "isi": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "judul",
+              "isi"
+            ],
+            "properties": {
+              "judul": {
+                "const": "Jenis barang"
+              },
+              "isi": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "judul",
+              "isi"
+            ],
+            "properties": {
+              "judul": {
+                "const": "Kendaraan"
+              },
+              "isi": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ],
+        "items": false
       }
     }
   }
