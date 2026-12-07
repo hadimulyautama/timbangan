@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   acuan:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 50
     services:
       postgres:
@@ -17,7 +17,7 @@ jobs:
           POSTGRES_DB: uji_rust_admin
         ports: ["5432:5432"]
         options: >-
-          --health-cmd pg_isready --health-interval 5s
+          --health-cmd "pg_isready -h 127.0.0.1 -U fixture -d uji_rust_admin" --health-interval 5s
           --health-timeout 5s --health-retries 10
     env:
       UJI_RUST_OUT: ${{ github.workspace }}/rust-evidence
@@ -68,12 +68,33 @@ jobs:
           mkdir -p "$UJI_RUST_OUT/evidence"
           sha256sum "$UJI_RUST_BINARY" > "$UJI_RUST_OUT/evidence/binary.sha256"
           docker image inspect tf-rust-candidate > "$UJI_RUST_OUT/evidence/candidate-image.json"
-      - name: Install separate fixture interpreters
+      - name: Install TeraFlow fixture interpreter
+        run: python -m pip install -r timbangan/requirements-dev.txt playwright==1.62.0 psutil jsonschema==4.25.1
+      - name: Install separate PadiFlow migration interpreter
         run: |
-          python -m pip install -r timbangan/requirements-dev.txt playwright==1.62.0 psutil jsonschema==4.25.1
           python -m venv produksi/.venv
           produksi/.venv/bin/pip install -r produksi/requirements.txt
-          python -m playwright install --with-deps chromium webkit
+      - name: Official HTTPS apt sources for browser dependencies
+        run: |
+          sudo python - <<'PYAPT'
+          from pathlib import Path
+          import re
+          # Runner sementara saja. Suite/keyring/signature paket tetap.
+          for name in ('/etc/apt/apt-mirrors.txt','/etc/apt/apt-mirrors-security.txt'):
+              p=Path(name)
+              if p.exists():
+                  target='https://security.ubuntu.com/ubuntu' if 'security' in name else 'https://archive.ubuntu.com/ubuntu'
+                  p.write_text(target+'\n')
+          paths=[Path('/etc/apt/sources.list'),*Path('/etc/apt/sources.list.d').glob('*.sources'),*Path('/etc/apt/sources.list.d').glob('*.list')]
+          for p in paths:
+              if not p.exists():continue
+              value=p.read_text()
+              value=re.sub(r'https?://azure.archive.ubuntu.com/ubuntu/?','https://archive.ubuntu.com/ubuntu/',value)
+              value=value.replace('http://archive.ubuntu.com/ubuntu','https://archive.ubuntu.com/ubuntu').replace('http://security.ubuntu.com/ubuntu','https://security.ubuntu.com/ubuntu')
+              p.write_text(value)
+          PYAPT
+      - name: Install pinned Chromium and WebKit
+        run: python -m playwright install --with-deps chromium webkit
       - name: Targeted native regressions
         working-directory: timbangan
         run: python -m pytest -q tests/timbangan/test_riwayat.py tests/timbangan/test_health_build.py tests/timbangan/test_acuan_rust.py
