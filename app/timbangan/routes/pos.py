@@ -14,7 +14,7 @@ import math
 from uuid import uuid4
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import Response, APIRouter, Depends, Form, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -226,6 +226,7 @@ async def keadaan(
 
 @router.get("/acuan")
 async def acuan(
+    response:Response,
     akun: TimbanganAkun = Depends(butuh_akun),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
@@ -237,6 +238,12 @@ async def acuan(
     barang, kendaraan. Tak ada tiket, antrean, atau angka timbang: yang basi
     di pos timbang lebih berbahaya daripada yang tak ada.
     """
+    from app.timbangan import riwayat_rust
+    daftar_rust=await riwayat_rust.baca_acuan(db,akun)
+    response.headers["Cache-Control"]="no-store"
+    response.headers["X-TeraFlow-Acuan-Reader"]="laravel-rust" if daftar_rust is not None else "native"
+    if daftar_rust is not None:
+        return {"pukul":sekarang().strftime("%H:%M"),"daftar":daftar_rust}
     from sqlalchemy import select as _select
 
     from app.models import Pelanggan

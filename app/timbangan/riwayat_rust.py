@@ -187,3 +187,29 @@ async def baca(db, akun, f, halaman, ukuran):
         return _halaman(response.json(),halaman,ukuran)
     except (httpx.HTTPError,ValueError,TypeError,KeyError,IndexError,OverflowError):
         return None
+
+
+async def baca_acuan(db,akun):
+    if (os.environ.get("TERAFLOW_RUST_ACUAN","1")!="1" or not _aktif()
+            or _KLIEN is None or _KUNCI is None or _PROSES is None or _PROSES.returncode is not None
+            or db.get_bind().dialect.name!="postgresql" or db.in_transaction() or db.new or db.dirty or db.deleted):
+        return None
+    from hmu_identitas.ruang_data import klaim_sesi
+    claims=klaim_sesi()
+    if not claims:return None
+    conn=await db.connection()
+    if await conn.get_isolation_level()!="READ COMMITTED":return None
+    proof={**claims,"actor":akun.id,"role":akun.role,"exp":int(time.time())+2,"path":"/timbangan/acuan","contract":1,"params":None}
+    encoded=base64.urlsafe_b64encode(json.dumps(proof,separators=(",",":")).encode()).decode().rstrip("=")
+    sig=base64.urlsafe_b64encode(hmac.new(_KUNCI,encoded.encode(),hashlib.sha256).digest()).decode().rstrip("=")
+    try:
+        r=await _KLIEN.get("/api/v1/acuan",headers={"x-riwayat-proof":encoded,"x-riwayat-signature":sig})
+        if r.status_code!=200:return None
+        rows=r.json()
+        if not isinstance(rows,list) or len(rows)!=4:raise ValueError("Kontrak acuan berbeda")
+        for row,title in zip(rows,("Pemasok","Pelanggan","Jenis barang","Kendaraan")):
+            if (not isinstance(row,dict) or set(row)!={"judul","isi"} or row["judul"]!=title
+                    or not isinstance(row["isi"],list) or not all(isinstance(n,str) for n in row["isi"])):
+                raise ValueError("Kontrak acuan berbeda")
+        return rows
+    except (httpx.HTTPError,ValueError,TypeError,KeyError):return None

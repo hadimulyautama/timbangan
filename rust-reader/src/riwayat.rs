@@ -27,7 +27,7 @@ static KONFIG: OnceLock<Konfigurasi> = OnceLock::new();
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Bukti {
+struct Bukti<T> {
     company_id: i64,
     ruang_id: String,
     actor: i64,
@@ -35,7 +35,7 @@ struct Bukti {
     exp: u64,
     path: String,
     contract: u8,
-    params: FilterRiwayat,
+    params: T,
 }
 pub fn siapkan() -> Result<(), Box<dyn std::error::Error>> {
     let url = std::env::var("DATABASE_URL")?.replacen("postgresql+asyncpg://", "postgresql://", 1);
@@ -61,6 +61,12 @@ pub fn siapkan() -> Result<(), Box<dyn std::error::Error>> {
 
 pub async fn readiness() -> Response {
     (StatusCode::OK, Json(serde_json::json!({"instance": &KONFIG.get().expect("Startup wajib").instance, "contract":1}))).into_response()
+}
+
+pub(crate) fn instance_cocok(request: &Request) -> bool {
+    KONFIG
+        .get()
+        .is_some_and(|cfg| request.header("x-reader-instance") == Some(cfg.instance.as_str()))
 }
 
 #[derive(Deserialize)]
@@ -118,45 +124,8 @@ pub async fn index(request: Request) -> Response {
 }
 async fn baca(request: Request) -> Result<HalamanRiwayat, StatusCode> {
     let cfg = KONFIG.get().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
-    let encoded = request
-        .header("x-riwayat-proof")
-        .ok_or(StatusCode::FORBIDDEN)?;
-    let sig = request
-        .header("x-riwayat-signature")
-        .ok_or(StatusCode::FORBIDDEN)?;
-    if encoded.len() > 16384 || sig.len() > 128 {
-        return Err(StatusCode::FORBIDDEN);
-    }
-    let mut mac = Hmac::<Sha256>::new_from_slice(&cfg.kunci).map_err(|_| StatusCode::FORBIDDEN)?;
-    mac.update(encoded.as_bytes());
-    mac.verify_slice(
-        &URL_SAFE_NO_PAD
-            .decode(sig)
-            .map_err(|_| StatusCode::FORBIDDEN)?,
-    )
-    .map_err(|_| StatusCode::FORBIDDEN)?;
-    let proof: Bukti = serde_json::from_slice(
-        &URL_SAFE_NO_PAD
-            .decode(encoded)
-            .map_err(|_| StatusCode::FORBIDDEN)?,
-    )
-    .map_err(|_| StatusCode::FORBIDDEN)?;
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|_| StatusCode::FORBIDDEN)?
-        .as_secs();
-    if proof.company_id != cfg.company_id
-        || proof.ruang_id != cfg.ruang_id
-        || proof.actor <= 0
-        || !["ADMIN", "SUPERADMIN", "PETUGAS"].contains(&proof.role.as_str())
-        || proof.exp < now
-        || proof.exp > now + 5
-        || proof.path != "/timbangan/transaksi"
-        || proof.contract != 1
-    {
-        return Err(StatusCode::FORBIDDEN);
-    }
-    let f = &proof.params;
+    let params: FilterRiwayat = bukti(&request, "/timbangan/transaksi")?;
+    let f = &params;
     let format = time::format_description::parse_borrowed::<2>("[year]-[month]-[day]")
         .map_err(|_| StatusCode::BAD_REQUEST)?;
     for d in [&f.dari, &f.sampai] {
@@ -174,6 +143,52 @@ async fn baca(request: Request) -> Result<HalamanRiwayat, StatusCode> {
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
 }
 
+pub(crate) fn bukti<T: serde::de::DeserializeOwned>(
+    request: &Request,
+    path: &str,
+) -> Result<T, StatusCode> {
+    let cfg = KONFIG.get().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let encoded = request
+        .header("x-riwayat-proof")
+        .ok_or(StatusCode::FORBIDDEN)?;
+    let sig = request
+        .header("x-riwayat-signature")
+        .ok_or(StatusCode::FORBIDDEN)?;
+    if encoded.len() > 16384 || sig.len() > 128 {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let mut mac = Hmac::<Sha256>::new_from_slice(&cfg.kunci).map_err(|_| StatusCode::FORBIDDEN)?;
+    mac.update(encoded.as_bytes());
+    mac.verify_slice(
+        &URL_SAFE_NO_PAD
+            .decode(sig)
+            .map_err(|_| StatusCode::FORBIDDEN)?,
+    )
+    .map_err(|_| StatusCode::FORBIDDEN)?;
+    let proof: Bukti<T> = serde_json::from_slice(
+        &URL_SAFE_NO_PAD
+            .decode(encoded)
+            .map_err(|_| StatusCode::FORBIDDEN)?,
+    )
+    .map_err(|_| StatusCode::FORBIDDEN)?;
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| StatusCode::FORBIDDEN)?
+        .as_secs();
+    if proof.company_id != cfg.company_id
+        || proof.ruang_id != cfg.ruang_id
+        || proof.actor <= 0
+        || !["ADMIN", "SUPERADMIN", "PETUGAS"].contains(&proof.role.as_str())
+        || proof.exp < now
+        || proof.exp > now + 5
+        || proof.path != path
+        || proof.contract != 1
+    {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    Ok(proof.params)
+}
+
 macro_rules! filter_sql {
     ($awal:literal,$akhir:literal) => {concat!($awal,r#"
  WHERE t.tanggal >= $1::text::date AND t.tanggal <= $2::text::date
@@ -189,7 +204,8 @@ macro_rules! filter_sql {
  "#,$akhir)};
 }
 
-async fn daftar(cfg: &Konfigurasi, f: &FilterRiwayat) -> Result<HalamanRiwayat, sqlx::Error> {
+pub(crate) async fn transaksi() -> Result<sqlx::Transaction<'static, sqlx::Postgres>, sqlx::Error> {
+    let cfg = KONFIG.get().expect("Startup wajib");
     let pool = cfg
         .pool
         .get_or_try_init(|| async {
@@ -226,6 +242,11 @@ async fn daftar(cfg: &Konfigurasi, f: &FilterRiwayat) -> Result<HalamanRiwayat, 
     {
         return Err(sqlx::Error::Protocol("Ruang database berbeda".into()));
     }
+    Ok(tx)
+}
+
+async fn daftar(_cfg: &Konfigurasi, f: &FilterRiwayat) -> Result<HalamanRiwayat, sqlx::Error> {
+    let mut tx = transaksi().await?;
     let pola = f.cari.as_ref().map(|c| {
         format!(
             "%{}%",

@@ -59,3 +59,27 @@ produksi. Runtime lebih lambat tidak otomatis menggagalkan tahap migrasi;
 paritas, akses, kestabilan dan pemulihan tetap wajib. Tidak ada janji semua
 modul atau frontend sudah dimigrasikan. Dampak Website dicatat terpisah;
 workflow ini tidak menerbitkan Website atau mengubah Console.
+
+## Tahap Acuan nama
+
+`GET /timbangan/acuan` sekarang juga dapat membaca seluruh empat kelompok
+nama melalui router Laravel for Rust `/api/v1/acuan`, langsung ke PostgreSQL.
+Ia memakai **proses dan pool yang sama**, tidak menambah batas dua koneksi.
+Cookie, validasi akun/perusahaan, cap waktu `pukul`, JavaScript dan tampilan
+luring tetap native. Tidak ada tiket atau angka timbang pada kontrak ini.
+Pelanggan nonaktif tetap termasuk, pemasok nonaktif dan data soft-delete
+mengikuti filter lama. Nama jenis lokal/virtual mengikuti master dan lock baca
+kanonis; nama baru selalu dibaca lagi pada permintaan berikutnya.
+
+`TERAFLOW_RUST_ACUAN=0` mengembalikan hanya Acuan ke native, tanpa mematikan
+Riwayat. Flag global `TERAFLOW_RUST_RIWAYAT=0` tetap mematikan proses bersama.
+`X-TeraFlow-Acuan-Reader` menunjukkan pembaca yang benar-benar menghasilkan
+payload valid. Workflow `uji-rust-acuan.yml` menguji dua perusahaan sintetis,
+regresi Riwayat yang berbagi pool/proof, browser, kegagalan dan empat siklus
+image 43e9a44 → kandidat → 43e9a44 → kandidat dengan Acuan dimatikan. Image
+baseline adalah rebuild sumber, bukan image produksi exact. Tidak ada migrasi.
+
+Probe internal `/api/v1/acuan/readiness` memerlukan nonce instance dan hanya
+membaca metadata ruang serta `transaction_read_only`; ia tidak membaca nama
+atau menerima identitas akun buatan. Probe ini untuk verifikasi operasional,
+bukan pengganti smoke pengguna yang sudah login.
