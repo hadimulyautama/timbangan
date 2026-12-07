@@ -113,6 +113,7 @@ jobs:
           python scripts/rust_acuan/parity.py tf_a
           python scripts/rust_acuan/parity.py tf_b
           python scripts/rust_acuan/boundaries.py tf_a
+          python scripts/rust_acuan/transport_check.py
           python scripts/rust_acuan/browser_suite.py
           python scripts/rust_acuan/image_suite.py tf_a
       - name: Paired synthetic timing and pool evidence
