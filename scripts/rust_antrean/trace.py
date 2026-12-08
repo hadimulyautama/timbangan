@@ -27,7 +27,7 @@ async def main():
     requests.append(dict(flag=flag,python_sql=events,rust_sql=rust))
    out.append(dict(page=page,requests=requests))
   # Explain only the exact checked-in new DAO SELECTs on this owned fixture.
-  sqls=re.findall(r'r#"(.*?)"#', (C.SOURCE/'rust-reader/src/antrean/persistence/dao.rs').read_text(),re.S)
+  sqls=re.findall(r'r#"(.*?)"#', (C.SOURCE/'backend/src/persistence/dao/antrean.rs').read_text(),re.S)
   conn=await asyncpg.connect(C.cfg['url'].replace('postgresql+asyncpg://','postgresql://'))
   try:
    plans=[]

@@ -10,7 +10,7 @@ from app.timbangan.security import NAMA_COOKIE, _kunci
 from app.timbangan.antrean.business import use_cases
 from app.timbangan.antrean.business.services import Filter, FilterTidakSah, SesiBerubah
 
-DIST=Path(__file__).resolve().parents[4]/'frontend'/'antrean'/'dist'
+DIST=Path(__file__).resolve().parents[4]/'frontend'/'dist'
 def siap():return os.environ.get('TERAFLOW_REACT_ANTREAN','1')=='1' and (DIST/'index.html').is_file()
 def shell():return FileResponse(DIST/'index.html',headers={'Cache-Control':'no-store','X-TeraFlow-Frontend':'react-antrean-v1'})
 def scope(request,actor):

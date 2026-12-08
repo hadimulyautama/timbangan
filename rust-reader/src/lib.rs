@@ -1,4 +1,3 @@
-mod antrean;
 use laravel::config::database::{ConnectionConfig, Database};
 use laravel::db::sqlx::postgres::PgConnectOptions;
 use std::str::FromStr;
@@ -28,10 +27,6 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_routing(|router, _| {
             router.api(|route| {
-                route.get(
-                    "/v1/antrean/partai",
-                    antrean::presentation::endpoints::daftar,
-                );
                 route.get("/riwayat", riwayat::index);
                 route.get("/v1/acuan", acuan::index);
                 route.get("/v1/acuan/readiness", acuan::kesiapan);

@@ -7,21 +7,23 @@ Jika ada draf/kiriman belum terkonfirmasi untuk akun aktif, atau pemeriksaan
 penyimpanan tidak dapat dipastikan, seluruh layar kembali ke Native dengan
 `mode=native`, bukan menyembunyikan pekerjaan atau menjalankan penulis baru.
 Tidak membuat/upgrade/mengubah database browser. Layar fallback tersebut tetap
-UI legacy; standar pemilih ukuran/batch baru berlaku pada layar React.
+memakai pengelola draf/UI legacy, tetapi batas server10/20/50/100 tetap
+dihormati dan tersedia di bawah daftar. Pemuatan saat scroll adalah perilaku
+layar React; jalur kerja luring sementara memakai navigasi halaman Native.
 Satu service Railway existing mengemas frontend dan backend yang dibangun
 mandiri. Tidak ada tabel, migrasi, dual-write, atau pool tambahan.
 
-Frontend `frontend/antrean`: React/TypeScript, Router, TanStack Query,
+Frontend `frontend`: React/TypeScript, Router, TanStack Query,
 React Hook Form, Bootstrap/React-Bootstrap, Sass, Vite. npm lock wajib.
 Identitas diperiksa tiap15detik selama tab terlihat; penanda keadaan kanonis
 ditanam sebelum pembacaan data pertama. Satu timer melakukan GET konteks dan GET penanda (maksimal8 HTTP per menit
 per tab terlihat); daftar data tidak diunduh ulang jika belum diperlukan.
 Penanda setelah-data tidak dianggap bukti bahwa data sudah mutakhir.
 `npm ci`, `npm run check:types`, `npm test`, `npm run build`.
-Kontrak `contracts/antrean-v1.json` OpenAPI 3.1 menghasilkan
+Kontrak `contracts/openapi/antrean-v1.json` OpenAPI 3.1 menghasilkan
 `src/api.generated.ts`; jangan mengedit tipe itu sendiri.
 
-Backend Laravel Rust `rust-reader/src/antrean` mempunyai presentation
+Backend Laravel Rust `backend/src` mempunyai presentation
 (endpoint/controller), business (use case/service/kontrak repository), dan
 persistence (repository/DAO). Business tidak menerima HTTP, ORM atau koneksi.
 `app/timbangan/antrean` adalah gateway kompatibilitas terpisah tiga lapis:
@@ -76,3 +78,23 @@ kontrak JSON20 baris yang sama. Fixture hanya loopback uji_* dan dibersihkan
 melalui receipt pemilik. Angka SQLite kecil bukan hasil PostgreSQL/produksi;
 p95/p99 sintetis tidak menyatakan kapasitas jutaan arsip. Hasil final dan SHA
 harus dilampirkan setelah job exact selesai, bukan ditulis seolah sudah lulus.
+
+## Susunan direktori target
+
+Frontend mandiri berada di `frontend/src/app`, `frontend/src/features/antrean`,
+`frontend/src/api` dan `frontend/src/styles`. OpenAPI berada di
+`contracts/openapi/antrean-v1.json`. Tipe klien dibangkitkan dari satu kontrak itu.
+Backend baru dibangun dari `backend/Cargo.toml`, dengan composition root
+`backend/src/bootstrap`, endpoint/controller, use case/service, model/port,
+repository/DAO pada direktori lapisan masing-masing. Controller tidak
+mengimpor implementasi repository; bootstrap memasangkannya ke use case.
+
+Modul pembaca #35 tetap disimpan satu kali di `rust-reader/src` dan dirujuk
+oleh composition root backend; tidak ada salinan aturan lama, proses baru,
+atau pool kedua. Image membangun satu binary melalui manifest backend;
+manifest legacy dipertahankan untuk kompatibilitas sumber lama. Ini migrasi
+Antrean saja, bukan pernyataan seluruh TeraFlow sudah berpindah struktur.
+
+Navigasi halaman dilakukan tanpa transition tertunda: setelah URL berubah,
+kartu halaman lama hilang sampai halaman yang diminta tersedia. Identitas
+halaman hasil diuji terpisah dari jumlah kartu sebelum membuka detail/Back.

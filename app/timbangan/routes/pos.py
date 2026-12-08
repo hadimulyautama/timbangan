@@ -890,6 +890,11 @@ async def daftar_tiket(
     q = q.strip()
     jumlah_hasil = await service.hitung_antrean(db, tab, cari=q, kegiatan=kegiatan)
     ukuran = 40
+    cadangan_mandiri = tab == "partai" and request.query_params.get("mode") == "native"
+    if cadangan_mandiri:
+        from app.timbangan.antrean.business.services import Filter, FilterTidakSah
+        try:ukuran = Filter(1, int(request.query_params.get("batas", "20"))).validasi().ukuran
+        except (ValueError, FilterTidakSah):ukuran = 20
     jumlah_halaman = max(1, math.ceil(jumlah_hasil / ukuran))
     halaman = max(1, min(halaman, jumlah_halaman))
     hasil = await service.halaman_antrean(
@@ -897,6 +902,8 @@ async def daftar_tiket(
 
     def alamat(**ganti):
         nilai = {"tab": tab, "q": q, "kegiatan": kegiatan, "halaman": halaman, **ganti}
+        if cadangan_mandiri and nilai["tab"] == "partai":
+            nilai.update(mode="native", batas=ukuran)
         return f"{PREFIX}/tiket?{urlencode({k: v for k, v in nilai.items() if v})}"
 
     return render(
@@ -904,6 +911,7 @@ async def daftar_tiket(
         jumlah_antrean=jumlah, jumlah_terbuka=sum(jumlah.values()),
         tab=tab, q=q, kegiatan=kegiatan, hasil=hasil, jumlah_hasil=jumlah_hasil,
         halaman=halaman, jumlah_halaman=jumlah_halaman, alamat=alamat,
+        cadangan_mandiri=cadangan_mandiri, ukuran=ukuran,
         pilihan_kegiatan=pilihan_kegiatan, label_kegiatan=label_kegiatan,
         NAMA_JENIS={j.kode: j.nama for j in await service.daftar_jenis(db, hanya_aktif=False)},
         menganggur=await service.id_menganggur_pada_halaman(db, hasil),

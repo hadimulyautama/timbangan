@@ -18,7 +18,8 @@ async def main():
    for width in (320,390,1440):
     ctx=await browser.new_context(**konteks(p,width=width,height=900),service_workers='allow');await ctx.add_cookies([dict(name=cfg['cookie_name'],value=cfg['cookie'],url=cfg['origin'])]);page=await ctx.new_page();errors=[];requests=[]
     page.on('pageerror',lambda e:errors.append(str(e)));page.on('request',lambda r:requests.append(r.url) if '/api/v1/antrean/partai' in r.url else None)
-    async def ready(n=20):await page.wait_for_function('(n)=>document.querySelectorAll(".ticket").length===n',arg=n)
+    async def ready(n=20,number=None):
+     await page.wait_for_function('(p)=>document.querySelectorAll(".ticket").length===p.n&&(!p.number||document.querySelector("[data-ticket-results]")?.dataset.page===String(p.number))',arg={'n':n,'number':number})
     async def layout():
      assert await page.evaluate('document.documentElement.scrollWidth<=window.innerWidth'),('overflow',width)
      assert not await page.locator('form[method="post"]').count(),'React queue must not add business writer'
@@ -38,7 +39,14 @@ async def main():
      ids=await page.locator('.ticket').evaluate_all('xs=>xs.map(x=>x.id)');assert len(set(ids))==40 and ids[:20]==initial
      selected=page.locator('.ticket').nth(25)
     else:
-     await page.get_by_role('button',name='Berikutnya',exact=True).click();await page.wait_for_url('**halaman=2');await ready();selected=page.locator('.ticket').nth(5)
+     # Hold page two to prove old page-one links are gone after URL change.
+     next_hold=asyncio.Event();next_arrived=asyncio.Event()
+     async def hold_next(route):next_arrived.set();await next_hold.wait();await route.continue_()
+     await page.route('**/api/v1/antrean/partai?**halaman=2*',hold_next)
+     await page.get_by_role('button',name='Berikutnya',exact=True).click();await page.wait_for_url('**halaman=2');await asyncio.wait_for(next_arrived.wait(),5)
+     assert not await page.locator('.ticket').count(),'previous page must not remain clickable during navigation'
+     assert await page.get_by_text('Memuat partai kecil…',exact=True).is_visible()
+     next_hold.set();await ready(number=2);await page.unroute('**/api/v1/antrean/partai?**halaman=2*',hold_next);selected=page.locator('.ticket').nth(5)
     selected_id=await selected.get_attribute('id');await selected.click();await page.wait_for_url('**/partai/**');assert 'kembali=' in page.url
     await page.go_back(wait_until='domcontentloaded');await page.wait_for_selector('#'+selected_id);await layout()
     await page.locator('#'+selected_id).click();await page.wait_for_url('**/partai/**')
@@ -101,6 +109,7 @@ async def main():
     await ctx.clear_cookies();await page.reload(wait_until='domcontentloaded');assert '/masuk' in page.url
     assert not errors,errors
     out.append(dict(width=width,engine=sys.argv[1],scroll_batches=width<768,desktop_pages=width>=768,api_limit=True,search_fallback=True,back_refresh=True,retry=True,shell_before_data=True,offline_no_ticket_cache=True,light_dark=True,expired_no_data=True,native_draft_fallback_restore=True,standalone_no_idb_creation=True,click_to_document_ms_one_sample=round(document_ms,3),click_to_data_ms_one_sample=round(data_ms,3),timing_limit="single browser observation, not p95",pageerrors=errors))
+    (root/'evidence'/('antrean-browser-progress-'+sys.argv[1]+'.json')).write_text(json.dumps(out,indent=2))
     await ctx.close()
   except Exception:
    if not page.is_closed():

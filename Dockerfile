@@ -1,10 +1,10 @@
 # Standalone frontend build; no Node runtime in the production image.
 FROM node:22.23.2-bookworm-slim@sha256:43aeff40f4afc22e83f7589a2f37e111cff5ca84529571f1c8415bcc5fcc21b2 AS frontend
-WORKDIR /frontend/antrean
-COPY frontend/antrean/package.json frontend/antrean/package-lock.json ./
+WORKDIR /frontend
+COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY contracts /contracts
-COPY frontend/antrean ./
+COPY frontend ./
 RUN npm run types && npm run build
 
 # Satu jalur baca Riwayat memakai Laravel for Rust resmi; Python tetap
@@ -12,8 +12,9 @@ RUN npm run types && npm run build
 FROM rust:1.99.0-slim-bookworm@sha256:ba81bc3eaa4422af576c0262515d96b0111a628a6ccc2c86557cf55c9a4bbee0 AS rust-reader
 ENV CARGO_BUILD_JOBS=1
 WORKDIR /reader
-COPY rust-reader/Cargo.toml rust-reader/Cargo.lock ./
-COPY rust-reader/src ./src
+COPY rust-reader ./rust-reader
+COPY backend ./backend
+WORKDIR /reader/backend
 RUN cargo build --release --locked && cargo test --release --locked --lib
 
 # Image Pos Timbang — tanpa bot dan tanpa lapisan AI.
@@ -34,11 +35,11 @@ COPY hmu_dokumen ./hmu_dokumen
 COPY hmu_core ./hmu_core
 COPY hmu_identitas ./hmu_identitas
 COPY app ./app
-COPY --from=frontend /frontend/antrean/dist ./frontend/antrean/dist
+COPY --from=frontend /frontend/dist ./frontend/dist
 COPY migrations ./migrations
 COPY scripts ./scripts
 COPY alembic.ini .
-COPY --from=rust-reader /reader/target/release/teraflow-riwayat-reader /app/bin/teraflow-riwayat-reader
+COPY --from=rust-reader /reader/backend/target/release/teraflow-riwayat-reader /app/bin/teraflow-riwayat-reader
 COPY docker/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 

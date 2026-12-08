@@ -1,7 +1,7 @@
 import asyncio,os,json
 import common_antrean as C
 from jsonschema import Draft202012Validator,FormatChecker
-spec=json.loads((C.SOURCE/'contracts/antrean-v1.json').read_text())
+spec=json.loads((C.SOURCE/'contracts/openapi/antrean-v1.json').read_text())
 validator=Draft202012Validator({'$ref':'#/components/schemas/Page','components':spec['components']},format_checker=FormatChecker())
 async def main():
  C.protect();pairs=await C.clients();before=await C.snapshot();await C.reader.mulai();assert C.reader._PROSES

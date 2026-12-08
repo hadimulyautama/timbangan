@@ -361,9 +361,9 @@ jobs:
         with:
           node-version: 22.23.2
           cache: npm
-          cache-dependency-path: timbangan/frontend/antrean/package-lock.json
+          cache-dependency-path: timbangan/frontend/package-lock.json
       - name: Independent frontend tests and generated contract
-        working-directory: timbangan/frontend/antrean
+        working-directory: timbangan/frontend
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm run check:types

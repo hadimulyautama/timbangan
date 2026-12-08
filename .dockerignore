@@ -9,5 +9,6 @@ tests
 scripts/rust_riwayat
 
 **/node_modules
-frontend/antrean/dist
+frontend/dist
 scripts/rust_antrean
+backend/target

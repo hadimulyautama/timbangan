@@ -91,14 +91,18 @@ async def test_business_checks_before_repository():
 
 async def test_layer_dependencies_and_contract():
     root=Path(__file__).resolve().parents[2]
-    for sub in ('app/timbangan/antrean','rust-reader/src/antrean'):
-        for p in (root/sub/'business').glob('*'):
+    for sub in ('app/timbangan/antrean','backend/src'):
+        for p in (root/sub/'business').rglob('*'):
             if p.suffix not in ('.py','.rs'):continue
             text=p.read_text()
             assert not any(x in text for x in ('from fastapi','sqlalchemy','laravel::','sqlx::','persistence::'))
-        for p in (root/sub/'presentation').glob('*controllers*'):
+        for p in (root/sub/'presentation').rglob('*'):
+            if not p.is_file() or p.suffix not in ('.py','.rs') or 'controllers' not in str(p):continue
             text=p.read_text();assert 'persistence' not in text and 'dao' not in text
-    d=json.loads((root/'contracts/antrean-v1.json').read_text());assert d['openapi']=='3.1.0'
+    assert (root/'backend/src/presentation/controllers/antrean.rs').is_file()
+    assert (root/'backend/src/business/use_cases/antrean.rs').is_file()
+    assert (root/'backend/src/persistence/dao/antrean.rs').is_file()
+    d=json.loads((root/'contracts/openapi/antrean-v1.json').read_text());assert d['openapi']=='3.1.0'
     assert set(d['paths'])=={'/konteks','/partai'}
     assert all(set(p)=={'get'} for p in d['paths'].values())
 
@@ -116,3 +120,14 @@ async def test_react_shell_does_not_wait_for_legacy_queue_counts(klien,monkeypat
     assert r.status_code==200 and r.headers['x-teraflow-frontend']=='react-antrean-v1'
     assert not any('timbangan_transaksi' in sql.lower() for sql in statements)
     klien.cookies.clear();assert (await klien.get('/timbangan/tiket?tab=partai',follow_redirects=False)).status_code==303
+
+async def test_native_work_fallback_retains_chosen_limit_and_navigation(klien):
+    await benih(0,45);await login(klien,'budi')
+    for size in (10,20,50,100):
+        r=await klien.get(f'/timbangan/tiket?tab=partai&mode=native&batas={size}')
+        assert r.status_code==200 and 'x-teraflow-frontend' not in r.headers
+        assert r.text.count('class="tf-ticket"')==min(size,45)
+        assert f'value="{size}" selected' in r.text
+        if size<45:assert 'mode=native' in r.text and f'batas={size}' in r.text
+    r=await klien.get('/timbangan/tiket?tab=partai&mode=native&batas=40')
+    assert r.text.count('class="tf-ticket"')==20

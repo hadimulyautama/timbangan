@@ -13,6 +13,7 @@
 <section class="tf-section" aria-label="{{ 'Truk' if tab == 'truk' else 'Partai kecil' }}">
   <form method="get" action="{{ PREFIX }}/tiket" class="tf-filter" role="search">
     <input type="hidden" name="tab" value="{{ tab }}">
+    {% if cadangan_mandiri %}<input type="hidden" name="mode" value="native"><input type="hidden" name="batas" value="{{ ukuran }}">{% endif %}
     <label class="tf-search"><span class="tf-sub">Cari {{ 'plat, pihak, atau kode tiket' if tab == 'truk' else 'kode atau pihak' }}</span>
       <input type="search" name="q" value="{{ q }}" placeholder="{{ 'Cari plat, pihak, atau kode tiket' if tab == 'truk' else 'Cari kode atau pihak' }}"></label>
     {% if tab == 'truk' %}<label><span class="tf-sub">Kegiatan</span><select name="kegiatan">
@@ -31,6 +32,11 @@
       {% if not jumlah_terbuka and not q and not kegiatan %}Tidak ada tiket yang sedang terbuka.<br>{% endif %}{{ 'Coba kata lain atau hapus filter.' if q or (tab == 'truk' and kegiatan) else 'Mulai penimbangan dari Beranda.' }}
     </div>{% endfor %}
   </div>
+  {% if cadangan_mandiri %}<form method="get" action="{{ PREFIX }}/tiket" class="tf-filter" aria-label="Ukuran daftar Partai kecil">
+    <input type="hidden" name="tab" value="partai"><input type="hidden" name="mode" value="native"><input type="hidden" name="halaman" value="1"><input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="kegiatan" value="{{ kegiatan }}">
+    <label for="batas-antrean"><span class="tf-sub">Ditampilkan</span><select id="batas-antrean" name="batas">{% for n in [10,20,50,100] %}<option value="{{ n }}" {{ 'selected' if n == ukuran }}>{{ n }}</option>{% endfor %}</select></label>
+    <button type="submit" class="tbl halus">Terapkan</button>
+  </form>{% endif %}
   {% if jumlah_halaman > 1 %}<nav class="tf-pagination" aria-label="Halaman tiket aktif">
     {% if halaman > 1 %}<a class="tbl halus" href="{{ alamat(halaman=halaman-1) }}">← Sebelumnya</a>{% endif %}
     <span class="tf-sub">Halaman {{ halaman }} dari {{ jumlah_halaman }}</span>
