@@ -1,3 +1,6 @@
+use laravel::config::database::{ConnectionConfig, Database};
+use laravel::db::sqlx::postgres::PgConnectOptions;
+use std::str::FromStr;
 mod acuan;
 mod master;
 mod master_penimbangan;
@@ -6,15 +9,34 @@ use laravel::foundation::ApplicationBuilder;
 use laravel::prelude::*;
 pub fn configure() -> ApplicationBuilder {
     riwayat::siapkan().expect("Konfigurasi pembaca riwayat Rust tidak sah");
-    Application::configure().with_routing(|router, _| {
-        router.api(|route| {
-            route.get("/riwayat", riwayat::index);
-            route.get("/v1/acuan", acuan::index);
-            route.get("/v1/acuan/readiness", acuan::kesiapan);
-            route.get("/v1/master-penimbangan", master_penimbangan::index);
-            route.get("/v1/master-penimbangan/readiness", master_penimbangan::kesiapan);
-            route.get("/readiness", riwayat::readiness);
-        });
-        router.health("/up");
-    })
+    Application::configure()
+        .with_config(|config, _| {
+            let options = PgConnectOptions::from_str(&riwayat::url())
+                .expect("URL PostgreSQL")
+                .application_name("teraflow-riwayat-laravel-rust");
+            let database = config.section_mut::<Database>();
+            database.default = "postgres".into();
+            database.add_connection(
+                "postgres",
+                ConnectionConfig::postgres(options)
+                    .max_connections(2)
+                    .acquire_timeout(std::time::Duration::from_millis(750))
+                    .initialize("SET default_transaction_read_only=on")
+                    .initialize("SET statement_timeout='2000ms'"),
+            );
+        })
+        .with_routing(|router, _| {
+            router.api(|route| {
+                route.get("/riwayat", riwayat::index);
+                route.get("/v1/acuan", acuan::index);
+                route.get("/v1/acuan/readiness", acuan::kesiapan);
+                route.get("/v1/master-penimbangan", master_penimbangan::index);
+                route.get(
+                    "/v1/master-penimbangan/readiness",
+                    master_penimbangan::kesiapan,
+                );
+                route.get("/readiness", riwayat::readiness);
+            });
+            router.health("/up");
+        })
 }

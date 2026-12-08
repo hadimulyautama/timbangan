@@ -1,15 +1,11 @@
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use hmac::{Hmac, Mac};
-use laravel::db::sqlx::{
-    self, Row,
-    postgres::{PgConnectOptions, PgPool, PgPoolOptions},
-};
+use laravel::db::sqlx::{self, Row};
 use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::Sha256;
 use std::{
-    str::FromStr,
     sync::OnceLock,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -21,7 +17,6 @@ struct Konfigurasi {
     ruang_id: String,
     zona: String,
     kunci: Vec<u8>,
-    pool: tokio::sync::OnceCell<PgPool>,
 }
 static KONFIG: OnceLock<Konfigurasi> = OnceLock::new();
 
@@ -53,7 +48,6 @@ pub fn siapkan() -> Result<(), Box<dyn std::error::Error>> {
             ruang_id,
             zona: std::env::var("APP_TIMEZONE").unwrap_or("Asia/Jakarta".into()),
             kunci: secret.into_bytes(),
-            pool: tokio::sync::OnceCell::new(),
         })
         .map_err(|_| "Konfigurasi berulang")?;
     Ok(())
@@ -206,21 +200,12 @@ macro_rules! filter_sql {
 
 pub(crate) async fn transaksi() -> Result<sqlx::Transaction<'static, sqlx::Postgres>, sqlx::Error> {
     let cfg = KONFIG.get().expect("Startup wajib");
-    let pool = cfg
-        .pool
-        .get_or_try_init(|| async {
-            Ok::<_, sqlx::Error>(
-                PgPoolOptions::new()
-                    .max_connections(2)
-                    .min_connections(0)
-                    .acquire_timeout(std::time::Duration::from_millis(750))
-                    .connect_lazy_with(
-                        PgConnectOptions::from_str(&cfg.url)?
-                            .application_name("teraflow-riwayat-laravel-rust"),
-                    ),
-            )
-        })
-        .await?;
+    // Legacy readers adopt the same bounded Laravel pool; no second pool.
+    let pool = laravel::db::default_connection_for::<sqlx::Postgres>()
+        .map_err(|e| sqlx::Error::Protocol(e.to_string()))?
+        .native_pool()
+        .await
+        .map_err(|e| sqlx::Error::Protocol(e.to_string()))?;
     let mut tx = pool.begin().await?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED, READ ONLY")
         .execute(&mut *tx)
@@ -404,4 +389,25 @@ fn benar(value: &Value) -> bool {
         Value::Object(v) => !v.is_empty(),
         Value::Number(v) => v.as_f64() != Some(0.0),
     }
+}
+
+pub(crate) fn url() -> String {
+    KONFIG.get().expect("Startup wajib").url.clone()
+}
+pub(crate) async fn pastikan_ruang() -> laravel::Result<()> {
+    use laravel::db::{self, col};
+    let cfg = KONFIG.get().expect("Startup wajib");
+    let value = db::table("setelan_pabrik")
+        .filter(col("kunci").eq("ruang_data_perusahaan"))
+        .value::<String>("nilai")
+        .await?
+        .ok_or_else(|| laravel::Error::msg("Ruang kosong"))?;
+    let m: Value =
+        serde_json::from_str(&value).map_err(|_| laravel::Error::msg("Ruang tidak sah"))?;
+    if m["company_id"].as_i64() != Some(cfg.company_id)
+        || m["ruang_id"].as_str() != Some(cfg.ruang_id.as_str())
+    {
+        return Err(laravel::Error::msg("Ruang berbeda"));
+    }
+    Ok(())
 }

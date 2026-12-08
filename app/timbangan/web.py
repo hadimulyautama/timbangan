@@ -36,7 +36,7 @@ BASE_DIR = Path(__file__).parent
 PREFIX = "/timbangan"
 
 # Dinaikkan bila CSS/JS berubah, supaya perangkat tidak memakai berkas lama.
-VERSI = "134"
+VERSI = "135"
 
 #: Warna tiap status. Dipisahkan dari `logic` karena ini urusan tampilan.
 NADA_STATUS = {
@@ -235,6 +235,11 @@ def pasang(app: FastAPI) -> None:
     from app.timbangan.routes import router
     from app.timbangan.security import AksesDitolak, ButuhLogin
 
+    from app.timbangan.antrean.presentation.endpoints import router as antrean_api
+    from app.timbangan.antrean.presentation.controllers import DIST
+    app.include_router(antrean_api)
+    if DIST.is_dir():
+        app.mount(f"{PREFIX}/antrean-assets", StaticFiles(directory=str(DIST)),name="antrean_assets")
     app.include_router(router)
     app.mount(
         f"{PREFIX}/static",
@@ -244,6 +249,8 @@ def pasang(app: FastAPI) -> None:
 
     @app.exception_handler(ButuhLogin)
     async def _butuh_login(request: Request, exc: ButuhLogin):
+        if request.url.path.startswith(f"{PREFIX}/api/v1/antrean/"):
+            return JSONResponse({"code":"SESSION_EXPIRED","message":"Sesi berakhir. Masuk kembali."},status_code=401,headers={"Cache-Control":"no-store"})
         if request.headers.get("x-timbangan-kiriman") or request.url.path.endswith("/kiriman/sesi"):
             return JSONResponse({"tersimpan": False, "pesan": "Sesi habis. Isian tetap di perangkat; masuk kembali dengan akun pembuatnya."}, status_code=401)
         tujuan = request.url.path
@@ -253,6 +260,8 @@ def pasang(app: FastAPI) -> None:
 
     @app.exception_handler(AksesDitolak)
     async def _akses_ditolak(request: Request, exc: AksesDitolak):
+        if request.url.path.startswith(f"{PREFIX}/api/v1/antrean/"):
+            return JSONResponse({"code":"ACCESS_DENIED","message":str(exc)},status_code=403,headers={"Cache-Control":"no-store"})
         if request.headers.get("x-timbangan-kiriman"):
             return JSONResponse({"tersimpan": False, "pesan": str(exc)}, status_code=403)
         return templates.TemplateResponse(
@@ -278,6 +287,9 @@ def pasang(app: FastAPI) -> None:
     # penjelasan. Pesan Postgres-nya TIDAK ikut ke layar — ke log saja.
     @app.exception_handler(DBAPIError)
     async def _galat_basis_data(request: Request, exc: DBAPIError):
+        if request.url.path.startswith(f"{PREFIX}/api/v1/antrean/"):
+            log.exception("Antrean authentication/read database unavailable")
+            return JSONResponse({"code":"READ_UNAVAILABLE","message":"Daftar belum dapat dibaca. Coba lagi."},status_code=503,headers={"Cache-Control":"no-store"})
         asli = getattr(exc, "orig", None)
         kode = type(asli).__name__ if asli is not None else type(exc).__name__
         log.exception("Galat basis data tak tertangkap pada %s %s (%s)",

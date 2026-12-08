@@ -7,3 +7,8 @@ output
 rust-reader/target
 tests
 scripts/rust_riwayat
+
+**/node_modules
+frontend/dist
+scripts/rust_antrean
+backend/target
