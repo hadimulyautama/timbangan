@@ -18,6 +18,15 @@ async def main():
    for width in (320,390,1440):
     ctx=await browser.new_context(**konteks(p,width=width,height=900),service_workers='allow');await ctx.add_cookies([dict(name=cfg['cookie_name'],value=cfg['cookie'],url=cfg['origin'])]);page=await ctx.new_page();errors=[];requests=[]
     page.on('pageerror',lambda e:errors.append(str(e)));page.on('request',lambda r:requests.append(r.url) if '/api/v1/antrean/partai' in r.url else None)
+    async def control(path):
+     r=await page.request.get(cfg['origin']+path);assert r.status==204,(path,r.status)
+    async def held():
+     for _ in range(100):
+      r=await page.request.get(cfg['origin']+'/__fixture/status')
+      state=await r.json()
+      if state['active_hold'] and state['arrivals']:return
+      await asyncio.sleep(.05)
+     raise AssertionError('Expected API request did not reach the fixture hold')
     async def ready(n=20,number=None):
      await page.wait_for_function('(p)=>document.querySelectorAll(".ticket").length===p.n&&(!p.number||document.querySelector("[data-ticket-results]")?.dataset.page===String(p.number))',arg={'n':n,'number':number})
     async def layout():
@@ -43,13 +52,11 @@ async def main():
      selected=page.locator('.ticket').nth(25)
     else:
      # Hold page two to prove old page-one links are gone after URL change.
-     next_hold=asyncio.Event();next_arrived=asyncio.Event()
-     async def hold_next(route):next_arrived.set();await next_hold.wait();await route.continue_()
-     await page.route('**/api/v1/antrean/partai?**halaman=2*',hold_next)
-     await page.get_by_role('button',name='Berikutnya',exact=True).click();await page.wait_for_url('**halaman=2');await asyncio.wait_for(next_arrived.wait(),5)
+     await control('/__fixture/hold?halaman=2')
+     await page.get_by_role('button',name='Berikutnya',exact=True).click();await page.wait_for_url('**halaman=2');await held()
      assert not await page.locator('.ticket').count(),'previous page must not remain clickable during navigation'
      assert await page.get_by_text('Memuat partai kecil…',exact=True).is_visible()
-     next_hold.set();await ready(number=2);await page.unroute('**/api/v1/antrean/partai?**halaman=2*',hold_next);selected=page.locator('.ticket').nth(5)
+     await control('/__fixture/release');await ready(number=2);selected=page.locator('.ticket').nth(5)
     selected_id=await selected.get_attribute('id');await selected.click();await page.wait_for_url('**/partai/**');assert 'kembali=' in page.url
     await page.go_back(wait_until='domcontentloaded');await page.wait_for_selector('#'+selected_id);await layout()
     await page.locator('#'+selected_id).click();await page.wait_for_url('**/partai/**')
@@ -66,28 +73,22 @@ async def main():
     await page.get_by_label('Ditampilkan').select_option('10');await ready(10);assert 'batas=10' in page.url
     await page.get_by_label('Ditampilkan').select_option('20');await ready()
     # Failed read is not zero. Retry targets the same filter/page.
-    failed={'once':True}
-    async def failing(route):
-     if failed['once']:
-      failed['once']=False
-      await route.fulfill(status=503,content_type='application/json',body=json.dumps({'message':'Gagal baca sintetis'}))
-     else:await route.continue_()
-    await page.route('**/api/v1/antrean/partai?**',failing)
-    await page.get_by_label('Cari kode atau pihak').fill('retry-fixture-no-result');await page.get_by_role('button',name='Cari',exact=True).click()
+    await control('/__fixture/fail-next')
+    await page.get_by_label('Cari kode atau pihak').fill('retry-fixture-no-result')
+    async with page.expect_response(lambda r:'/api/v1/antrean/partai' in r.url and 'retry-fixture-no-result' in r.url) as failed:
+     await page.get_by_role('button',name='Cari',exact=True).click()
+    assert (await failed.value).status==503,'The intended search must receive the injected failure'
     await page.get_by_text('Gagal baca sintetis',exact=True).wait_for();assert not await page.get_by_text('Tidak ada tiket yang cocok',exact=True).count()
     await page.get_by_role('button',name='Coba lagi',exact=True).click();await page.get_by_text('Tidak ada tiket yang cocok',exact=True).wait_for()
-    await page.unroute('**/api/v1/antrean/partai?**',failing)
     await page.get_by_role('button',name='Hapus filter',exact=True).click();await ready()
     await page.screenshot(path=str(root/'evidence'/f'antrean-{sys.argv[1]}-{width}.png'),full_page=True)
     await page.get_by_role('button',name='Gunakan tema gelap').click();await layout();await page.screenshot(path=str(root/'evidence'/f'antrean-dark-{sys.argv[1]}-{width}.png'),full_page=True)
     await page.get_by_role('button',name='Gunakan tema terang').click()
     # Skeleton is present before a deliberately delayed API page.
-    hold=asyncio.Event();arrived=asyncio.Event()
-    async def delayed(route):arrived.set();await hold.wait();await route.continue_()
-    await page.route('**/api/v1/antrean/partai?**',delayed)
-    await page.reload(wait_until='domcontentloaded');await asyncio.wait_for(arrived.wait(),5)
+    await control('/__fixture/hold?halaman=1')
+    await page.reload(wait_until='domcontentloaded');await held()
     assert await page.get_by_role('heading',name='Tiket Aktif',exact=True).is_visible();assert await page.get_by_text('Memuat partai kecil…',exact=True).is_visible()
-    hold.set();await ready();await page.unroute('**/api/v1/antrean/partai?**',delayed)
+    await control('/__fixture/release');await ready()
     # Existing worker does not cache JSON or operational queue HTML.
     await page.wait_for_function('navigator.serviceWorker.controller')
     cached=await page.evaluate("async()=>{let out=[];for(const k of await caches.keys()){for(const r of await (await caches.open(k)).keys())out.push(r.url)}return out}")
