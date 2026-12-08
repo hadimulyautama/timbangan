@@ -4,7 +4,7 @@ import {useInfiniteQuery,useQuery,useQueryClient} from '@tanstack/react-query';
 import {useForm} from 'react-hook-form';
 import {Alert,Button,Form,Nav,Offcanvas,Spinner} from 'react-bootstrap';
 import {requiresNative} from './legacyWork';
-import {ApiError,read,filters,query,detail,kg,unique,type Context,type Page,type Filters} from './api';
+import {ApiError,read,filters,query,detail,rememberReturn,kg,unique,type Context,type Page,type Filters} from './api';
 
 function useMobile(){const [mobile,set]=useState(()=>matchMedia('(max-width: 767px)').matches);useEffect(()=>{const m=matchMedia('(max-width: 767px)');const change=()=>set(m.matches);m.addEventListener('change',change);return()=>m.removeEventListener('change',change);},[]);return mobile;}
 function Failure({error,retry}:{error:Error;retry:()=>void}){
@@ -40,7 +40,7 @@ export function App(){
  // Hide operational data immediately when backgrounded. Revalidate the canonical
  // identity before showing a restored/bfcache page; never persist ticket data.
  useEffect(()=>{const check=()=>{const v=document.visibilityState==='visible';setVisible(v);setVerified(false);qc.cancelQueries({queryKey:['partai']});qc.removeQueries({queryKey:['partai']});if(v)void context.refetch();};
- const restore=()=>{setVerified(false);setVisible(false);qc.cancelQueries({queryKey:['partai']});qc.removeQueries({queryKey:['partai']});void context.refetch().then(()=>setVisible(true));};
+ const restore=()=>{setParams(new URLSearchParams(location.search),{replace:true});setVerified(false);setVisible(false);qc.cancelQueries({queryKey:['partai']});qc.removeQueries({queryKey:['partai']});void context.refetch().then(()=>setVisible(true));};
  document.addEventListener('visibilitychange',check);window.addEventListener('pageshow',restore);
  return()=>{document.removeEventListener('visibilitychange',check);window.removeEventListener('pageshow',restore);};},[qc]);
  const previousScope=useRef(scope);
@@ -75,11 +75,11 @@ export function App(){
    {changed&&<Alert variant="info"><span>Ada pembaruan tiket. </span><Button size="sm" onClick={refresh}>Muat ulang daftar</Button>{formState.isDirty&&<small className="d-block mt-2">Kata pencarian yang belum dikirim tetap tersimpan.</small>}</Alert>}
    {error?<Failure error={error} retry={()=>context.isError?void context.refetch():void feed.refetch()}/>:!first?<section className="loading" aria-busy="true"><Spinner size="sm"/><span>Memuat partai kecil…</span></section>:<>
     <p className="result-count" aria-live="polite">{last?.total??first.total} dari {last?.partai??first.partai} partai kecil{f.q?` untuk “${f.q}”`:''}</p>
-    {!items.length?<section className="empty"><h2>{f.q?'Tidak ada tiket yang cocok':'Tidak ada partai yang terbuka'}</h2><p>{f.q?'Coba kata lain atau hapus filter.':'Tiket akan muncul setelah penimbangan dimulai.'}</p></section>:<div className="tickets" data-ticket-results>{items.map(({ticket:t,page})=><a className="ticket" id={'ticket-'+t.id} key={t.id} href={detail(t,f,page)}>
+    {!items.length?<section className="empty"><h2>{f.q?'Tidak ada tiket yang cocok':'Tidak ada partai yang terbuka'}</h2><p>{f.q?'Coba kata lain atau hapus filter.':'Tiket akan muncul setelah penimbangan dimulai.'}</p></section>:<div className="tickets" data-ticket-results>{items.map(({ticket:t,page})=><a className="ticket" id={'ticket-'+t.id} key={t.id} href={detail(t,f,page)} onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey)rememberReturn(t,f,page);}}>
      <div className="ticket-head"><h2>{t.kode}</h2><span className="badge text-bg-light">Partai</span></div><p className="party">{t.pihak}</p><p className="text-body-secondary">{t.jenis} · {t.kegiatan}</p><div className="ticket-metrics"><span>{t.langkah} kali timbang</span><strong>{kg(t.berat_kg)} <small>sementara</small></strong></div><p className="ticket-time">Timbang pertama · {new Intl.DateTimeFormat('id-ID',{timeZone:context.data?.zona||'Asia/Jakarta',dateStyle:'medium',timeStyle:'short'}).format(new Date(t.waktu))}</p><div className="ticket-foot"><span>Belum ditutup</span><strong>Lanjutkan partai →</strong></div></a>)}</div>}
     {mobile&&feed.isFetchNextPageError&&<Failure error={feed.error!} retry={()=>void feed.fetchNextPage({cancelRefetch:false})}/>}
     <footer className="list-footer"><Form.Group controlId="size" className="size-picker"><Form.Label>Ditampilkan</Form.Label><Form.Select value={f.size} onChange={e=>change({size:Number(e.target.value) as Filters['size'],page:1})}>{[10,20,50,100].map(n=><option key={n} value={n}>{n}</option>)}</Form.Select></Form.Group>
-     {mobile?<span aria-live="polite">{items.length} tiket ditampilkan</span>:<nav aria-label="Halaman Partai kecil" className="page-controls"><Button variant="outline-primary" disabled={first.halaman<=1} onClick={()=>change({page:first.halaman-1})}>Sebelumnya</Button><span>Halaman {first.halaman} dari {Math.max(1,Math.ceil(first.total/first.ukuran))}</span><Button variant="outline-primary" disabled={first.halaman*first.ukuran>=first.total} onClick={()=>change({page:first.halaman+1})}>Berikutnya</Button></nav>}
+     {mobile?<><span aria-live="polite">{items.length} tiket ditampilkan</span>{first.halaman>1&&<Button variant="link" onClick={()=>change({page:1})}>Lihat dari awal</Button>}</>:<nav aria-label="Halaman Partai kecil" className="page-controls"><Button variant="outline-primary" disabled={first.halaman<=1} onClick={()=>change({page:first.halaman-1})}>Sebelumnya</Button><span>Halaman {first.halaman} dari {Math.max(1,Math.ceil(first.total/first.ukuran))}</span><Button variant="outline-primary" disabled={first.halaman*first.ukuran>=first.total} onClick={()=>change({page:first.halaman+1})}>Berikutnya</Button></nav>}
     </footer><div ref={sentinel}/>{mobile&&feed.isFetchingNextPage&&<p role="status">Memuat tiket berikutnya…</p>}{mobile&&last&&!feed.hasNextPage&&items.length>0&&<p className="text-center text-body-secondary">Semua tiket yang cocok sudah ditampilkan.</p>}
    </>}
   </main>

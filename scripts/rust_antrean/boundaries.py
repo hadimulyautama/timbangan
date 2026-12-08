@@ -83,12 +83,22 @@ async def main():
    try:
     r=await c.get(C.API);assert r.headers['x-teraflow-antrean-reader']=='native' and r.json()==baseline.json()
    finally:await C.reader._KLIEN.aclose();C.reader._KLIEN=original_client
-  # No snapshot cache survives a committed correction/status change.
+  # No snapshot cache survives a committed stored-field/status change.
   async with C.Session() as db:await db.execute(update(TimbanganTransaksi).where(TimbanganTransaksi.id==5).values(timbang1_kg=9.876));await db.commit()
   try:
    os.environ['TERAFLOW_RUST_ANTREAN']='0';a=(await c.get(C.API)).json();os.environ['TERAFLOW_RUST_ANTREAN']='1';b=(await c.get(C.API)).json();assert a==b and any(row['berat_kg']=='9.876' for row in b['baris'])
   finally:
    async with C.Session() as db:await db.execute(update(TimbanganTransaksi).where(TimbanganTransaksi.id==5).values(**original));await db.commit()
+  # The new Laravel transaction must release its connection after a real
+  # PostgreSQL statement timeout, not only a mocked HTTP503 or process exit.
+  async with C.Session() as locker:
+   locked=await locker.begin();await locker.execute(text('LOCK TABLE timbangan_penimbangan IN ACCESS EXCLUSIVE MODE'))
+   try:
+    proof['exp']=int(time.time())+2;started=time.monotonic()
+    response=await C.reader._KLIEN.get(private,headers=headers(proof));timeout_seconds=time.monotonic()-started
+    assert response.status_code==503 and timeout_seconds<2.8,('statement timeout budget',response.status_code,timeout_seconds)
+   finally:await locked.rollback()
+  recovered=await c.get(C.API);assert recovered.headers['x-teraflow-antrean-reader']=='laravel-rust' and recovered.json()==baseline.json()
   async def fetch(i):
    r=await pairs[i%len(pairs)][1].get(C.API);assert r.status_code==200 and r.headers['x-teraflow-antrean-reader']=='laravel-rust'
   await asyncio.gather(*(fetch(i) for i in range(8)))
@@ -97,6 +107,6 @@ async def main():
   C.reader._PROSES.kill();await C.reader._PROSES.wait();assert (await c.get(C.API)).headers['x-teraflow-antrean-reader']=='native'
   await C.reader.tutup();await C.reader.mulai();assert (await c.get(C.API)).headers['x-teraflow-antrean-reader']=='laravel-rust'
   assert before==await C.snapshot()
-  C.receipt(C.tenant+'-antrean-boundaries.json',dict(denials=denials,pool=[list(r) for r in rows],whole_native_fallback=True,next_request_fresh=True,recovery=True,business_unchanged=True))
+  C.receipt(C.tenant+'-antrean-boundaries.json',dict(denials=denials,pool=[list(r) for r in rows],whole_native_fallback=True,next_request_fresh=True,recovery=True,statement_timeout_seconds=timeout_seconds,business_unchanged=True))
  finally:await C.close(pairs)
 asyncio.run(main())

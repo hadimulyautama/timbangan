@@ -55,7 +55,9 @@ satu per worker. Tidak menambahkan koneksi di samping batas sebelumnya.
 
 Desktop navigasi halaman; HP meminta batch berikut saat scroll. Pilihan ukuran
 ada di bawah daftar. Filter/ukuran mereset halaman, Back/refresh/tautan Kembali
-mempertahankan filter/halaman/identitas kartu. Data baru ditawarkan sebagai
+mempertahankan filter/halaman/identitas kartu. Sebelum membuka detail, URL
+entri asal menyimpan batch kartu terpilih. Browser Back membaca batch itu
+saja; tombol Lihat dari awal tersedia bila kembali ke batch lanjutan. Data baru ditawarkan sebagai
 refresh agar sasaran ketukan tidak berpindah. Tema memakai preferensi perangkat
 lama. Bobot wire mempertahankan tiga desimal database; label kg dua desimal,
 tanpa mengubah nilai input/penulis/perhitungan timbangan.

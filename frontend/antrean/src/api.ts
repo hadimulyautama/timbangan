@@ -16,7 +16,9 @@ export function filters(p:URLSearchParams):Filters {
  return {q:(p.get('q')||'').trim().slice(0,200),size:([10,20,50,100].includes(size)?size:20) as Filters['size'],page:Number.isInteger(n)&&n>0&&n<=2147483647?n:1,position:Number.isInteger(pos)&&pos>0?pos:0};
 }
 export function query(f:Filters,page=f.page){const q=new URLSearchParams({tab:'partai',q:f.q,batas:String(f.size),halaman:String(page)});return q;}
-export function detail(t:Ticket,f:Filters,page:number){const q=query(f,page);q.set('posisi',String(t.id));return '/timbangan/partai/'+t.id+'?kembali='+encodeURIComponent('/timbangan/tiket?'+q);}
+export function returnAddress(t:Ticket,f:Filters,page:number){const q=query(f,page);q.set('posisi',String(t.id));return '/timbangan/tiket?'+q;}
+export function detail(t:Ticket,f:Filters,page:number){return '/timbangan/partai/'+t.id+'?kembali='+encodeURIComponent(returnAddress(t,f,page));}
+export function rememberReturn(t:Ticket,f:Filters,page:number){history.replaceState(history.state,'',returnAddress(t,f,page));}
 export function kg(value:string):string {
  // Display only: retain the raw decimal wire value, round cents without float.
  const m=/^(-?)(\d+)(?:\.(\d+))?$/.exec(value);if(!m)return '—';
