@@ -49,4 +49,18 @@ describe('real React queue entry',()=>{
   Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});fireEvent(document,new Event('visibilitychange'));
   await screen.findByText('Sesi fixture berakhir');expect(screen.queryByRole('heading',{name:'UJI-1'})).toBeNull();
  });
+ it('retries only the failed mobile batch and stops appending when totals change',async()=>{
+  mobile=true;let observe:((e:{isIntersecting:boolean}[])=>void)|undefined;
+  vi.stubGlobal('IntersectionObserver',class {constructor(cb:typeof observe){observe=cb;}observe(){}disconnect(){}unobserve(){}});
+  let fail=true;intercept=u=>u.searchParams.get('halaman')==='2'&&fail?Promise.resolve(response({message:'Batch kedua terputus'},503)):undefined;
+  start();await screen.findByRole('heading',{name:'UJI-1'});await waitFor(()=>expect(observe).toBeDefined());
+  fireEvent.scroll(window);observe!([{isIntersecting:true}]);
+  await screen.findByText('Batch kedua terputus');expect(screen.getAllByRole('heading',{name:/UJI-/})).toHaveLength(20);
+  fail=false;await userEvent.click(screen.getByRole('button',{name:'Coba lagi'}));await screen.findByRole('heading',{name:'UJI-40'});
+  expect(screen.getAllByRole('heading',{name:/UJI-/})).toHaveLength(40);
+  total=44;observe!([{isIntersecting:true}]);await screen.findByRole('heading',{name:'UJI-44'});
+  await screen.findByText('Ada pembaruan tiket.');const before=calls.filter(c=>c.includes('/partai')).length;observe!([{isIntersecting:true}]);
+  await waitFor(()=>expect(calls.filter(c=>c.includes('/partai')).length).toBe(before));
+ });
+
 });

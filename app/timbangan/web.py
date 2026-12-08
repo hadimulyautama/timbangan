@@ -287,6 +287,9 @@ def pasang(app: FastAPI) -> None:
     # penjelasan. Pesan Postgres-nya TIDAK ikut ke layar — ke log saja.
     @app.exception_handler(DBAPIError)
     async def _galat_basis_data(request: Request, exc: DBAPIError):
+        if request.url.path.startswith(f"{PREFIX}/api/v1/antrean/"):
+            log.exception("Antrean authentication/read database unavailable")
+            return JSONResponse({"code":"READ_UNAVAILABLE","message":"Daftar belum dapat dibaca. Coba lagi."},status_code=503,headers={"Cache-Control":"no-store"})
         asli = getattr(exc, "orig", None)
         kode = type(asli).__name__ if asli is not None else type(exc).__name__
         log.exception("Galat basis data tak tertangkap pada %s %s (%s)",

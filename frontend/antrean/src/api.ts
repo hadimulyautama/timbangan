@@ -4,8 +4,8 @@ export type Page=components['schemas']['Page'];
 export type Ticket=components['schemas']['Ticket'];
 export class ApiError extends Error {constructor(public status:number,message:string){super(message);}}
 export async function read<T>(path:string,signal:AbortSignal,scope?:string):Promise<T>{
- const res=await fetch('/timbangan/api/v1/antrean/'+path,{credentials:'same-origin',cache:'no-store',redirect:'error',signal,
- headers:{Accept:'application/json',...(scope?{'X-TeraFlow-Scope':scope}:{})}});
+ let res:Response;try{res=await fetch('/timbangan/api/v1/antrean/'+path,{credentials:'same-origin',cache:'no-store',redirect:'error',signal,
+ headers:{Accept:'application/json',...(scope?{'X-TeraFlow-Scope':scope}:{})}});}catch(error){if(error instanceof Error&&error.name==='AbortError')throw error;throw new ApiError(503,'Tidak terhubung. Periksa koneksi, lalu coba lagi.');}
  if(!res.ok){let text='Daftar belum dapat dimuat. Coba lagi.';try{text=(await res.json()).message||text;}catch{}throw new ApiError(res.status,text);}
  if(!res.headers.get('content-type')?.includes('application/json'))throw new ApiError(503,'Respons belum tersedia. Coba lagi.');
  return res.json();

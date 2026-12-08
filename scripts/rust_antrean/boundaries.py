@@ -37,12 +37,29 @@ async def main():
   finally:await C.reader.tutup();config.settings=original_config;await C.reader.mulai()
   # Unsupported integration is a whole-result fallback, never an omitted row.
   async with C.Session() as db:original=dict((await db.execute(select(TimbanganTransaksi.__table__).where(TimbanganTransaksi.id==5))).mappings().one())
-  for patch in [dict(pengiriman_snapshot={'versi':1,'pelanggan_nama':'Pelanggan terikat '+C.tenant}),dict(lintasan_transfer={'versi':1}),dict(arah='KELUAR')]:
+  for patch in [dict(pengiriman_snapshot={'versi':1,'pelanggan':'Pelanggan terikat '+C.tenant,'muatan':[{'pelanggan_id':1,'pelanggan':'Pelanggan terikat '+C.tenant,'berat_kg':'2.000'}]}),dict(arah='TRANSFER',lintasan_transfer={'versi':1,'asal':{'gudang_id':1,'nama':'Gudang Lama'},'tujuan':{'pilihan':'silo:1','gudang_id':2,'silo_id':1,'nama':'Silo Tersimpan'}}),dict(arah='KELUAR')]:
    async with C.Session() as db:await db.execute(update(TimbanganTransaksi).where(TimbanganTransaksi.id==5).values(**patch));await db.commit()
    try:
     r=await c.get(C.API);assert r.headers['x-teraflow-antrean-reader']=='native' and r.json()['total']==baseline.json()['total']
    finally:
     async with C.Session() as db:await db.execute(update(TimbanganTransaksi).where(TimbanganTransaksi.id==5).values(**original));await db.commit()
+  # A real synthetic live shipping context is searched through the canonical
+  # Native reader, including its customer/order matches outside ticket columns.
+  async with C.Session() as db:
+   kid=await db.scalar(text('INSERT INTO kiriman_keluar(timbangan_transaksi_id) VALUES(5) RETURNING id'))
+   customer=await db.scalar(text('SELECT min(id) FROM pelanggan'));user=await db.scalar(text('SELECT min(id) FROM users'))
+   oid=await db.scalar(text("INSERT INTO outgoing_records(kode,tanggal,waktu,input_by,pelanggan_id,kiriman_id,status,nama_pembeli) VALUES('OUT-ANTREAN-SYNTHETIC',CURRENT_DATE,CURRENT_TIMESTAMP,:u,:p,:k,'dimuat',:n) RETURNING id"),dict(u=user,p=customer,k=kid,n='PEMILIK-ANTREAN-'+C.tenant))
+   await db.execute(text("INSERT INTO outgoing_items(outgoing_record_id,item_type,berat_kg) VALUES(:o,'byproduct_curah',10.25),(:o,'byproduct_curah',20.50)"),dict(o=oid))
+   await db.execute(update(TimbanganTransaksi).where(TimbanganTransaksi.id==5).values(arah='KELUAR'));await db.commit()
+  try:
+   r=await c.get(C.API,params={'q':'PEMILIK-ANTREAN-'+C.tenant});assert r.headers['x-teraflow-antrean-reader']=='native'
+   data=r.json();assert data['total']==1 and data['baris'][0]['id']==5 and data['baris'][0]['pihak']=='Pengiriman · 1 pelanggan · 2 baris barang'
+  finally:
+   async with C.Session() as db:
+    await db.execute(text('DELETE FROM outgoing_items WHERE outgoing_record_id=:o'),dict(o=oid))
+    await db.execute(text('DELETE FROM outgoing_records WHERE id=:o'),dict(o=oid))
+    await db.execute(text('DELETE FROM kiriman_keluar WHERE id=:k'),dict(k=kid))
+    await db.execute(update(TimbanganTransaksi).where(TimbanganTransaksi.id==5).values(**original));await db.commit()
   # Invalid/timeout transport, source drift, process death all keep canonical DTO.
   original_client=C.reader._KLIEN
   for handler in [lambda r:C.httpx.Response(200,json={'total':True}),lambda r:C.httpx.Response(503,json={})]:

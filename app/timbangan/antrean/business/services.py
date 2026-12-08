@@ -32,7 +32,8 @@ def tujuan_kembali(nilai: str) -> str:
     from urllib.parse import urlsplit, parse_qs
     default="/timbangan/tiket?tab=partai"
     if not nilai:return default
-    u=urlsplit(nilai)
+    try:u=urlsplit(nilai)
+    except ValueError:return default
     if u.scheme or u.netloc or u.path!="/timbangan/tiket" or u.fragment:return default
     q=parse_qs(u.query)
     if q.get("tab")!=["partai"]:return default

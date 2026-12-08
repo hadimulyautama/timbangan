@@ -32,7 +32,9 @@ export function App(){
   getNextPageParam:(last)=>last.halaman*last.ukuran<last.total?last.halaman+1:undefined,
   retry:false,refetchOnWindowFocus:false,staleTime:0,gcTime:0});
  const pages=authorized?feed.data?.pages||[]:[];const first=pages[0];const last=pages.at(-1);const items=unique(pages);
- const [changed,setChanged]=useState(false);const stamp=useRef<string|null>(null);
+ const [changed,setChanged]=useState(false);
+ useEffect(()=>{if(first&&last&&(first.total!==last.total||first.partai!==last.partai||first.truk!==last.truk))setChanged(true);},[first,last]);
+ const stamp=useRef<string|null>(null);
  // Reuse the existing status marker. Changes offer a refresh, so a ticket cannot
  // move under an operator's finger and an unsubmitted search remains intact.
  useEffect(()=>{if(!authorized)return;let stop=false;const abort=new AbortController();
@@ -40,12 +42,12 @@ export function App(){
  void check();const timer=setInterval(check,15000);return()=>{stop=true;abort.abort();clearInterval(timer);};},[authorized,scope]);
  const sentinel=useRef<HTMLDivElement>(null);const scrolled=useRef(false);
  useEffect(()=>{const scroll=()=>{scrolled.current=true;};window.addEventListener('scroll',scroll,{passive:true});return()=>window.removeEventListener('scroll',scroll);},[]);
- useEffect(()=>{if(!mobile||!sentinel.current||!authorized)return;const o=new IntersectionObserver(entries=>{if(entries[0]?.isIntersecting&&scrolled.current&&feed.hasNextPage&&!feed.isFetching&&!feed.isError){void feed.fetchNextPage({cancelRefetch:false});}},{rootMargin:'180px'});o.observe(sentinel.current);return()=>o.disconnect();},[mobile,authorized,feed.hasNextPage,feed.isFetching,feed.isError,items.length]);
+ useEffect(()=>{if(!mobile||!sentinel.current||!authorized)return;const o=new IntersectionObserver(entries=>{if(entries[0]?.isIntersecting&&scrolled.current&&!changed&&feed.hasNextPage&&!feed.isFetching&&!feed.isError){void feed.fetchNextPage({cancelRefetch:false});}},{rootMargin:'180px'});o.observe(sentinel.current);return()=>o.disconnect();},[mobile,authorized,feed.hasNextPage,feed.isFetching,feed.isError,items.length,changed]);
  useEffect(()=>{if(!first)return;if(first.halaman!==f.page){setParams(query(f,first.halaman),{replace:true});return;}if(f.position){const el=document.getElementById('ticket-'+f.position);el?.scrollIntoView({block:'center'});el?.focus({preventScroll:true});}},[first?.halaman,first?.baris.length,f.position]);
  const {register,handleSubmit,reset,formState}=useForm<{q:string}>({defaultValues:{q:f.q}});
  useLayoutEffect(()=>reset({q:f.q}),[f.q,reset]);
  const change=(patch:Partial<Filters>)=>{scrolled.current=false;setChanged(false);setParams(query({...f,...patch,position:0}));};
- const refresh=()=>{setChanged(false);scrolled.current=false;qc.removeQueries({queryKey:['partai']});if(f.page!==1)change({page:1});else void feed.refetch();};
+ const refresh=()=>{setChanged(false);scrolled.current=false;if(f.page!==1){change({page:1});qc.removeQueries({queryKey:['partai']});}else void qc.resetQueries({queryKey:['partai',scope,f.q,f.size,f.page,mobile],exact:true});};
  const navigation=<Nav className="flex-column" aria-label="Navigasi utama">{context.data?.navigasi.map(n=><Nav.Link key={n.href} href={n.href} active={n.label==='Tiket Aktif'} aria-current={n.label==='Tiket Aktif'?'page':undefined}>{n.label}</Nav.Link>)}</Nav>;
  const authError=feed.error instanceof ApiError&&[401,403,409].includes(feed.error.status);
  const error=context.error||(authorized&&(!feed.data||authError)?feed.error:null);
@@ -54,11 +56,11 @@ export function App(){
   <header className="topbar"><button className="mobile-menu btn btn-outline-secondary" aria-label="Buka menu" onClick={()=>setMenu(true)}>☰</button><span>TeraFlow <span className="text-body-secondary">· Tiket Aktif</span></span><Button variant="outline-secondary" aria-label={dark?'Gunakan tema terang':'Gunakan tema gelap'} onClick={()=>setDark(!dark)}>{dark?'☀':'☾'}</Button></header>
   <Offcanvas show={menu} onHide={()=>setMenu(false)}><Offcanvas.Header closeButton><Offcanvas.Title>TeraFlow</Offcanvas.Title></Offcanvas.Header><Offcanvas.Body>{navigation}<p className="mt-4">{context.data?.nama}</p></Offcanvas.Body></Offcanvas>
   <main id="main"><h1>Tiket Aktif</h1><p className="text-body-secondary">Partai kecil · paling lama di atas · seluruh petugas</p>
-   <Nav variant="underline" className="queue-tabs" aria-label="Jenis tiket aktif"><Nav.Link href="/timbangan/tiket?tab=truk">Truk{first?` (${first.truk})`:''}</Nav.Link><Nav.Link active aria-current="page" href="/timbangan/tiket?tab=partai">Partai kecil{first?` (${first.partai})`:''}</Nav.Link></Nav>
+   <Nav variant="underline" className="queue-tabs" aria-label="Jenis tiket aktif"><Nav.Link href="/timbangan/tiket?tab=truk">Truk{first?` (${last?.truk??first.truk})`:''}</Nav.Link><Nav.Link active aria-current="page" href="/timbangan/tiket?tab=partai">Partai kecil{first?` (${last?.partai??first.partai})`:''}</Nav.Link></Nav>
    <Form role="search" onSubmit={handleSubmit(v=>change({q:v.q.trim(),page:1}))} className="search-form"><Form.Group controlId="search"><Form.Label>Cari kode atau pihak</Form.Label><Form.Control type="search" maxLength={200} placeholder="Nama pihak atau kode tiket" {...register('q')}/></Form.Group><Button type="submit">Cari</Button>{f.q&&<Button variant="link" onClick={()=>change({q:'',page:1})}>Hapus filter</Button>}</Form>
    {changed&&<Alert variant="info"><span>Ada pembaruan tiket. </span><Button size="sm" onClick={refresh}>Muat ulang daftar</Button>{formState.isDirty&&<small className="d-block mt-2">Kata pencarian yang belum dikirim tetap tersimpan.</small>}</Alert>}
    {error?<Failure error={error} retry={()=>context.isError?void context.refetch():void feed.refetch()}/>:!first?<section className="loading" aria-busy="true"><Spinner size="sm"/><span>Memuat partai kecil…</span></section>:<>
-    <p className="result-count" aria-live="polite">{first.total} dari {first.partai} partai kecil{f.q?` untuk “${f.q}”`:''}</p>
+    <p className="result-count" aria-live="polite">{last?.total??first.total} dari {last?.partai??first.partai} partai kecil{f.q?` untuk “${f.q}”`:''}</p>
     {!items.length?<section className="empty"><h2>{f.q?'Tidak ada tiket yang cocok':'Tidak ada partai yang terbuka'}</h2><p>{f.q?'Coba kata lain atau hapus filter.':'Tiket akan muncul setelah penimbangan dimulai.'}</p></section>:<div className="tickets" data-ticket-results>{items.map(({ticket:t,page})=><a className="ticket" id={'ticket-'+t.id} key={t.id} href={detail(t,f,page)}>
      <div className="ticket-head"><h2>{t.kode}</h2><span className="badge text-bg-light">Partai</span></div><p className="party">{t.pihak}</p><p className="text-body-secondary">{t.jenis} · {t.kegiatan}</p><div className="ticket-metrics"><span>{t.langkah} kali timbang</span><strong>{kg(t.berat_kg)} <small>sementara</small></strong></div><p className="ticket-time">Timbang pertama · {new Intl.DateTimeFormat('id-ID',{timeZone:context.data?.zona||'Asia/Jakarta',dateStyle:'medium',timeStyle:'short'}).format(new Date(t.waktu))}</p><div className="ticket-foot"><span>Belum ditutup</span><strong>Lanjutkan partai →</strong></div></a>)}</div>}
     {mobile&&feed.isFetchNextPageError&&<Failure error={feed.error!} retry={()=>void feed.fetchNextPage({cancelRefetch:false})}/>}

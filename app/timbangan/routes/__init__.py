@@ -11,6 +11,11 @@ from app.timbangan.routes import auth, laporan, master, pos, printer, transaksi
 async def _muat_setelan(request: Request):
     """Setelan & jumlah tiket terbuka, tersedia untuk setiap halaman."""
     path = request.url.path
+    # The standalone React shell owns its navigation through the JSON API.
+    # Authenticate normally, but do not calculate legacy HTML metadata first.
+    if path == "/timbangan/tiket" and request.query_params.get("tab") == "partai":
+        from app.timbangan.antrean.presentation.controllers import siap
+        if siap():return
     # Kanal mesin tidak merender navigasi. Membaca setelan dan menghitung
     # tiket di sini hanya membuka transaksi sebelum stream dipasang.
     if path.endswith(("/aliran", "/keadaan", "/acuan", "/kiriman/sesi")):

@@ -16,7 +16,7 @@ async def main():
    assert server.returncode is None,'See browser-server.log';await asyncio.sleep(.05)
   else:raise AssertionError('Browser server unavailable')
   for engine in ('chromium','webkit'):
-   p=await asyncio.create_subprocess_exec(sys.executable,str(here/'browser_client.py'),engine);assert await p.wait()==0,engine
+   p=await asyncio.create_subprocess_exec(sys.executable,str(here/'browser_client.py'),engine,env={**os.environ,'UJI_IPHONE':'1' if engine=='webkit' else '0'});assert await p.wait()==0,engine
  finally:
   if server.returncode is None:
    try:

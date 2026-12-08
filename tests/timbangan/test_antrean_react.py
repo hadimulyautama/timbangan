@@ -85,7 +85,7 @@ async def test_business_checks_before_repository():
     with pytest.raises(PermissionError):await use_cases.daftar(Never(),None,Filter(),scope='x',expected_scope=None)
     with pytest.raises(FilterTidakSah):await use_cases.daftar(Never(),object(),Filter(1,40),scope='x',expected_scope=None)
     with pytest.raises(SesiBerubah):await use_cases.daftar(Never(),object(),Filter(),scope='x',expected_scope='y')
-    for address in ('//evil/x','https://evil/timbangan/tiket?tab=partai','/timbangan/keluar','/timbangan/tiket?tab=truk','/timbangan/tiket?tab=partai&batas=40'):
+    for address in ('//[','http://[', '//evil/x','https://evil/timbangan/tiket?tab=partai','/timbangan/keluar','/timbangan/tiket?tab=truk','/timbangan/tiket?tab=partai&batas=40'):
         assert tujuan_kembali(address)=='/timbangan/tiket?tab=partai'
     assert 'q=a%26b' in tujuan_kembali('/timbangan/tiket?tab=partai&q=a%26b')
 
@@ -101,3 +101,18 @@ async def test_layer_dependencies_and_contract():
     d=json.loads((root/'contracts/antrean-v1.json').read_text());assert d['openapi']=='3.1.0'
     assert set(d['paths'])=={'/konteks','/partai'}
     assert all(set(p)=={'get'} for p in d['paths'].values())
+
+async def test_react_shell_does_not_wait_for_legacy_queue_counts(klien,monkeypatch,tmp_path):
+    from app.timbangan.antrean.presentation import controllers
+    from sqlalchemy import event
+    from sqlalchemy.engine import Engine
+    (tmp_path/'index.html').write_text('<!doctype html><main id="fixture-react-shell">Tiket Aktif</main>')
+    monkeypatch.setattr(controllers,'DIST',tmp_path);monkeypatch.setenv('TERAFLOW_REACT_ANTREAN','1')
+    await login(klien,'budi');statements=[]
+    def capture(conn,cursor,statement,*args):statements.append(statement)
+    event.listen(Engine,'before_cursor_execute',capture)
+    try:r=await klien.get('/timbangan/tiket?tab=partai')
+    finally:event.remove(Engine,'before_cursor_execute',capture)
+    assert r.status_code==200 and r.headers['x-teraflow-frontend']=='react-antrean-v1'
+    assert not any('timbangan_transaksi' in sql.lower() for sql in statements)
+    klien.cookies.clear();assert (await klien.get('/timbangan/tiket?tab=partai',follow_redirects=False)).status_code==303
