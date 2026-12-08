@@ -21,7 +21,7 @@ per tab terlihat); daftar data tidak diunduh ulang jika belum diperlukan.
 Penanda setelah-data tidak dianggap bukti bahwa data sudah mutakhir.
 `npm ci`, `npm run check:types`, `npm test`, `npm run build`.
 Kontrak `contracts/openapi/antrean-v1.json` OpenAPI 3.1 menghasilkan
-`src/api.generated.ts`; jangan mengedit tipe itu sendiri.
+`frontend/src/api/generated.ts`; jangan mengedit tipe itu sendiri.
 
 Backend Laravel Rust `backend/src` mempunyai presentation
 (endpoint/controller), business (use case/service/kontrak repository), dan
