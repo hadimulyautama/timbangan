@@ -35,7 +35,10 @@ async def main():
     await ready();data_ms=(time.perf_counter()-entry_start)*1000;await layout();assert len(requests)>=1 and all('batas=20' in u for u in requests)
     initial=await page.locator('.ticket').evaluate_all('xs=>xs.map(x=>x.id)');assert len(set(initial))==20
     if width<768:
-     await page.mouse.wheel(0,30000);await ready(40)
+     # Mobile WebKit has no mouse wheel. Scroll the real browser viewport;
+     # do not synthesize scroll/IntersectionObserver events or append rows.
+     await page.evaluate('window.scrollTo({top:document.documentElement.scrollHeight,behavior:"instant"})')
+     await page.wait_for_function('window.scrollY>0');await ready(40)
      ids=await page.locator('.ticket').evaluate_all('xs=>xs.map(x=>x.id)');assert len(set(ids))==40 and ids[:20]==initial
      selected=page.locator('.ticket').nth(25)
     else:
@@ -110,7 +113,7 @@ async def main():
     await page.goto(cfg['origin']+'/timbangan/tiket?tab=partai',wait_until='domcontentloaded');await ready()
     await ctx.clear_cookies();await page.reload(wait_until='domcontentloaded');assert '/masuk' in page.url
     assert not errors,errors
-    out.append(dict(width=width,engine=sys.argv[1],scroll_batches=width<768,desktop_pages=width>=768,api_limit=True,search_fallback=True,back_refresh=True,retry=True,shell_before_data=True,offline_no_ticket_cache=True,light_dark=True,expired_no_data=True,native_draft_fallback_restore=True,standalone_no_idb_creation=True,click_to_document_ms_one_sample=round(document_ms,3),click_to_data_ms_one_sample=round(data_ms,3),timing_limit="single browser observation, not p95",pageerrors=errors))
+    out.append(dict(width=width,engine=sys.argv[1],scroll_batches=width<768,desktop_pages=width>=768,api_limit=True,search_fallback=True,back_refresh=True,retry=True,shell_before_data=True,offline_no_ticket_cache=True,light_dark=True,expired_no_data=True,native_draft_fallback_restore=True,standalone_no_idb_creation=True,click_to_document_ms_one_sample=round(document_ms,3),click_to_data_ms_one_sample=round(data_ms,3),timing_limit="single browser observation, not p95",scroll_input="browser viewport scroll; not physical touch/Safari device",pageerrors=errors))
     (root/'evidence'/('antrean-browser-progress-'+sys.argv[1]+'.json')).write_text(json.dumps(out,indent=2))
     await ctx.close()
   except Exception:
