@@ -1,6 +1,7 @@
 """Regresi antrean: seluruh data, urutan waktu, pengelompokan dan akses lama."""
 from datetime import timedelta
 import re
+import pytest
 
 from sqlalchemy import select
 
@@ -13,6 +14,13 @@ from app.timbangan.models import (
     TimbanganAkun, TimbanganJenis, TimbanganPenimbangan, TimbanganTransaksi,
 )
 from app.timbangan.web import PREFIX
+
+
+@pytest.fixture(autouse=True)
+def native_queue_fallback(monkeypatch):
+    # This file guards the retained legacy HTML fallback; React and JSON are
+    # exercised in test_antrean_react and real-browser two-company fixtures.
+    monkeypatch.setenv('TERAFLOW_REACT_ANTREAN','0')
 
 
 async def benih(jumlah=3, partai=1):

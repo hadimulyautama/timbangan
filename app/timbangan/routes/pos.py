@@ -776,6 +776,7 @@ async def layar_partai(
     akun: TimbanganAkun = Depends(butuh_akun),
     db: AsyncSession = Depends(get_db),
 ):
+    from app.timbangan.antrean.business.services import tujuan_kembali
     baris = await service.ambil_transaksi(db, transaksi_id)
     if baris is None:
         return redirect("/tiket", err="Tiket tidak ditemukan.")
@@ -786,7 +787,7 @@ async def layar_partai(
         kunci=str(uuid4()),
         b=baris,
         aturan=service.aturan_dari_snapshot(baris.trx) or await service.aturan_untuk(db, baris.trx.jenis_kode),
-        kembali=f"{PREFIX}/tiket",
+        kembali=tujuan_kembali(request.query_params.get("kembali","")),
     )
 
 
@@ -878,6 +879,9 @@ async def daftar_tiket(
     akun: TimbanganAkun = Depends(butuh_akun),
     db: AsyncSession = Depends(get_db),
 ):
+    from app.timbangan.antrean.presentation.controllers import siap, shell
+    if tab == "partai" and siap():
+        return shell()
     jumlah = await service.jumlah_antrean(db)
     tab = tab if tab in jumlah else "truk"
     label_kegiatan = {**ARAH_LABEL,

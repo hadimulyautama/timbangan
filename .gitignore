@@ -5,3 +5,7 @@ __pycache__
 *.pyc
 output
 tests
+
+# Independently built frontend; locks and generated contracts are versioned.
+node_modules/
+frontend/antrean/dist/

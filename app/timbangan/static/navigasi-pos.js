@@ -10,7 +10,10 @@
     } else if (/^\/timbangan\/(tiket|partai)\/\d+$/.test(location.pathname)) {
       var lama = sessionStorage.getItem(key);
       var balik = document.querySelector('.bar a[aria-label="Kembali"]');
-      if (balik && lama && (lama === path || lama.indexOf(path + '?') === 0)) {
+      // An explicit backend-sanitized return destination wins over stale
+      // legacy tab storage (including return from the standalone React queue).
+      var eksplisit = new URLSearchParams(location.search).has('kembali');
+      if (!eksplisit && balik && lama && (lama === path || lama.indexOf(path + '?') === 0)) {
         balik.href = lama;
       }
     }

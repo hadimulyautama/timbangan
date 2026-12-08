@@ -1,3 +1,12 @@
+# Standalone frontend build; no Node runtime in the production image.
+FROM node:22.23.2-bookworm-slim@sha256:43aeff40f4afc22e83f7589a2f37e111cff5ca84529571f1c8415bcc5fcc21b2 AS frontend
+WORKDIR /frontend/antrean
+COPY frontend/antrean/package.json frontend/antrean/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY contracts /contracts
+COPY frontend/antrean ./
+RUN npm run types && npm run build
+
 # Satu jalur baca Riwayat memakai Laravel for Rust resmi; Python tetap
 # menangani sesi, HTML dan semua penulis. Pool Rust maksimal dua koneksi.
 FROM rust:1.99.0-slim-bookworm@sha256:ba81bc3eaa4422af576c0262515d96b0111a628a6ccc2c86557cf55c9a4bbee0 AS rust-reader
@@ -25,6 +34,7 @@ COPY hmu_dokumen ./hmu_dokumen
 COPY hmu_core ./hmu_core
 COPY hmu_identitas ./hmu_identitas
 COPY app ./app
+COPY --from=frontend /frontend/antrean/dist ./frontend/antrean/dist
 COPY migrations ./migrations
 COPY scripts ./scripts
 COPY alembic.ini .
