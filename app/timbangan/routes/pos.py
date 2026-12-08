@@ -280,6 +280,8 @@ async def beranda(
     db: AsyncSession = Depends(get_db),
 ):
     """Satu layar: apa yang sedang berjalan, dan apa yang bisa dimulai."""
+    from app.timbangan import master_baca
+    modul = await master_baca.baca(db, akun)
     jumlah = await service.jumlah_antrean(db)
     kelompok = {
         "truk": await service.halaman_antrean(db, "truk", batas=2),
@@ -313,23 +315,23 @@ async def beranda(
     # daftarnya hanya belasan baris: satu kueri lalu dipilah di memori lebih
     # murah daripada enam kueri.
     per_arah: dict[str, list] = {}
-    for j in await service.daftar_jenis(db):
+    for j in (modul.daftar() if modul is not None else await service.daftar_jenis(db)):
         per_arah.setdefault(j.arah, []).append(j)
 
-    return render(
+    return master_baca.tandai(render(
         request, "beranda.html",
         terbuka=terbuka,
         kelompok=kelompok, jumlah_antrean=jumlah,
         hari_lokal=hari_ini(),
-        NAMA_JENIS={j.kode: j.nama for j in await service.daftar_jenis(db, hanya_aktif=False)},
+        NAMA_JENIS={j.kode: j.nama for j in (modul.daftar(hanya_aktif=False) if modul is not None else await service.daftar_jenis(db, hanya_aktif=False))},
         hari_ini_daftar=hari,
         menganggur=await service.id_menganggur_pada_halaman(db, terbuka),
         per_arah=per_arah,
         # Komoditas yang dibuka untuk JASA — dari kolom `boleh_jasa` di master,
         # bukan dari daftar di kode. Kosong berarti kartunya tak digambar.
-        jenis_jasa=await service.daftar_jenis_jasa(db),
-        peta=await service.peta_aturan(db),
-    )
+        jenis_jasa=(modul.jasa if modul is not None else await service.daftar_jenis_jasa(db)),
+        peta=(modul.peta if modul is not None else await service.peta_aturan(db)),
+    ), modul)
 
 
 @router.get("/pilih/{arah}")
@@ -353,16 +355,18 @@ async def pilih_jenis(
 
     if arah == logic.KELUAR:
         return redirect("/timbang/PENGIRIMAN")
-    jenis = await service.daftar_jenis(db, arah=arah)
+    from app.timbangan import master_baca
+    modul = await master_baca.baca(db, akun)
+    jenis = modul.daftar(arah=arah) if modul is not None else await service.daftar_jenis(db, arah=arah)
     if arah != logic.BEBAS:
         jenis = [j for j in jenis if j.arah == arah]
 
-    peta = await service.peta_aturan(db)
-    return render(
+    peta = modul.peta if modul is not None else await service.peta_aturan(db)
+    return master_baca.tandai(render(
         request, "pilih_jenis.html",
         arah=arah, jenis=jenis, peta=peta, kembali=f"{PREFIX}/",
         partai=request.query_params.get("partai") == "1",
-    )
+    ), modul)
 
 
 # ═══════════════════════════ Timbang pertama ═══════════════════════════
@@ -374,8 +378,10 @@ async def form_timbang_pertama(
     akun: TimbanganAkun = Depends(butuh_akun),
     db: AsyncSession = Depends(get_db),
 ):
+    from app.timbangan import master_baca
+    modul = await master_baca.baca(db, akun)
     try:
-        aturan = await service.aturan_untuk(db, jenis_kode.upper())
+        aturan = modul.aturan(jenis_kode.upper()) if modul is not None else await service.aturan_untuk(db, jenis_kode.upper())
     except service.LayananError as e:
         return redirect("/", err=str(e))
 
@@ -393,13 +399,13 @@ async def form_timbang_pertama(
                 raise service.LayananError('Perjalanan sudah diperiksa. Buka tiket yang ada di riwayat.')
         except service.LayananError as e:
             return redirect('/tiket',err=str(e))
-    tara, asal = await service.tara_disarankan(db, supplier_id=None, aturan=aturan)
+    tara, asal = (modul.tara[aturan.kode], None) if modul is not None else await service.tara_disarankan(db, supplier_id=None, aturan=aturan)
     from app.timbangan import lintasan_transfer
     lokasi_transfer = await lintasan_transfer.pilihan(db) if aturan.arah == logic.TRANSFER else None
     # Daftar mengikuti arah: barang masuk hanya supplier, pengiriman
     # hanya pelanggan. Lihat `service.PIHAK_ARAH`.
     sering, lainnya = await service.pihak_pilihan(db, aturan.arah)
-    return render(
+    return master_baca.tandai(render(
         request, "timbang1.html", muatan_curah=service.samping_curah(aturan),
         aturan=aturan, lokasi_transfer=lokasi_transfer, muatan_pk=muatan_pk,
         # PERKIRAAN, bukan nomor yang sudah jadi milik layar ini.
@@ -423,7 +429,7 @@ async def form_timbang_pertama(
         asal_tara=asal,
         sekarang=sekarang(),
         kembali=f"{PREFIX}/pilih/{aturan.arah}",
-    )
+    ), modul)
 
 
 # ═══════════════════════ Barang masuk JASA ═══════════════════════
@@ -453,8 +459,10 @@ async def form_jasa_masuk(
     db: AsyncSession = Depends(get_db),
 ):
     """Borang barang masuk JASA — satu halaman, dua pertanyaan tambahan."""
+    from app.timbangan import master_baca
+    modul = await master_baca.baca(db, akun)
     try:
-        aturan = await service.aturan_untuk(db, jenis_kode.upper())
+        aturan = modul.aturan(jenis_kode.upper()) if modul is not None else await service.aturan_untuk(db, jenis_kode.upper())
     except service.LayananError as e:
         return redirect("/", err=str(e))
     if not aturan.boleh_jasa:
@@ -463,10 +471,10 @@ async def form_jasa_masuk(
         # ditutup akan membuka borang yang pasti ditolak di akhir.
         return redirect("/", err=f"{aturan.nama} belum dibuka untuk jasa.")
 
-    tara, asal = await service.tara_disarankan(db, supplier_id=None, aturan=aturan)
+    tara, asal = (modul.tara[aturan.kode], None) if modul is not None else await service.tara_disarankan(db, supplier_id=None, aturan=aturan)
     # Daftar PELANGGAN, bukan pemasok — lihat `service.pihak_untuk`.
     sering, lainnya = await service.pihak_pilihan(db, aturan.arah, jasa=True)
-    return render(
+    return master_baca.tandai(render(
         request, "timbang1.html", muatan_curah=service.samping_curah(aturan),
         aturan=aturan,
         jasa=True,
@@ -491,7 +499,7 @@ async def form_jasa_masuk(
         asal_tara=asal,
         sekarang=sekarang(),
         kembali=f"{PREFIX}/",
-    )
+    ), modul)
 
 
 @router.post("/jasa/{jenis_kode}")
@@ -680,12 +688,14 @@ async def form_partai_baru(
     akun: TimbanganAkun = Depends(butuh_akun),
     db: AsyncSession = Depends(get_db),
 ):
+    from app.timbangan import master_baca
+    modul = await master_baca.baca(db, akun)
     try:
-        aturan = await service.aturan_untuk(db, jenis_kode.upper())
+        aturan = modul.aturan(jenis_kode.upper()) if modul is not None else await service.aturan_untuk(db, jenis_kode.upper())
     except service.LayananError as e:
         return redirect("/", err=str(e))
     sering, lainnya = await service.pihak_pilihan(db, aturan.arah)
-    return render(
+    return master_baca.tandai(render(
         request, "partai.html",
         b=None, aturan=aturan,
         # PERKIRAAN, bukan nomor yang sudah jadi milik layar ini.
@@ -700,7 +710,7 @@ async def form_partai_baru(
         pihak_sering=sering, pihak_lainnya=lainnya,
         kolom_nama=service.nama_kolom_pihak(aturan.arah),
         kembali=f"{PREFIX}/pilih/{aturan.arah}?partai=1",
-    )
+    ), modul)
 
 
 @router.post("/partai/{jenis_kode}/baru")

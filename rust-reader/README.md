@@ -79,6 +79,30 @@ regresi Riwayat yang berbagi pool/proof, browser, kegagalan dan empat siklus
 image 43e9a44 → kandidat → 43e9a44 → kandidat dengan Acuan dimatikan. Image
 baseline adalah rebuild sumber, bukan image produksi exact. Tidak ada migrasi.
 
+## Tahap master operator
+
+Lima GET (Beranda, pilihan arah, timbang pertama, jasa, dan partai baru)
+menggunakan `/api/v1/master-penimbangan` untuk daftar jenis aktif/arsip,
+aturan efektif, jenis jasa dan tara acuan. Pool/proses di atas dipakai kembali.
+Satu SELECT katalog setelah shared advisory lock kanonis membaca master lokal
+dan nama bersama pada snapshot statement yang sama. Definisi fallback virtual
+diterima dari lima definisi native kanonis melalui proof bertanda tangan;
+tidak ada seed aturan kedua. Semua penulis, snapshot tiket lama, validasi
+final, frontend dan jalur perangkat tetap native tanpa perubahan.
+
+`TERAFLOW_RUST_MASTER=0` memilih native untuk modul ini saja. Header
+`X-TeraFlow-Master-Reader` menandai payload yang benar-benar dipakai. Sesi
+dirty/transaksi terbuka, isolasi tidak diketahui, tabel kosong, respons tak
+sah atau kegagalan child memakai seluruh pembaca native; bukan daftar kosong.
+Kontrak OpenAPI internal bukan API publik atau klaim migrasi frontend React.
+
+Workflow manual `uji.yml` dengan `cakupan=master-baca` hanya menjalankan
+gerbang modul ini: dua perusahaan/tiga peran, kesetaraan metadata dan HTML,
+lock/snapshot serentak, revokasi, pemulihan, image Linux, browser HP/desktop,
+serta 2.000 GET sintetis berpasangan. Profil CI penuh sengaja tidak dijalankan.
+Baseline image adalah rebuild sumber #34 `9ade5692`, bukan image historis
+Railway. Tidak ada perubahan skema atau data produksi.
+
 Probe internal `/api/v1/acuan/readiness` memerlukan nonce instance dan hanya
 membaca metadata ruang serta `transaction_read_only`; ia tidak membaca nama
 atau menerima identitas akun buatan. Probe ini untuk verifikasi operasional,

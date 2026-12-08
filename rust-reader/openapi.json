@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "TeraFlow Laravel Rust Riwayat dan Acuan internal",
+    "title": "TeraFlow Laravel for Rust internal read modules",
     "version": "1.0.0",
     "description": "Private loopback data reader after native authentication. Not a public API; native HTML URL and writes are unchanged."
   },
@@ -179,6 +179,62 @@
           },
           "503": {
             "description": "Database/room/read-only not ready"
+          }
+        }
+      }
+    },
+    "/v1/master-penimbangan": {
+      "get": {
+        "operationId": "bacaMasterPenimbanganV1",
+        "security": [
+          {
+            "proof": [],
+            "signature": []
+          }
+        ],
+        "description": "Native validates current session/product/company first. Signed contract1 proof binds /timbangan/master-penimbangan and params.dasar to the five canonical fallback definitions. Shared existing max2 pool; READ COMMITTED READ ONLY; one catalog statement snapshot after shared master lock. No writer, cache or device access. Empty local table, unsupported metadata or failure selects complete native fallback. HTTP data contract is private, existing HTML routes unchanged.",
+        "responses": {
+          "200": {
+            "description": "Complete operator catalog, effective rules, directions and reference tara; no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterPenimbangan"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing or invalid scope/actor/role/proof"
+          },
+          "503": {
+            "description": "Use complete canonical native reader"
+          }
+        }
+      }
+    },
+    "/v1/master-penimbangan/readiness": {
+      "get": {
+        "operationId": "kesiapanMasterPenimbanganV1",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Reader-Instance",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Own-process read-only metadata only"
+          },
+          "403": {
+            "description": "Instance nonce mismatch"
+          },
+          "503": {
+            "description": "DB scope/read-only unavailable"
           }
         }
       }
@@ -505,6 +561,290 @@
           }
         ],
         "items": false
+      },
+      "AturanMaster": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kode",
+          "nama",
+          "arah",
+          "acuan",
+          "sumber_tara",
+          "ambang_jenis",
+          "ambang_arah",
+          "tara_tetap_kg",
+          "tara_bawaan_kg",
+          "ambang_nilai",
+          "rahasia",
+          "cetak_bukti",
+          "boleh_jasa",
+          "ambang_investigasi_nilai",
+          "masa_berlaku_tara_hari"
+        ],
+        "properties": {
+          "kode": {
+            "type": "string"
+          },
+          "nama": {
+            "type": "string"
+          },
+          "arah": {
+            "type": "string"
+          },
+          "acuan": {
+            "type": "string"
+          },
+          "sumber_tara": {
+            "type": "string"
+          },
+          "ambang_jenis": {
+            "type": "string"
+          },
+          "ambang_arah": {
+            "type": "string"
+          },
+          "tara_tetap_kg": {
+            "type": "number"
+          },
+          "tara_bawaan_kg": {
+            "type": "number"
+          },
+          "ambang_nilai": {
+            "type": "number"
+          },
+          "rahasia": {
+            "type": "boolean"
+          },
+          "cetak_bukti": {
+            "type": "boolean"
+          },
+          "boleh_jasa": {
+            "type": "boolean"
+          },
+          "ambang_investigasi_nilai": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "masa_berlaku_tara_hari": {
+            "type": "integer"
+          }
+        }
+      },
+      "JenisMaster": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kode",
+          "nama",
+          "arah",
+          "acuan",
+          "sumber_tara",
+          "ambang_jenis",
+          "ambang_arah",
+          "tara_tetap_kg",
+          "tara_bawaan_kg",
+          "ambang_nilai",
+          "rahasia",
+          "cetak_bukti",
+          "boleh_jasa",
+          "ambang_investigasi_nilai",
+          "masa_berlaku_tara_hari",
+          "id",
+          "urutan",
+          "status",
+          "catatan",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "kode": {
+            "type": "string"
+          },
+          "nama": {
+            "type": "string"
+          },
+          "arah": {
+            "type": "string"
+          },
+          "acuan": {
+            "type": "string"
+          },
+          "sumber_tara": {
+            "type": "string"
+          },
+          "ambang_jenis": {
+            "type": "string"
+          },
+          "ambang_arah": {
+            "type": "string"
+          },
+          "tara_tetap_kg": {
+            "type": "number"
+          },
+          "tara_bawaan_kg": {
+            "type": "number"
+          },
+          "ambang_nilai": {
+            "type": "number"
+          },
+          "rahasia": {
+            "type": "boolean"
+          },
+          "cetak_bukti": {
+            "type": "boolean"
+          },
+          "boleh_jasa": {
+            "type": "boolean"
+          },
+          "ambang_investigasi_nilai": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "masa_berlaku_tara_hari": {
+            "type": "integer"
+          },
+          "id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "urutan": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "catatan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "MasterPenimbangan": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "contract",
+          "semua",
+          "aktif",
+          "pilihan",
+          "jasa",
+          "aturan",
+          "tara"
+        ],
+        "properties": {
+          "contract": {
+            "type": "integer",
+            "const": 1
+          },
+          "semua": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JenisMaster"
+            }
+          },
+          "aktif": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JenisMaster"
+            }
+          },
+          "pilihan": {
+            "type": "object",
+            "required": [
+              "MASUK",
+              "KELUAR",
+              "BEBAS",
+              "TRANSFER",
+              "RETUR_MASUK",
+              "RETUR_KELUAR"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "MASUK": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string"
+                }
+              },
+              "KELUAR": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string"
+                }
+              },
+              "BEBAS": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string"
+                }
+              },
+              "TRANSFER": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string"
+                }
+              },
+              "RETUR_MASUK": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string"
+                }
+              },
+              "RETUR_KELUAR": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "jasa": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string"
+            }
+          },
+          "aturan": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AturanMaster"
+            }
+          },
+          "tara": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          }
+        }
       }
     }
   }

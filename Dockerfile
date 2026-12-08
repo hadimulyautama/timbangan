@@ -5,7 +5,7 @@ ENV CARGO_BUILD_JOBS=1
 WORKDIR /reader
 COPY rust-reader/Cargo.toml rust-reader/Cargo.lock ./
 COPY rust-reader/src ./src
-RUN cargo build --release --locked
+RUN cargo build --release --locked && cargo test --release --locked --lib
 
 # Image Pos Timbang — tanpa bot dan tanpa lapisan AI.
 FROM python:3.11-slim
