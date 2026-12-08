@@ -48,7 +48,7 @@ async def main():
   async with C.Session() as db:
    kid=await db.scalar(text('INSERT INTO kiriman_keluar(timbangan_transaksi_id) VALUES(5) RETURNING id'))
    customer=await db.scalar(text('SELECT min(id) FROM pelanggan'));user=await db.scalar(text('SELECT min(id) FROM users'))
-   oid=await db.scalar(text("INSERT INTO outgoing_records(kode,tanggal,waktu,input_by,pelanggan_id,kiriman_id,status,nama_pembeli) VALUES('OUT-ANTREAN-SYNTHETIC',CURRENT_DATE,CURRENT_TIMESTAMP,:u,:p,:k,'dimuat',:n) RETURNING id"),dict(u=user,p=customer,k=kid,n='PEMILIK-ANTREAN-'+C.tenant))
+   oid=await db.scalar(text("INSERT INTO outgoing_records(kode,tanggal,waktu,input_by,pelanggan_id,kiriman_id,status,nama_pembeli) VALUES('OUT-ANTREAN-UJI',CURRENT_DATE,CURRENT_TIMESTAMP,:u,:p,:k,'dimuat',:n) RETURNING id"),dict(u=user,p=customer,k=kid,n='PEMILIK-ANTREAN-'+C.tenant))
    await db.execute(text("INSERT INTO outgoing_items(outgoing_record_id,item_type,berat_kg) VALUES(:o,'byproduct_curah',10.25),(:o,'byproduct_curah',20.50)"),dict(o=oid))
    await db.execute(update(TimbanganTransaksi).where(TimbanganTransaksi.id==5).values(arah='KELUAR'));await db.commit()
   try:
@@ -60,6 +60,22 @@ async def main():
     await db.execute(text('DELETE FROM outgoing_records WHERE id=:o'),dict(o=oid))
     await db.execute(text('DELETE FROM kiriman_keluar WHERE id=:k'),dict(k=kid))
     await db.execute(update(TimbanganTransaksi).where(TimbanganTransaksi.id==5).values(**original));await db.commit()
+  # Empty active queue is a real PostgreSQL case, not an unavailable result.
+  async with C.Session() as db:
+   saved=[dict(x) for x in (await db.execute(select(TimbanganTransaksi.__table__).where(TimbanganTransaksi.cara_timbang=='PARTAI'))).mappings()]
+   await db.execute(update(TimbanganTransaksi).where(TimbanganTransaksi.cara_timbang=='PARTAI').values(status_tiket='SELESAI'));await db.commit()
+  try:
+   empty=[]
+   for flag in ('0','1'):
+    os.environ['TERAFLOW_RUST_ANTREAN']=flag;r=await c.get(C.API+'?halaman=100');assert r.status_code==200
+    assert r.headers['x-teraflow-antrean-reader']==('native' if flag=='0' else 'laravel-rust')
+    data=r.json();assert data['total']==data['partai']==0 and data['baris']==[] and data['halaman']==1;empty.append(data)
+   assert empty[0]==empty[1]
+  finally:
+   async with C.Session() as db:
+    for row in saved:await db.execute(update(TimbanganTransaksi).where(TimbanganTransaksi.id==row['id']).values(**row))
+    await db.commit()
+   os.environ['TERAFLOW_RUST_ANTREAN']='1'
   # Invalid/timeout transport, source drift, process death all keep canonical DTO.
   original_client=C.reader._KLIEN
   for handler in [lambda r:C.httpx.Response(200,json={'total':True}),lambda r:C.httpx.Response(503,json={})]:
