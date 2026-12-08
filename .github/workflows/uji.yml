@@ -275,6 +275,8 @@ jobs:
           python scripts/rust_acuan/bootstrap_shared.py
           python scripts/rust_acuan/seed.py tf_a
           python scripts/rust_acuan/seed.py tf_b
+          python scripts/rust_acuan/enrich.py tf_a
+          python scripts/rust_acuan/enrich.py tf_b
           python scripts/rust_master/seed_master.py tf_a
           python scripts/rust_master/seed_master.py tf_b
       - name: Master data and full HTML parity in two companies

@@ -21,6 +21,8 @@ async def main():
       except C.httpx.HTTPError:pass
       await asyncio.sleep(.2)
      else:raise AssertionError('Image startup timeout')
+     expected_commit='9ade5692505bc320593ee5ae4de24a51d947f7ea' if image=='tf-rust-baseline' else os.environ['GITHUB_SHA']
+     assert h.json()['build']['commit']==expected_commit,'Wrong image source commit'
      await c.get('/timbangan/masuk');r=await c.get('/timbangan/pilih/MASUK')
      assert r.status_code==200 and r.headers.get('x-teraflow-master-reader')==expected
      from bs4 import BeautifulSoup
@@ -32,7 +34,7 @@ async def main():
      assert (await c.get('/timbangan/acuan')).headers['x-teraflow-acuan-reader']=='laravel-rust'
      assert (await c.get('/timbangan/transaksi')).headers['x-teraflow-riwayat-reader']=='laravel-rust'
      assert (await c.get('/api/v1/master-penimbangan')).status_code==404
-     cycles.append(dict(image=image,image_id=docker('image','inspect',image,'--format','{{.Id}}'),flag=flag,reader=expected,payload_hash=hashes[-1]))
+     cycles.append(dict(image=image,commit=expected_commit,image_id=docker('image','inspect',image,'--format','{{.Id}}'),flag=flag,reader=expected,payload_hash=hashes[-1]))
    finally:
     if cid:
      (C.ROOT/'evidence'/('master-image-'+str(n)+'.log')).write_text(docker('logs',name));docker('stop','--time','8',name);docker('rm',name)
