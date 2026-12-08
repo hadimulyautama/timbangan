@@ -22,11 +22,16 @@ async def main():
     async def layout():
      assert await page.evaluate('document.documentElement.scrollWidth<=window.innerWidth'),('overflow',width)
      assert not await page.locator('form[method="post"]').count(),'React queue must not add business writer'
+    # Direct standalone entry must not create an offline browser database.
+    await page.goto(cfg['origin']+'/timbangan/tiket?tab=partai',wait_until='domcontentloaded');await ready()
+    assert not await page.evaluate("async()=> (await indexedDB.databases()).some(d=>d.name==='timbangan-luring-v2')")
     await page.goto(cfg['origin']+'/timbangan/tiket?tab=truk',wait_until='domcontentloaded')
+    import time
+    entry_start=time.perf_counter()
     async with page.expect_response(lambda r:'/timbangan/tiket?tab=partai' in r.url and r.request.resource_type=='document') as opened:
      await page.get_by_role('link',name='Partai kecil',exact=False).first.click()
-    response=await opened.value;assert response.headers.get('x-teraflow-frontend')=='react-antrean-v1'
-    await ready();await layout();assert len(requests)>=1 and all('batas=20' in u for u in requests)
+    response=await opened.value;document_ms=(time.perf_counter()-entry_start)*1000;assert response.headers.get('x-teraflow-frontend')=='react-antrean-v1'
+    await ready();data_ms=(time.perf_counter()-entry_start)*1000;await layout();assert len(requests)>=1 and all('batas=20' in u for u in requests)
     initial=await page.locator('.ticket').evaluate_all('xs=>xs.map(x=>x.id)');assert len(set(initial))==20
     if width<768:
      await page.mouse.wheel(0,30000);await ready(40)
@@ -80,9 +85,22 @@ async def main():
     assert not await page.locator('.ticket').count()
     network['online']=True
     await page.goto(cfg['origin']+'/timbangan/tiket?tab=partai',wait_until='domcontentloaded');await ready()
+    # A genuine Native draft remains Native-owned and visible. No form submit.
+    await page.goto(cfg['origin']+'/timbangan/partai/GABAH_BASAH/baru',wait_until='domcontentloaded')
+    await page.wait_for_function('window.timbanganLuring?.siap()')
+    await page.locator('[name=berat_kg]').fill('125,25');await page.locator('#tambah-berat').click();await page.locator('[name=berat_kg]').nth(1).fill('84,75');await page.locator('[name=jumlah_karung]').fill('5')
+    await page.wait_for_function("async()=> (await window.timbanganLuring.draf()).some(d=>d.data.some(p=>p[1]==='84,75'))")
+    await page.goto(cfg['origin']+'/timbangan/tiket?tab=partai',wait_until='domcontentloaded')
+    await page.wait_for_url('**mode=native');await page.locator('[data-draf-id]').first.wait_for()
+    await page.get_by_role('link',name='Pulihkan draf',exact=False).first.click();await page.wait_for_function("document.querySelectorAll('[name=berat_kg]').length===2")
+    assert await page.locator('[name=berat_kg]').nth(1).input_value()=='84,75'
+    # Cleanup only this synthetic browser draft through its existing Native UI.
+    await page.goto(cfg['origin']+'/timbangan/tiket?tab=partai&mode=native',wait_until='domcontentloaded');await page.locator('[data-hapus-draf]').first.click();await page.locator('[data-draf-ya]').click()
+    await page.wait_for_function('async()=> (await window.timbanganLuring.draf()).length===0')
+    await page.goto(cfg['origin']+'/timbangan/tiket?tab=partai',wait_until='domcontentloaded');await ready()
     await ctx.clear_cookies();await page.reload(wait_until='domcontentloaded');assert '/masuk' in page.url
     assert not errors,errors
-    out.append(dict(width=width,engine=sys.argv[1],scroll_batches=width<768,desktop_pages=width>=768,api_limit=True,search_fallback=True,back_refresh=True,retry=True,shell_before_data=True,offline_no_ticket_cache=True,light_dark=True,expired_no_data=True,pageerrors=errors))
+    out.append(dict(width=width,engine=sys.argv[1],scroll_batches=width<768,desktop_pages=width>=768,api_limit=True,search_fallback=True,back_refresh=True,retry=True,shell_before_data=True,offline_no_ticket_cache=True,light_dark=True,expired_no_data=True,native_draft_fallback_restore=True,standalone_no_idb_creation=True,click_to_document_ms_one_sample=round(document_ms,3),click_to_data_ms_one_sample=round(data_ms,3),timing_limit="single browser observation, not p95",pageerrors=errors))
     await ctx.close()
   except Exception:
    if not page.is_closed():

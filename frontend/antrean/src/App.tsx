@@ -3,6 +3,7 @@ import {useSearchParams} from 'react-router-dom';
 import {useInfiniteQuery,useQuery,useQueryClient} from '@tanstack/react-query';
 import {useForm} from 'react-hook-form';
 import {Alert,Button,Form,Nav,Offcanvas,Spinner} from 'react-bootstrap';
+import {requiresNative} from './legacyWork';
 import {ApiError,read,filters,query,detail,kg,unique,type Context,type Page,type Filters} from './api';
 
 function useMobile(){const [mobile,set]=useState(()=>matchMedia('(max-width: 767px)').matches);useEffect(()=>{const m=matchMedia('(max-width: 767px)');const change=()=>set(m.matches);m.addEventListener('change',change);return()=>m.removeEventListener('change',change);},[]);return mobile;}
@@ -12,16 +13,34 @@ function Failure({error,retry}:{error:Error;retry:()=>void}){
 }
 export function App(){
  const qc=useQueryClient();const [visible,setVisible]=useState(document.visibilityState==='visible');const [params,setParams]=useSearchParams();const f=filters(params);const mobile=useMobile();
- const [menu,setMenu]=useState(false);const [verified,setVerified]=useState(false);const [dark,setDark]=useState(()=>{try{return localStorage.getItem('pd.tema.timbang')==='dark';}catch{return false;}});
+ const [menu,setMenu]=useState(false);const [verified,setVerified]=useState(false);const [verifiedScope,setVerifiedScope]=useState<string>();const [changed,setChanged]=useState(false);const stamp=useRef<string|null>(null);const [dark,setDark]=useState(()=>{try{return localStorage.getItem('pd.tema.timbang')==='dark';}catch{return false;}});
  const context=useQuery({queryKey:['context'],queryFn:({signal})=>read<Context>('konteks',signal),retry:false,refetchInterval:visible?15000:false,refetchIntervalInBackground:false,refetchOnWindowFocus:'always',staleTime:0});
  const scope=context.data?.scope;
  useEffect(()=>{if(context.data?.versi&&'serviceWorker' in navigator)void navigator.serviceWorker.register('/timbangan/sw.js?v='+encodeURIComponent(context.data.versi),{scope:'/timbangan/'}).catch(()=>{});},[context.data?.versi]);
- useEffect(()=>{if(context.isSuccess&&!context.isFetching)setVerified(true);if(context.isError)setVerified(false);},[context.isSuccess,context.isFetching,context.isError]);
- const authorized=visible&&verified&&!!scope&&!context.isError;
+ useEffect(()=>{
+  let current=true;const abort=new AbortController();
+  if(context.isSuccess&&!context.isFetching&&context.data){
+   const ctx=context.data;
+   void requiresNative(ctx.akun).then(async needed=>{
+    if(!current)return;
+    if(needed){const u=new URL(location.href);u.searchParams.set('mode','native');location.replace(u.pathname+u.search);return;}
+    // Seed freshness BEFORE the first data request. A marker obtained after
+    // a read cannot prove that the returned page includes that commit.
+    let marker:string|null=null;
+    try{const r=await fetch('/timbangan/keadaan',{credentials:'same-origin',cache:'no-store',redirect:'error',signal:abort.signal});if(r.ok){const j=await r.json();if(typeof j.n==='string')marker=j.n;}}catch{}
+    if(!current)return;
+    if(verified&&verifiedScope===ctx.scope&&marker&&(stamp.current===null||stamp.current!==marker))setChanged(true);
+    stamp.current=marker;setVerifiedScope(ctx.scope);setVerified(true);
+   });
+  }
+  if(context.isError)setVerified(false);
+  return()=>{current=false;abort.abort();};
+ },[context.isSuccess,context.isFetching,context.isError,context.dataUpdatedAt]);
+ const authorized=visible&&verified&&verifiedScope===scope&&!!scope&&!context.isError;
  // Hide operational data immediately when backgrounded. Revalidate the canonical
  // identity before showing a restored/bfcache page; never persist ticket data.
  useEffect(()=>{const check=()=>{const v=document.visibilityState==='visible';setVisible(v);setVerified(false);qc.cancelQueries({queryKey:['partai']});qc.removeQueries({queryKey:['partai']});if(v)void context.refetch();};
- const restore=()=>{setVerified(false);setVisible(false);void context.refetch().then(()=>setVisible(true));};
+ const restore=()=>{setVerified(false);setVisible(false);qc.cancelQueries({queryKey:['partai']});qc.removeQueries({queryKey:['partai']});void context.refetch().then(()=>setVisible(true));};
  document.addEventListener('visibilitychange',check);window.addEventListener('pageshow',restore);
  return()=>{document.removeEventListener('visibilitychange',check);window.removeEventListener('pageshow',restore);};},[qc]);
  const previousScope=useRef(scope);
@@ -32,14 +51,9 @@ export function App(){
   getNextPageParam:(last)=>last.halaman*last.ukuran<last.total?last.halaman+1:undefined,
   retry:false,refetchOnWindowFocus:false,staleTime:0,gcTime:0});
  const pages=authorized?feed.data?.pages||[]:[];const first=pages[0];const last=pages.at(-1);const items=unique(pages);
- const [changed,setChanged]=useState(false);
  useEffect(()=>{if(first&&last&&(first.total!==last.total||first.partai!==last.partai||first.truk!==last.truk))setChanged(true);},[first,last]);
- const stamp=useRef<string|null>(null);
- // Reuse the existing status marker. Changes offer a refresh, so a ticket cannot
- // move under an operator's finger and an unsubmitted search remains intact.
- useEffect(()=>{if(!authorized)return;let stop=false;const abort=new AbortController();
- const check=async()=>{try{const r=await fetch('/timbangan/keadaan',{credentials:'same-origin',cache:'no-store',redirect:'error',signal:abort.signal});if(!r.ok)return;const j=await r.json();if(stop||typeof j.n!=='string')return;if(stamp.current&&stamp.current!==j.n)setChanged(true);stamp.current=j.n;}catch{}};
- void check();const timer=setInterval(check,15000);return()=>{stop=true;abort.abort();clearInterval(timer);};},[authorized,scope]);
+ // Canonical status changes offer refresh rather than moving a ticket under
+ // the operator's finger. Context validation owns the single 15s heartbeat.
  const sentinel=useRef<HTMLDivElement>(null);const scrolled=useRef(false);
  useEffect(()=>{const scroll=()=>{scrolled.current=true;};window.addEventListener('scroll',scroll,{passive:true});return()=>window.removeEventListener('scroll',scroll);},[]);
  useEffect(()=>{if(!mobile||!sentinel.current||!authorized)return;const o=new IntersectionObserver(entries=>{if(entries[0]?.isIntersecting&&scrolled.current&&!changed&&feed.hasNextPage&&!feed.isFetching&&!feed.isError){void feed.fetchNextPage({cancelRefetch:false});}},{rootMargin:'180px'});o.observe(sentinel.current);return()=>o.disconnect();},[mobile,authorized,feed.hasNextPage,feed.isFetching,feed.isError,items.length,changed]);
@@ -52,9 +66,9 @@ export function App(){
  const authError=feed.error instanceof ApiError&&[401,403,409].includes(feed.error.status);
  const error=context.error||(authorized&&(!feed.data||authError)?feed.error:null);
  return <div className="app-shell">
-  <aside className="desktop-nav"><a href="/timbangan/" className="brand">TeraFlow</a>{navigation}<div className="account">{context.data?.nama}<small>{context.data?.peran}</small></div></aside>
+  <aside className="desktop-nav"><span className="brand">TeraFlow</span>{navigation}<div className="account">{context.data?.nama}<small>{context.data?.peran}</small></div></aside>
   <header className="topbar"><button className="mobile-menu btn btn-outline-secondary" aria-label="Buka menu" onClick={()=>setMenu(true)}>☰</button><span>TeraFlow <span className="text-body-secondary">· Tiket Aktif</span></span><Button variant="outline-secondary" aria-label={dark?'Gunakan tema terang':'Gunakan tema gelap'} onClick={()=>setDark(!dark)}>{dark?'☀':'☾'}</Button></header>
-  <Offcanvas show={menu} onHide={()=>setMenu(false)}><Offcanvas.Header closeButton><Offcanvas.Title>TeraFlow</Offcanvas.Title></Offcanvas.Header><Offcanvas.Body>{navigation}<p className="mt-4">{context.data?.nama}</p></Offcanvas.Body></Offcanvas>
+  <Offcanvas show={menu} onHide={()=>setMenu(false)}><Offcanvas.Header closeButton><Offcanvas.Title>TeraFlow</Offcanvas.Title></Offcanvas.Header><Offcanvas.Body><Nav className="flex-column" aria-label="Menu ponsel">{context.data?.navigasi.filter(n=>n.label==='Pengaturan').map(n=><Nav.Link key={n.href} href={n.href}>{n.label}</Nav.Link>)}</Nav><p className="mt-4">{context.data?.nama}</p></Offcanvas.Body></Offcanvas>
   <main id="main"><h1>Tiket Aktif</h1><p className="text-body-secondary">Partai kecil · paling lama di atas · seluruh petugas</p>
    <Nav variant="underline" className="queue-tabs" aria-label="Jenis tiket aktif"><Nav.Link href="/timbangan/tiket?tab=truk">Truk{first?` (${last?.truk??first.truk})`:''}</Nav.Link><Nav.Link active aria-current="page" href="/timbangan/tiket?tab=partai">Partai kecil{first?` (${last?.partai??first.partai})`:''}</Nav.Link></Nav>
    <Form role="search" onSubmit={handleSubmit(v=>change({q:v.q.trim(),page:1}))} className="search-form"><Form.Group controlId="search"><Form.Label>Cari kode atau pihak</Form.Label><Form.Control type="search" maxLength={200} placeholder="Nama pihak atau kode tiket" {...register('q')}/></Form.Group><Button type="submit">Cari</Button>{f.q&&<Button variant="link" onClick={()=>change({q:'',page:1})}>Hapus filter</Button>}</Form>

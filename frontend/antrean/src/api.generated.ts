@@ -53,6 +53,7 @@ export interface components {
             zona: string;
             navigasi: components["schemas"]["Navigation"][];
             versi: string;
+            akun: string;
         };
         Ticket: {
             id: number;

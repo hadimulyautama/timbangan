@@ -238,6 +238,10 @@
           },
           "versi": {
             "type": "string"
+          },
+          "akun": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
           }
         },
         "required": [
@@ -247,7 +251,8 @@
           "peran",
           "zona",
           "navigasi",
-          "versi"
+          "versi",
+          "akun"
         ]
       },
       "Ticket": {

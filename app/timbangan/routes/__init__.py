@@ -13,7 +13,7 @@ async def _muat_setelan(request: Request):
     path = request.url.path
     # The standalone React shell owns its navigation through the JSON API.
     # Authenticate normally, but do not calculate legacy HTML metadata first.
-    if path == "/timbangan/tiket" and request.query_params.get("tab") == "partai":
+    if path == "/timbangan/tiket" and request.query_params.get("tab") == "partai" and request.query_params.get("mode") != "native":
         from app.timbangan.antrean.presentation.controllers import siap
         if siap():return
     # Kanal mesin tidak merender navigasi. Membaca setelan dan menghitung

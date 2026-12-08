@@ -2,11 +2,21 @@
 
 Migrasi bertahap hanya untuk pembacaan `/timbangan/tiket?tab=partai`.
 Truk, detail tiket, draf luring, alat timbang, dan seluruh penulis tetap Native.
+Frontend memeriksa metadata pemilik/status IndexedDB existing secara read-only.
+Jika ada draf/kiriman belum terkonfirmasi untuk akun aktif, atau pemeriksaan
+penyimpanan tidak dapat dipastikan, seluruh layar kembali ke Native dengan
+`mode=native`, bukan menyembunyikan pekerjaan atau menjalankan penulis baru.
+Tidak membuat/upgrade/mengubah database browser. Layar fallback tersebut tetap
+UI legacy; standar pemilih ukuran/batch baru berlaku pada layar React.
 Satu service Railway existing mengemas frontend dan backend yang dibangun
 mandiri. Tidak ada tabel, migrasi, dual-write, atau pool tambahan.
 
 Frontend `frontend/antrean`: React/TypeScript, Router, TanStack Query,
 React Hook Form, Bootstrap/React-Bootstrap, Sass, Vite. npm lock wajib.
+Identitas diperiksa tiap15detik selama tab terlihat; penanda keadaan kanonis
+ditanam sebelum pembacaan data pertama. Satu timer melakukan GET konteks dan GET penanda (maksimal8 HTTP per menit
+per tab terlihat); daftar data tidak diunduh ulang jika belum diperlukan.
+Penanda setelah-data tidak dianggap bukti bahwa data sudah mutakhir.
 `npm ci`, `npm run check:types`, `npm test`, `npm run build`.
 Kontrak `contracts/antrean-v1.json` OpenAPI 3.1 menghasilkan
 `src/api.generated.ts`; jangan mengedit tipe itu sendiri.

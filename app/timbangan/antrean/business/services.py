@@ -24,7 +24,7 @@ class Filter:
         return self
 
 class Repository(Protocol):
-    async def daftar(self, actor, f:Filter)->tuple[dict,str]: ...
+    async def daftar(self, actor, f:Filter)->tuple[dict,str,dict]: ...
 
 def tujuan_kembali(nilai: str) -> str:
     # Parse values, then rebuild a local canonical destination. Never redirect
@@ -43,3 +43,18 @@ def tujuan_kembali(nilai: str) -> str:
         if posisi<0:raise ValueError()
     except (ValueError,TypeError):return default
     return "/timbangan/tiket?"+urlencode({"tab":"partai","q":f.cari,"batas":f.ukuran,"halaman":f.halaman,**({"posisi":posisi} if posisi else {})})
+
+
+def navigasi(actor: Actor) -> list[dict]:
+    nav=[{'href':'/timbangan/','label':'Beranda'},{'href':'/timbangan/tiket','label':'Tiket Aktif'}, {'href':'/timbangan/transaksi','label':'Riwayat'}]
+    if actor.is_admin:nav.append({'href':'/timbangan/laporan','label':'Laporan'})
+    nav.append({'href':'/timbangan/pengaturan','label':'Pengaturan'})
+    return nav
+
+
+def lengkapi_nama(data:dict, names:dict, labels:dict):
+    for row in data['baris']:
+        row['jenis']=names.get(row['jenis_kode'],row['jenis_kode'])
+        key='JASA' if row['jasa'] else row['arah']
+        row['kegiatan']=labels.get(key,key.lower())
+    return data

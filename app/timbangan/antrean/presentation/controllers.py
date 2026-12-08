@@ -21,11 +21,11 @@ def respons(data,status=200,reader=None):
     headers={'Cache-Control':'no-store','Vary':'Cookie, X-TeraFlow-Scope'}
     if reader:headers['X-TeraFlow-Antrean-Reader']=reader
     return JSONResponse(data,status_code=status,headers=headers)
-async def daftar(request:Request,actor,halaman:int,batas:int,q:str,repo):
+async def daftar(request:Request,actor,halaman:int,batas:int,q:str,repo,activity_labels):
     try:
         try: halaman,batas=int(halaman),int(batas)
         except (ValueError,TypeError):raise FilterTidakSah("Ukuran atau halaman tidak sah.")
-        data,reader=await use_cases.daftar(repo,actor,Filter(halaman,batas,q.strip()),scope=scope(request,actor),expected_scope=request.headers.get('x-teraflow-scope'))
+        data,reader=await use_cases.daftar(repo,actor,Filter(halaman,batas,q.strip()),scope=scope(request,actor),expected_scope=request.headers.get('x-teraflow-scope'),activity_labels=activity_labels)
         return respons(data,reader=reader)
     except FilterTidakSah as exc:return respons({'code':'INVALID_FILTER','message':str(exc)},422)
     except SesiBerubah as exc:return respons({'code':'SESSION_CHANGED','message':str(exc)},409)
@@ -33,8 +33,5 @@ async def daftar(request:Request,actor,halaman:int,batas:int,q:str,repo):
         logging.getLogger(__name__).exception('Antrean read unavailable')
         return respons({'code':'READ_UNAVAILABLE','message':'Daftar belum dapat dibaca. Coba lagi.'},503)
 async def konteks(request,actor):
-    nav=[{'href':'/timbangan/','label':'Beranda'},{'href':'/timbangan/tiket','label':'Tiket Aktif'}, {'href':'/timbangan/transaksi','label':'Riwayat'}]
-    if actor.is_admin:nav.append({'href':'/timbangan/laporan','label':'Laporan'})
-    nav.append({'href':'/timbangan/pengaturan','label':'Pengaturan'})
     from app.timbangan.web import VERSI
-    return respons(use_cases.konteks(actor,scope=scope(request,actor),nav=nav,zona=settings.app_timezone,versi=VERSI))
+    return respons(use_cases.konteks(actor,scope=scope(request,actor),zona=settings.app_timezone,versi=VERSI))

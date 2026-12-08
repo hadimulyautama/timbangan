@@ -880,7 +880,7 @@ async def daftar_tiket(
     db: AsyncSession = Depends(get_db),
 ):
     from app.timbangan.antrean.presentation.controllers import siap, shell
-    if tab == "partai" and siap():
+    if tab == "partai" and request.query_params.get("mode") != "native" and siap():
         return shell()
     jumlah = await service.jumlah_antrean(db)
     tab = tab if tab in jumlah else "truk"
