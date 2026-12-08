@@ -50,7 +50,9 @@ async def main():
     selected_id=await selected.get_attribute('id');await selected.click();await page.wait_for_url('**/partai/**');assert 'kembali=' in page.url
     await page.go_back(wait_until='domcontentloaded');await page.wait_for_selector('#'+selected_id);await layout()
     await page.locator('#'+selected_id).click();await page.wait_for_url('**/partai/**')
-    await page.get_by_role('link',name='Kembali',exact=True).click();await page.wait_for_selector('#'+selected_id);await layout()
+    back=page.get_by_role('link',name='Kembali' if width<768 else 'Kembali ke Tiket Aktif',exact=True)
+    assert 'halaman=2' in await back.get_attribute('href') and ('posisi='+selected_id.split('-')[-1]) in await back.get_attribute('href')
+    await back.click();await page.wait_for_selector('#'+selected_id);await layout()
     await page.reload(wait_until='domcontentloaded');await page.wait_for_selector('.ticket');await layout()
     await page.get_by_label('Cari kode atau pihak').fill('PARTAI-tf_a-0084')
     async with page.expect_response(lambda r:'/api/v1/antrean/partai' in r.url and '0084' in r.url) as searched:
