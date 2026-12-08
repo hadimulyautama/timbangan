@@ -2,6 +2,8 @@ import asyncio,json,os,sys,ast
 from pathlib import Path
 from urllib.parse import urlsplit
 from playwright.async_api import async_playwright
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'tests/timbangan'))
+from profil_browser import konteks
 async def main():
  root=Path(os.environ['UJI_RUST_OUT']);cfg=json.loads((root/'private/browser.json').read_text());out=[]
  # Reuse the previously verified TCP half-close proxy from the native Acuan
@@ -16,7 +18,10 @@ async def main():
   browser=await getattr(p,sys.argv[1]).launch()
   try:
    for width in (320,390,1440):
-    context=await browser.new_context(viewport=dict(width=width,height=900),service_workers='allow');await context.add_cookies([dict(name=cfg['cookie_name'],value=cfg['cookie'],url=cfg['origin'])]);page=await context.new_page();errors=[];events=[]
+    # Profil TeraFlow existing mengikuti preferensi aksesibilitas asli.
+    # Back lintas dokumen Chromium headless dapat menghasilkan AbortError
+    # native; jangan menelan error atau mengubah CSS produk untuk tes ini.
+    context=await browser.new_context(**konteks(p,width=width,height=900),service_workers='allow');await context.add_cookies([dict(name=cfg['cookie_name'],value=cfg['cookie'],url=cfg['origin'])]);page=await context.new_page();errors=[];events=[]
     phase={'name':'initial'}
     page.on('pageerror',lambda e:errors.append(dict(message=str(e),name=e.name,stack=e.stack,phase=phase['name'])))
     page.on('requestfailed',lambda r:events.append(dict(url=r.url,failure=r.failure)))
@@ -67,7 +72,7 @@ async def main():
     await settled()
     network['online']=True;await open_page('/timbangan/pilih/MASUK')
     assert not errors,errors
-    out.append(dict(width=width,role=cfg['role'],screens=5,actual_home_click=True,tara_exact=True,choices_native_equal=True,fallback_recovered=True,refresh_back=True,worker_offline_safe=True,no_submit=True));await context.close()
+    out.append(dict(width=width,role=cfg['role'],screens=5,actual_home_click=True,tara_exact=True,choices_native_equal=True,fallback_recovered=True,refresh_back=True,worker_offline_safe=True,no_submit=True,reduced_motion='reduce',profile='existing tests/timbangan/profil_browser.py',pageerrors=errors));await context.close()
   except Exception:
    if not page.is_closed():
     (root/'evidence'/('master-browser-failure-'+sys.argv[1]+'.html')).write_text(await page.content())

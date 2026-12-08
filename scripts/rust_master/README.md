@@ -14,6 +14,11 @@ transaksi baca saja, lock terbatas, worker mati dan native fallback.
 Back/refresh, pilihan/tara sama, PWA offline/pulih tanpa Submit.
 `benchmark.py`: n100 per varian/jalur/konkurensi 1/4, 2.000 GET total; waktu
 ASGI lengkap, bukan jaringan produksi. p99 deskriptif, bukan SLO produksi.
+Browser memakai profil TeraFlow existing `profil_browser.konteks`, dengan
+preferensi aksesibilitas `reduced_motion=reduce`. AbortError native Chromium
+headless pada Back bertransisi tercatat pada artefak diagnosis sebelumnya;
+menunggu animasi saja tidak mengatasinya. Tidak ada filter `pageerror` atau
+perubahan CSS produk. Animasi default pada perangkat fisik belum diverifikasi.
 Query native tidak mencakup SQL child Rust; keduanya disebut terpisah pada
 receipt. CPU/RSS proses bukan pengukuran CPU/I/O PostgreSQL atau RAM image.
 
