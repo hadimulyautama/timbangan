@@ -150,7 +150,7 @@ async def main():
                     source=(await db.execute(text('SELECT company_id,aplikasi,versi FROM hmu_monitoring_sources'))).all()
                     usage=(await db.execute(text('SELECT company_id,aplikasi,jenis_akun,akun_id,user_id,peran,warehouse_id,jenis,kode,metode FROM hmu_usage_events'))).all()
                     assert [tuple(x) for x in source]==[(COMPANY,'teraflow','')]
-                    assert [tuple(x) for x in usage]==[(COMPANY,'teraflow','anonim',0,None,'',None,'respons_web',401,'GET')]
+                    assert [tuple(x) for x in usage]==[(COMPANY,'teraflow','anonim',0,None,'',None,'respons_web','401','GET')], {'synthetic_usage': [tuple(x) for x in usage]}
                 telemetry={'source_rows':1,'intentional_unsigned_401_rows':1,'all_other_tables_equal':True}
             (ROOT/f'entry-{COMPANY}.json').write_text(json.dumps({'company':COMPANY,'role_cases':results,'native_rust_parity_periods':6,'page_sizes':[10,20,50,100],'private_role_tenant_path_expiry_denied':True,'foreign_session_401':True,'scope_409':True,'canonical_token_revoke_401':True,'canonical_product_revoke_403':True,'concurrent_reads':6,'pool_max':pool[0],'idle_in_transaction':pool[1],'reader_restart':True,'canonical_csv_equal':True,'get_fingerprints_equal':True,'validated_technical_monitoring':telemetry,'synthetic_post_commit_freshness':True,'production':False},indent=2))
     finally:await reader.tutup();await engine.dispose()
