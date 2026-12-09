@@ -1257,42 +1257,25 @@ jobs:
           produksi/.venv/bin/pip install -r produksi/requirements.txt
       - name: Browser dependencies through official HTTPS apt sources
         run: |
-          sudo python3 - <<'PYAPT'
-          from pathlib import Path
-          import re
-          for name in ('/etc/apt/apt-mirrors.txt','/etc/apt/apt-mirrors-security.txt'):
-              p=Path(name)
-              if p.exists():p.write_text(('https://security.ubuntu.com/ubuntu' if 'security' in name else 'https://archive.ubuntu.com/ubuntu')+'\n')
-          for p in [Path('/etc/apt/sources.list'),*Path('/etc/apt/sources.list.d').glob('*.sources'),*Path('/etc/apt/sources.list.d').glob('*.list')]:
-              if p.exists():
-                  s=re.sub(r'https?://azure.archive.ubuntu.com/ubuntu/?','https://archive.ubuntu.com/ubuntu/',p.read_text())
-                  s=s.replace('mirror+file:/etc/apt/apt-mirrors-security.txt','https://security.ubuntu.com/ubuntu').replace('mirror+file:/etc/apt/apt-mirrors.txt','https://archive.ubuntu.com/ubuntu')
-                  s=s.replace('http://archive.ubuntu.com/ubuntu','https://archive.ubuntu.com/ubuntu').replace('http://security.ubuntu.com/ubuntu','https://security.ubuntu.com/ubuntu')
-                  if p.suffix=='.sources':
-                      blocks=re.split(r'\n\s*\n',s)
-                      official=[]
-                      for block in blocks:
-                          if re.search(r'(?m)^URIs:\s+https://(?:archive|security)\.ubuntu\.com/ubuntu/?\s*$',block):
-                              block=re.sub(r'(?m)^By-Hash:.*$','By-Hash: force',block) if re.search(r'(?m)^By-Hash:',block) else block.rstrip()+'\nBy-Hash: force'
-                              suites=re.search(r'(?m)^Suites:\s*(.+)$',block)
-                              if suites:
-                                  names=suites.group(1).split()
-                                  for security in (False,True):
-                                      selected=[n for n in names if n.endswith('-security')==security]
-                                      if selected:
-                                          part=re.sub(r'(?m)^Suites:.*$','Suites: '+' '.join(selected),block)
-                                          host='security' if security else 'archive'
-                                          part=re.sub(r'(?m)^URIs:.*$','URIs: https://'+host+'.ubuntu.com/ubuntu',part)
-                                          official.append(part)
-                                  continue
-                          official.append(block)
-                      s='\n\n'.join(official)+'\n'
-                  p.write_text(s)
-          # Runner sementara: immutable index hashes avoid mirror-sync races.
-          # Force applies only to Ubuntu sources; other repos keep advertised support.
-          # TLS, Release signatures, suites, components and keyrings remain.
-          Path('/etc/apt/apt.conf.d/99hmu-fixture-index').write_text('Acquire::By-Hash "yes";\nAcquire::Retries "3";\nAPT::Update::Error-Mode "any";\n')
-          PYAPT
+          # Dedicated sources on this disposable runner only. No vendor mirror
+          # or stable-filename fallback; retain Ubuntu signatures and TLS.
+          sudo install -d -m 755 /tmp/hmu-rekap-apt/parts
+          sudo tee /tmp/hmu-rekap-apt/sources.list >/dev/null <<'SOURCES'
+          deb [arch=amd64 signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg by-hash=force] https://archive.ubuntu.com/ubuntu noble main restricted universe multiverse
+          deb [arch=amd64 signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg by-hash=force] https://archive.ubuntu.com/ubuntu noble-updates main restricted universe multiverse
+          deb [arch=amd64 signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg by-hash=force] https://archive.ubuntu.com/ubuntu noble-backports main restricted universe multiverse
+          deb [arch=amd64 signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg by-hash=force] https://security.ubuntu.com/ubuntu noble-security main restricted universe multiverse
+          SOURCES
+          sudo tee /etc/apt/apt.conf.d/99hmu-rekap-browser >/dev/null <<'APTCONF'
+          Dir::Etc::sourcelist "/tmp/hmu-rekap-apt/sources.list";
+          Dir::Etc::sourceparts "/tmp/hmu-rekap-apt/parts";
+          Acquire::By-Hash "force";
+          Acquire::Retries "3";
+          Acquire::Languages "none";
+          APT::Update::Error-Mode "any";
+          APTCONF
+          apt-config dump | grep -E 'sourcelist|sourceparts|By-Hash|Error-Mode'
+          cat /tmp/hmu-rekap-apt/sources.list
           python -m playwright install --with-deps chromium webkit
       - name: Consumer contract and unchanged read/write policy regressions
         working-directory: timbangan
