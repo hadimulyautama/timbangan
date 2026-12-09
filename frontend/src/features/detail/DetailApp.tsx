@@ -1,0 +1,59 @@
+import {useEffect,useRef,useState} from 'react';
+import {useParams,useSearchParams} from 'react-router-dom';
+import {useQuery,useQueryClient} from '@tanstack/react-query';
+import {Alert,Button,Nav,Offcanvas,Spinner,Table} from 'react-bootstrap';
+import {ApiError,kg,read,type Context} from '../../api/antrean';
+import {readDetail,nativeAddress,type Ticket} from '../../api/detail';
+import {requiresNative} from '../antrean/legacyWork';
+
+function Weight({value}:{value:string|null|undefined}){return <strong className="weight">{value==null?'Belum tersedia':kg(value)}</strong>;}
+export function DetailApp(){
+ const {id=''}=useParams();const [params]=useSearchParams();const back=params.get('kembali')||'/timbangan/transaksi';
+ const qc=useQueryClient();const [visible,setVisible]=useState(document.visibilityState==='visible');const [verified,setVerified]=useState<string>();
+ const [menu,setMenu]=useState(false);const [dark,setDark]=useState(()=>{try{return localStorage.getItem('pd.tema.timbang')==='dark';}catch{return false;}});
+ const context=useQuery({queryKey:['context'],queryFn:({signal})=>read<Context>('konteks',signal),retry:false,refetchInterval:visible?15000:false,refetchIntervalInBackground:false,refetchOnWindowFocus:'always',staleTime:0});
+ const scope=context.data?.scope;
+ useEffect(()=>{let current=true;if(context.isFetching||context.isError){setVerified(undefined);return;}
+  if(context.data)void requiresNative(context.data.akun).then(needed=>{if(!current)return;if(needed){location.replace(nativeAddress());return;}setVerified(context.data!.scope);void qc.invalidateQueries({queryKey:['detail']});});
+  return()=>{current=false;};
+ },[context.dataUpdatedAt,context.isFetching,context.isError,qc]);
+ const authorized=visible&&!!scope&&verified===scope&&!context.isError&&!context.isFetching;
+ const detail=useQuery({queryKey:['detail',scope,id,back],enabled:authorized,queryFn:({signal})=>readDetail(id,back,signal,scope!),retry:false,gcTime:0,staleTime:0,refetchOnWindowFocus:false});
+ useEffect(()=>{const hide=()=>{setVisible(document.visibilityState==='visible');setVerified(undefined);void qc.cancelQueries({queryKey:['detail']});qc.removeQueries({queryKey:['detail']});if(document.visibilityState==='visible')void context.refetch();};
+  const restore=()=>{setVisible(true);setVerified(undefined);qc.removeQueries({queryKey:['detail']});void context.refetch();};
+  document.addEventListener('visibilitychange',hide);window.addEventListener('pageshow',restore);return()=>{document.removeEventListener('visibilitychange',hide);window.removeEventListener('pageshow',restore);};
+ },[qc]);
+ const previous=useRef(scope);
+ useEffect(()=>{if(previous.current&&previous.current!==scope){void qc.cancelQueries({queryKey:['detail']});qc.removeQueries({queryKey:['detail']});}previous.current=scope;},[scope,qc]);
+ const data=authorized?detail.data:undefined;
+ useEffect(()=>{if(data?.state==='native')location.replace(data.native_href);},[data]);
+ useEffect(()=>{document.documentElement.dataset.bsTheme=dark?'dark':'light';try{localStorage.setItem('pd.tema.timbang',dark?'dark':'light');}catch{}},[dark]);
+ useEffect(()=>{if(context.data?.versi&&'serviceWorker' in navigator)void navigator.serviceWorker.register('/timbangan/sw.js?v='+encodeURIComponent(context.data.versi),{scope:'/timbangan/'}).catch(()=>{});},[context.data?.versi]);
+ const t=data?.ticket;const error=context.error||(authorized?detail.error:null);const nav=context.data?.navigasi||[];
+ const navigation=<Nav className="flex-column" aria-label="Navigasi utama">{nav.map(n=><Nav.Link key={n.href} href={n.href}>{n.label}</Nav.Link>)}</Nav>;
+ const session=error instanceof ApiError&&[401,403,409].includes(error.status);
+ return <div className="app-shell">
+  <aside className="desktop-nav"><span className="brand">TeraFlow</span>{navigation}<div className="account">{context.data?.nama}<small>{context.data?.peran}</small></div></aside>
+  <header className="topbar"><Button className="mobile-menu" variant="outline-secondary" aria-label="Buka menu" onClick={()=>setMenu(true)}>☰</Button><span>TeraFlow · Detail Tiket</span><Button variant="outline-secondary" aria-label={dark?'Gunakan tema terang':'Gunakan tema gelap'} onClick={()=>setDark(!dark)}>{dark?'☀':'☾'}</Button></header>
+  <Offcanvas show={menu} onHide={()=>setMenu(false)}><Offcanvas.Header closeButton><Offcanvas.Title>TeraFlow</Offcanvas.Title></Offcanvas.Header><Offcanvas.Body><Nav className="flex-column">{nav.filter(n=>n.label==='Pengaturan').map(n=><Nav.Link key={n.href} href={n.href}>{n.label}</Nav.Link>)}</Nav></Offcanvas.Body></Offcanvas>
+  <main id="main" className="detail-page"><h1>Detail Tiket</h1>
+   {error?<Alert variant="warning" role="alert"><p>{error.message}</p>{session?<a href={'/timbangan/masuk?next='+encodeURIComponent(location.pathname+location.search)}>Periksa sesi</a>:<><Button onClick={()=>context.isError?void context.refetch():void detail.refetch()}>Coba lagi</Button><a className="btn btn-link" href={nativeAddress()}>Buka rincian lama</a></>}</Alert>:!t?<section className="loading" aria-busy="true"><Spinner size="sm"/> Memuat rincian tiket…</section>:<>
+    <div className="detail-controls"><a href={data.back_href} aria-label="Kembali">← Kembali</a><div>{data.actions.map(a=><a className="btn btn-outline-primary" key={a.label} href={a.href}>{a.label}</a>)}</div></div>
+    <section className="detail-card" data-detail-ticket={t.id}><div className="ticket-head"><h2>{t.kode}</h2><span className="badge text-bg-secondary">{t.status_transaksi==='VOID'?'Dibatalkan':t.status_tiket==='SELESAI'?'Selesai':t.status_tiket==='DITUTUP_PAKSA'?'Ditutup tanpa timbang kedua':'Masih berjalan'}</span></div><p className="party">{t.pihak}</p><p>{t.jenis} · Partai kecil{t.jasa?' · Titipan jasa':''}</p>
+     {t.void_alasan&&<Alert variant="warning">{t.void_alasan}</Alert>}{t.tutup_paksa_alasan&&<Alert variant="warning">{t.tutup_paksa_alasan}</Alert>}
+     <div className="detail-metrics"><div><span>{t.status_tiket==='TERBUKA'?'Berat sementara':'Berat barang'}</span><Weight value={t.status_tiket==='TERBUKA'?t.timbang1_kg:t.berat_barang_kg}/></div><div><span>Penimbangan</span><strong>{t.langkah.length} kali</strong></div><div><span>Koreksi tercatat</span><strong>{t.jumlah_revisi} kali</strong></div></div>
+     {data.lock_reason&&<p className="text-body-secondary mb-0">{data.lock_reason}</p>}
+    </section>
+    {t.status_tiket==='SELESAI'&&<section className="detail-card"><h2>Perhitungan tersimpan</h2><dl className="detail-rows">{([['Truk bermuatan',t.berat_bermuatan_kg],['Truk kosong',t.berat_kosong_kg],['Netto timbangan',t.netto_timbangan_kg],['Tara karung',t.total_tara_kg],['Tara lain',t.tara_lain_kg],['Berat barang',t.berat_barang_kg]] as [string,string|null][]).filter(([,v])=>v!==null).map(([label,v])=><div key={label}><dt>{label}</dt><dd><Weight value={v}/></dd></div>)}
+     {t.status_kontrol&&t.status_kontrol!=='TANPA_KONTROL'&&<><div><dt>Menurut dokumen</dt><dd><Weight value={t.berat_acuan_kg}/></dd></div><div><dt>Selisih</dt><dd><Weight value={t.selisih_kg}/> · {t.selisih_persen==null?'—':Number(t.selisih_persen).toLocaleString('id-ID',{maximumFractionDigits:2})+'%'}</dd></div><div><dt>Status kontrol</dt><dd>{t.status_kontrol}</dd></div><div><dt>Batas wajar</dt><dd>{t.batas_bawah_kg===null?'Bebas':kg(t.batas_bawah_kg)} … {t.batas_atas_kg===null?'Bebas':kg(t.batas_atas_kg)}</dd></div></>}
+    </dl>{t.keterangan&&<p>{t.keterangan}</p>}</section>}
+    <section className="detail-card"><h2>Rincian penimbangan</h2><Table responsive className="detail-table"><thead><tr><th>Urutan & waktu</th><th className="text-end">Berat</th></tr></thead><tbody>{t.langkah.map((p,i)=><tr key={i}><td>{p.urutan.toString().padStart(2,'0')} · {time(p.waktu,context.data?.zona)}{p.catatan&&<small className="d-block">{p.catatan}</small>}</td><td className="text-end"><Weight value={p.berat_kg}/></td></tr>)}</tbody></Table>{!t.langkah.length&&<p>Belum ada rincian penimbangan.</p>}</section>
+    <section className="detail-card"><h2>Keterangan</h2><dl className="detail-rows"><div><dt>Nomor polisi</dt><dd>{t.nomor_polisi||'—'}</dd></div><div><dt>Sopir</dt><dd>{t.nama_sopir||'—'}</dd></div><div><dt>Timbang pertama</dt><dd>{time(t.timbang1_waktu,context.data?.zona)}</dd></div>{t.timbang2_kg!==null&&<div><dt>Timbang kedua</dt><dd><Weight value={t.timbang2_kg}/> · {time(t.timbang2_waktu,context.data?.zona)}</dd></div>}<div><dt>Jumlah karung</dt><dd>{t.jumlah_karung}</dd></div></dl>
+     {t.muatan.map((m,i)=><div className="detail-cargo" key={i}><strong>{m.jenis_kode}</strong><p className="mb-0">{m.nomor_acuan||'Tanpa nomor dokumen'} · {m.jumlah_karung} karung · <Weight value={m.berat_acuan_kg}/></p>{m.catatan&&<p>{m.catatan}</p>}</div>)}{t.catatan&&<><h3>Catatan</h3><p className="preserve-lines">{t.catatan}</p></>}
+    </section>
+    {!!t.cetak.length&&<section className="detail-card"><h2>Riwayat cetak</h2><ul>{t.cetak.map((c,i)=><li key={i}>{c.urutan} · {c.format} · revisi {c.revisi} · {time(c.waktu,context.data?.zona)}{c.ulang?' · Cetak ulang':''}{c.alasan&&<span className="d-block">{c.alasan}</span>}</li>)}</ul></section>}
+   </>}
+  </main><nav className="bottom-nav" aria-label="Navigasi ponsel">{nav.filter(n=>n.label!=='Pengaturan').map(n=><a key={n.href} href={n.href}>{n.label}</a>)}</nav>
+ </div>;
+}
+function time(v:string|null|undefined,zone='Asia/Jakarta'){if(!v)return '—';return new Intl.DateTimeFormat('id-ID',{timeZone:zone,dateStyle:'medium',timeStyle:'short'}).format(new Date(v));}

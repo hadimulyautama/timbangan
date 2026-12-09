@@ -1,0 +1,36 @@
+use crate::business::models::detail::Rincian;
+use laravel::db;
+pub async fn baca(id: i32) -> laravel::Result<Rincian> {
+    db::transaction(async |tx| {
+        tx.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            .statement()
+            .await?;
+        crate::riwayat::pastikan_ruang().await?;
+        let row = tx
+            .query(include_str!("detail.sql"))
+            .bind(id)
+            .select_one()
+            .await?;
+        match row {
+            None => Ok(Rincian {
+                state: "missing".into(),
+                ticket: None,
+            }),
+            Some(r) => {
+                let supported: bool = r.try_get("supported")?;
+                if !supported {
+                    return Ok(Rincian {
+                        state: "native".into(),
+                        ticket: None,
+                    });
+                }
+                let raw: String = r.try_get("ticket")?;
+                Ok(Rincian {
+                    state: "detail".into(),
+                    ticket: Some(serde_json::from_str(&raw)?),
+                })
+            }
+        }
+    })
+    .await
+}

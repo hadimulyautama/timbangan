@@ -11,6 +11,9 @@ from app.timbangan.routes import auth, laporan, master, pos, printer, transaksi
 async def _muat_setelan(request: Request):
     """Setelan & jumlah tiket terbuka, tersedia untuk setiap halaman."""
     path = request.url.path
+    if request.method=='GET' and path.startswith('/timbangan/transaksi/') and path.removeprefix('/timbangan/transaksi/').isdigit() and request.query_params.get('mode')!='native' and not any(k in request.query_params for k in ('err','ok')):
+        from app.timbangan.detail.presentation.controllers import siap
+        if siap():return
     # The standalone React shell owns its navigation through the JSON API.
     # Authenticate normally, but do not calculate legacy HTML metadata first.
     if path == "/timbangan/tiket" and request.query_params.get("tab") == "partai" and request.query_params.get("mode") != "native":

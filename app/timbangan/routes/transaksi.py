@@ -248,6 +248,11 @@ async def rincian(
     akun: TimbanganAkun = Depends(butuh_akun),
     db: AsyncSession = Depends(get_db),
 ):
+    from app.timbangan.detail.presentation.controllers import siap, shell
+    # Messages after a legacy action stay on its original page. This branch
+    # serves a read-only shell only; all mutations still use their old routes.
+    if siap() and request.query_params.get('mode')!='native' and not any(k in request.query_params for k in ('err','ok')):
+        return shell()
     try:
         b = await _ambil(db, transaksi_id, akun)
     except service.LayananError as e:

@@ -9,8 +9,8 @@
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "types": "openapi-typescript ../contracts/openapi/antrean-v1.json -o src/api/generated.ts",
-    "check:types": "npm run types && git diff --exit-code -- src/api/generated.ts",
+    "types": "openapi-typescript ../contracts/openapi/antrean-v1.json -o src/api/generated.ts && openapi-typescript ../contracts/openapi/detail-v1.json -o src/api/detail-generated.ts",
+    "check:types": "npm run types && git diff --exit-code -- src/api/generated.ts src/api/detail-generated.ts",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run --maxWorkers=1"
   },

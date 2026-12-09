@@ -1,0 +1,41 @@
+import {afterEach,beforeEach,it,expect,vi} from 'vitest';
+import {render,screen,cleanup,fireEvent} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {MemoryRouter,Routes,Route} from 'react-router-dom';
+import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
+import {DetailApp} from './DetailApp';
+vi.mock('../antrean/legacyWork',()=>({requiresNative:()=>Promise.resolve(false)}));
+let client:QueryClient;let fail=false;let expired=false;let finish:((r:Response)=>void)|undefined;let slow=false;
+const context={contract:1,scope:'actor-a',akun:'1',versi:'135',nama:'Operator Sintetis',peran:'Petugas Timbang',zona:'Asia/Jakarta',navigasi:[]};
+const ticket={id:5,kode:'UJI-PARTAI',pihak:'Pihak sintetis',jenis:'Jenis dinamis',jenis_kode:'BEBAS',cara_timbang:'PARTAI',status_tiket:'TERBUKA',status_transaksi:'AKTIF',timbang1_kg:'0.010',timbang2_kg:null,berat_barang_kg:null,jumlah_revisi:2,jumlah_karung:0,langkah:[{urutan:1,berat_kg:'0.010',waktu:'2026-12-08T03:00:00+00:00',catatan:'<script>fixture</script>'}],muatan:[],cetak:[],catatan:'Baris satu\nBaris dua',timbang1_waktu:'2026-12-08T03:00:00+00:00'};
+const payload={contract:1,scope:'actor-a',state:'detail',ticket,back_href:'/timbangan/tiket?tab=partai&halaman=2&batas=50&posisi=5',native_href:'/timbangan/transaksi/5?mode=native',actions:[{label:'Lanjutkan partai',href:'/timbangan/partai/5'},{label:'Koreksi',href:'/timbangan/transaksi/5/koreksi'}]};
+const response=(j:unknown,status=200)=>new Response(JSON.stringify(j),{status,headers:{'Content-Type':'application/json'}});
+function start(){client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}});render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/transaksi/5?kembali=%2Ftimbangan%2Ftiket%3Ftab%3Dpartai']}><Routes><Route path="/transaksi/:id" element={<DetailApp/>}/></Routes></MemoryRouter></QueryClientProvider>);}
+beforeEach(()=>{fail=false;expired=false;slow=false;finish=undefined;Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});vi.stubGlobal('fetch',vi.fn(async(raw:string)=>{
+ const u=new URL(raw,'http://uji');
+ if(u.pathname.endsWith('/konteks'))return expired?response({message:'Sesi berakhir'},401):response(context);
+ if(fail)return response({message:'Jaringan fixture terputus'},503);
+ if(slow)return new Promise<Response>(resolve=>{finish=resolve;});
+ return response(payload);
+}));});
+afterEach(()=>{cleanup();client?.clear();vi.clearAllMocks();});
+it('keeps shell while pending, then shows exact kg, steps, escaped notes and old action URLs',async()=>{
+ slow=true;start();expect(screen.getByRole('heading',{name:'Detail Tiket'})).toBeVisible();await screen.findByText('Memuat rincian tiket…');
+ while(!finish)await new Promise(r=>setTimeout(r,10));finish(response(payload));
+ await screen.findByRole('heading',{name:'UJI-PARTAI'});
+ expect(screen.getAllByText('0,01 kg')).toHaveLength(2);expect(screen.getByText('<script>fixture</script>')).toBeVisible();
+ expect(document.querySelector('main script')).toBeNull();expect(screen.getByRole('link',{name:'Koreksi'})).toHaveAttribute('href','/timbangan/transaksi/5/koreksi');
+ expect(screen.getByRole('link',{name:'Kembali'})).toHaveAttribute('href',payload.back_href);
+ expect(document.querySelector('form')).toBeNull();
+});
+it('retries a failed read without invented empty or zero values',async()=>{
+ fail=true;start();await screen.findByText('Jaringan fixture terputus');expect(screen.queryByText('0,00 kg')).toBeNull();
+ fail=false;await userEvent.click(screen.getByRole('button',{name:'Coba lagi'}));await screen.findByRole('heading',{name:'UJI-PARTAI'});
+});
+it('removes operational data before rechecking a restored expired session',async()=>{
+ start();await screen.findByRole('heading',{name:'UJI-PARTAI'});expired=true;
+ Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});fireEvent(document,new Event('visibilitychange'));
+ expect(screen.queryByRole('heading',{name:'UJI-PARTAI'})).toBeNull();
+ Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});fireEvent(document,new Event('visibilitychange'));
+ await screen.findByText('Sesi berakhir');expect(screen.queryByRole('heading',{name:'UJI-PARTAI'})).toBeNull();
+});

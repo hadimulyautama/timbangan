@@ -1,0 +1,14 @@
+import type {components} from './detail-generated';
+import {ApiError} from './antrean';
+export type Detail=components['schemas']['Detail'];
+export type Ticket=components['schemas']['Ticket'];
+export function nativeAddress(){const u=new URL(location.href);u.searchParams.set('mode','native');return u.pathname+u.search;}
+export async function readDetail(id:string,back:string,signal:AbortSignal,scope:string):Promise<Detail>{
+ const q=new URLSearchParams({id,kembali:back});
+ const r=await fetch('/timbangan/api/v1/detail?'+q,{signal,credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','X-TeraFlow-Scope':scope}});
+ if(!r.ok){let message='Rincian belum dapat dibaca. Coba lagi.';try{message=(await r.json()).message||message;}catch{}throw new ApiError(r.status,message);}
+ if(!r.headers.get('content-type')?.includes('application/json'))throw new ApiError(503,'Respons rincian belum tersedia.');
+ const data:Detail=await r.json();
+ if(data.scope!==scope)throw new ApiError(409,'Sesi berubah. Muat ulang rincian.');
+ return data;
+}
