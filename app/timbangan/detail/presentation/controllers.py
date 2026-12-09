@@ -16,7 +16,7 @@ async def baca(request:Request,actor,ident,repo,policy,version=1):
         stamp=scope(request,actor)
         raw,reader,permits=await services.baca(repo,actor,ident,stamp,request.headers.get('x-teraflow-scope'),policy)
         if raw['state']=='missing':return respons({'code':'NOT_FOUND','message':'Tiket tidak ditemukan.'},404)
-        back=services.kembali(request.query_params.get('kembali',''))
+        back=services.kembali(request.query_params.get('kembali',''),ident if version==3 else None)
         from urllib.parse import urlencode
         native=f'/timbangan/transaksi/{ident}?'+urlencode({'mode':'native','kembali':back})
         data={'contract':version,'scope':stamp,**raw,'native_href':native,'back_href':back,'actions':[]}

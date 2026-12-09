@@ -9,11 +9,15 @@ class Repository(Protocol):
 class Policy(Protocol):
     def permits(self,ticket,actor,lock): ...
 
-def kembali(value: str) -> str:
+def kembali(value: str, ident: int | None = None) -> str:
     default='/timbangan/transaksi'
     try:
         u=urlsplit(value)
-        if u.scheme or u.netloc or u.fragment or '\\' in value or any(ord(c)<32 for c in value):return default
+        # Riwayat Native memberi jangkar posisi pada tiket mandiri selesai.
+        # V3 hanya meneruskan jangkar tiket yang benar-benar sedang dibaca;
+        # pemanggil lama dan fragmen lain tetap mengikuti pagar sebelumnya.
+        posisi = bool(type(ident) is int and ident > 0 and u.path == '/timbangan/transaksi' and u.fragment == f'rh-tiket-{ident}')
+        if u.scheme or u.netloc or (u.fragment and not posisi) or '\\' in value or any(ord(c)<32 for c in value):return default
         if u.path=='/timbangan/tiket':
             from app.timbangan.antrean.business.services import tujuan_kembali
             return tujuan_kembali(value)
@@ -22,7 +26,7 @@ def kembali(value: str) -> str:
         # a different destination or HTML. Existing list validates every value.
         q=parse_qs(u.query,keep_blank_values=True,max_num_fields=30)
         if len(u.query)>2000:return default
-        return u.path+('?' + urlencode(q,doseq=True) if q else '')
+        return u.path+('?' + urlencode(q,doseq=True) if q else '')+('#'+u.fragment if posisi else '')
     except (ValueError,TypeError):return default
 
 async def baca(repo:Repository,actor,ident:int,scope:str,expected:str|None,policy:Policy|None=None):

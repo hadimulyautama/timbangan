@@ -29,6 +29,8 @@ async def main():
     assert not await page.locator('[data-detail-pemeriksaan]').count(),'Delayed data must follow shell'
     await page.wait_for_selector('[data-detail-pemeriksaan]');data_ms=(time.perf_counter()-t0)*1000;await layout()
     assert 'Perlu tindak lanjut manajemen' in await page.locator('#pemeriksaan').inner_text()
+    origin_back=await page.get_by_role('link',name='Kembali',exact=True).get_attribute('href')
+    assert 'cari=EXAM-tf_a-' in origin_back and 'per_halaman=10' in origin_back and origin_back.endswith('#rh-tiket-'+str(ident)),origin_back
     assert 'PRIVATE-STEP-ONLY' not in await page.locator('body').inner_text()
     assert not await page.locator('main script').count() and not await page.get_by_role('button',name='Tutup pemeriksaan',exact=True).count()
     await page.get_by_role('link',name='Lihat lembar pemeriksaan lama',exact=True).click();await page.wait_for_url('**mode=native**')

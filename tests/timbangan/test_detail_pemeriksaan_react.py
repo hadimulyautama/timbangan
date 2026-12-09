@@ -66,3 +66,15 @@ async def test_scope_errors_and_codec_never_publish_internal_steps(klien):
     assert (await klien.get(API+'?id=2',headers={'X-TeraFlow-Scope':'old'})).status_code==409
     for value in ('0','-1','x','2147483648'):assert (await klien.get(API,params={'id':value})).status_code==422
     klien.cookies.clear();r=await klien.get(API+'?id=2');assert r.status_code==401 and r.headers['cache-control']=='no-store'
+
+async def test_matching_history_position_survives_v3_without_accepting_foreign_anchor(klien):
+    await seed();await exam();await login(klien)
+    back='/timbangan/transaksi?arah=BEBAS&cari=EXAM&per_halaman=10&hal=1#rh-tiket-2'
+    j=(await klien.get(API,params={'id':2,'kembali':back})).json()
+    assert j['back_href']==back
+    from urllib.parse import urlsplit,parse_qs
+    assert parse_qs(urlsplit(j['native_href']).query)['kembali']==[back]
+    for value in (back.replace('#rh-tiket-2','#rh-tiket-3'),back.replace('#rh-tiket-2','#other'),back.replace('/timbangan/transaksi','//evil.invalid/timbangan/transaksi')):
+        j=(await klien.get(API,params={'id':2,'kembali':value})).json();assert j['back_href']=='/timbangan/transaksi'
+    old=(await klien.get('/timbangan/api/v2/detail',params={'id':2,'kembali':back})).json()
+    assert old['state']=='native' and old['back_href']=='/timbangan/transaksi'
