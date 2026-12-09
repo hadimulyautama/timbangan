@@ -1270,10 +1270,23 @@ jobs:
                   s=s.replace('http://archive.ubuntu.com/ubuntu','https://archive.ubuntu.com/ubuntu').replace('http://security.ubuntu.com/ubuntu','https://security.ubuntu.com/ubuntu')
                   if p.suffix=='.sources':
                       blocks=re.split(r'\n\s*\n',s)
-                      for i,block in enumerate(blocks):
+                      official=[]
+                      for block in blocks:
                           if re.search(r'(?m)^URIs:\s+https://(?:archive|security)\.ubuntu\.com/ubuntu/?\s*$',block):
-                              blocks[i]=re.sub(r'(?m)^By-Hash:.*$','By-Hash: force',block) if re.search(r'(?m)^By-Hash:',block) else block.rstrip()+'\nBy-Hash: force'
-                      s='\n\n'.join(blocks)+'\n'
+                              block=re.sub(r'(?m)^By-Hash:.*$','By-Hash: force',block) if re.search(r'(?m)^By-Hash:',block) else block.rstrip()+'\nBy-Hash: force'
+                              suites=re.search(r'(?m)^Suites:\s*(.+)$',block)
+                              if suites:
+                                  names=suites.group(1).split()
+                                  for security in (False,True):
+                                      selected=[n for n in names if n.endswith('-security')==security]
+                                      if selected:
+                                          part=re.sub(r'(?m)^Suites:.*$','Suites: '+' '.join(selected),block)
+                                          host='security' if security else 'archive'
+                                          part=re.sub(r'(?m)^URIs:.*$','URIs: https://'+host+'.ubuntu.com/ubuntu',part)
+                                          official.append(part)
+                                  continue
+                          official.append(block)
+                      s='\n\n'.join(official)+'\n'
                   p.write_text(s)
           # Runner sementara: immutable index hashes avoid mirror-sync races.
           # Force applies only to Ubuntu sources; other repos keep advertised support.
