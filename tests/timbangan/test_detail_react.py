@@ -86,7 +86,11 @@ async def test_actions_match_original_policy_all_states_roles(klien):
                 can,reason=service.boleh_mengubah(t,actor,settings['jam_kunci_otomatis'])
                 assert ('Koreksi' in labels)==can and j['lock_reason']==reason
                 assert ('Lanjutkan partai' in labels)==(status=='TERBUKA' and not void)
-                assert ('Tindakan lainnya' in labels)==(service.boleh_membatalkan(actor,t) or actor.is_super)
+                assert ('Tindakan lainnya' in labels)==((service.boleh_membatalkan(actor,t) and t.status_transaksi!='VOID') or actor.is_super)
+            if void and username=='wahid':
+                native=await klien.get('/timbangan/transaksi/1?mode=native')
+                assert 'action="/timbangan/transaksi/1/batal"' not in native.text
+                assert 'action="/timbangan/transaksi/1/hapus"' not in native.text
 
 async def test_shell_early_and_native_action_escape(klien,monkeypatch,tmp_path):
     from app.timbangan.detail.presentation import controllers

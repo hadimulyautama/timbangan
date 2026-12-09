@@ -26,6 +26,8 @@ export function DetailApp(){
  const previous=useRef(scope);
  useEffect(()=>{if(previous.current&&previous.current!==scope){void qc.cancelQueries({queryKey:['detail']});qc.removeQueries({queryKey:['detail']});}previous.current=scope;},[scope,qc]);
  const data=authorized?detail.data:undefined;
+ const title=useRef<HTMLHeadingElement>(null);const focused=useRef<string|undefined>(undefined);
+ useEffect(()=>{if(data?.ticket&&focused.current!==String(data.ticket.id)){document.title=data.ticket.kode+' · TeraFlow';title.current?.focus({preventScroll:true});focused.current=String(data.ticket.id);}},[data]);
  useEffect(()=>{if(data?.state==='native')location.replace(data.native_href);},[data]);
  useEffect(()=>{document.documentElement.dataset.bsTheme=dark?'dark':'light';try{localStorage.setItem('pd.tema.timbang',dark?'dark':'light');}catch{}},[dark]);
  useEffect(()=>{if(context.data?.versi&&'serviceWorker' in navigator)void navigator.serviceWorker.register('/timbangan/sw.js?v='+encodeURIComponent(context.data.versi),{scope:'/timbangan/'}).catch(()=>{});},[context.data?.versi]);
@@ -36,7 +38,7 @@ export function DetailApp(){
   <aside className="desktop-nav"><span className="brand">TeraFlow</span>{navigation}<div className="account">{context.data?.nama}<small>{context.data?.peran}</small></div></aside>
   <header className="topbar"><Button className="mobile-menu" variant="outline-secondary" aria-label="Buka menu" onClick={()=>setMenu(true)}>☰</Button><span>TeraFlow · Detail Tiket</span><Button variant="outline-secondary" aria-label={dark?'Gunakan tema terang':'Gunakan tema gelap'} onClick={()=>setDark(!dark)}>{dark?'☀':'☾'}</Button></header>
   <Offcanvas show={menu} onHide={()=>setMenu(false)}><Offcanvas.Header closeButton><Offcanvas.Title>TeraFlow</Offcanvas.Title></Offcanvas.Header><Offcanvas.Body><Nav className="flex-column">{nav.filter(n=>n.label==='Pengaturan').map(n=><Nav.Link key={n.href} href={n.href}>{n.label}</Nav.Link>)}</Nav></Offcanvas.Body></Offcanvas>
-  <main id="main" className="detail-page"><h1>Detail Tiket</h1>
+  <main id="main" className="detail-page"><h1 ref={title} tabIndex={-1}>Detail Tiket</h1>
    {error?<Alert variant="warning" role="alert"><p>{error.message}</p>{session?<a href={'/timbangan/masuk?next='+encodeURIComponent(location.pathname+location.search)}>Periksa sesi</a>:<><Button onClick={()=>context.isError?void context.refetch():void detail.refetch()}>Coba lagi</Button><a className="btn btn-link" href={nativeAddress()}>Buka rincian lama</a></>}</Alert>:!t?<section className="loading" aria-busy="true"><Spinner size="sm"/> Memuat rincian tiket…</section>:<>
     <div className="detail-controls"><a href={data.back_href} aria-label="Kembali">← Kembali</a><div>{data.actions.map(a=><a className="btn btn-outline-primary" key={a.label} href={a.href}>{a.label}</a>)}</div></div>
     <section className="detail-card" data-detail-ticket={t.id}><div className="ticket-head"><h2>{t.kode}</h2><span className="badge text-bg-secondary">{t.status_transaksi==='VOID'?'Dibatalkan':t.status_tiket==='SELESAI'?'Selesai':t.status_tiket==='DITUTUP_PAKSA'?'Ditutup tanpa timbang kedua':'Masih berjalan'}</span></div><p className="party">{t.pihak}</p><p>{t.jenis} · Partai kecil{t.jasa?' · Titipan jasa':''}</p>

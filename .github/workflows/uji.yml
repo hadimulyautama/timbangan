@@ -599,7 +599,7 @@ jobs:
       - name: Targeted module and shared reader regressions
         working-directory: timbangan
         run: |
-          PYTHONPATH=.:tests/timbangan python -m pytest -q tests/timbangan/test_detail_react.py tests/timbangan/test_antrean_react.py tests/timbangan/test_antrean_fault_harness.py tests/timbangan/test_master_baca_rust.py tests/timbangan/test_acuan_rust.py tests/timbangan/test_beranda_tiket.py tests/timbangan/test_health_build.py
+          PYTHONPATH=.:tests/timbangan python -m pytest -q tests/test_identitas_paket.py tests/timbangan/test_detail_react.py tests/timbangan/test_antrean_react.py tests/timbangan/test_antrean_fault_harness.py tests/timbangan/test_master_baca_rust.py tests/timbangan/test_acuan_rust.py tests/timbangan/test_beranda_tiket.py tests/timbangan/test_health_build.py
           python -m pytest -q tests/timbangan/test_service.py tests/timbangan/test_kiriman_luring.py tests/timbangan/test_tara_umum.py -k 'partai'
       - name: Canonical shared schema and two owned synthetic companies
         working-directory: timbangan

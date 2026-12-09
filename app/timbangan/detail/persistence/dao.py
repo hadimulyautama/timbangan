@@ -71,6 +71,13 @@ def codec(j,ident):
         return j
     t=j['ticket']
     if not isinstance(t,dict) or set(t)!=set(SCALARS+WEIGHTS+('pihak','muatan','langkah','cetak')) or type(t['id']) is not int or t['id']!=ident or t['cara_timbang']!='PARTAI':raise ValueError('Tiket berbeda')
+    for k in ('jumlah_karung','jumlah_revisi'):
+        if type(t[k]) is not int:raise ValueError('Jumlah berbeda')
+    for k in ('jasa','terkunci'):
+        if type(t[k]) is not bool:raise ValueError('Penanda berbeda')
+    for k in set(SCALARS)-{'id','jumlah_karung','jumlah_revisi','jasa','terkunci'}:
+        if t[k] is not None and not isinstance(t[k],str):raise ValueError('Teks berbeda')
+    if not isinstance(t['pihak'],str):raise ValueError('Pihak berbeda')
     if t['status_tiket'] not in ('TERBUKA','SELESAI','DITUTUP_PAKSA') or t['status_transaksi'] not in ('AKTIF','VOID'):raise ValueError('Status tidak dikenal')
     for k in WEIGHTS:
         if t[k] is not None and (not isinstance(t[k],str) or not Decimal(t[k]).is_finite()):raise ValueError('Bobot berbeda')
@@ -83,6 +90,9 @@ def codec(j,ident):
             previous=row['urutan']
             for field in cols:
                 if field.endswith('_kg') and (not isinstance(row[field],str) or not Decimal(row[field]).is_finite()):raise ValueError('Bobot rincian berbeda')
+                if field in ('jumlah_karung','revisi') and type(row[field]) is not int:raise ValueError('Jumlah rincian berbeda')
+                if field=='ulang' and type(row[field]) is not bool:raise ValueError('Penanda cetak berbeda')
+                if field not in ('urutan','jumlah_karung','revisi','ulang') and not field.endswith('_kg') and row[field] is not None and not isinstance(row[field],str):raise ValueError('Teks rincian berbeda')
             if 'waktu' in row:row['waktu']=stamp(row['waktu'])
     return j
 
