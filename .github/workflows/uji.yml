@@ -1117,10 +1117,18 @@ jobs:
               if p.exists():
                   s=re.sub(r'https?://azure.archive.ubuntu.com/ubuntu/?','https://archive.ubuntu.com/ubuntu/',p.read_text())
                   s=s.replace('mirror+file:/etc/apt/apt-mirrors-security.txt','https://security.ubuntu.com/ubuntu').replace('mirror+file:/etc/apt/apt-mirrors.txt','https://archive.ubuntu.com/ubuntu')
-                  p.write_text(s.replace('http://archive.ubuntu.com/ubuntu','https://archive.ubuntu.com/ubuntu').replace('http://security.ubuntu.com/ubuntu','https://security.ubuntu.com/ubuntu'))
+                  s=s.replace('http://archive.ubuntu.com/ubuntu','https://archive.ubuntu.com/ubuntu').replace('http://security.ubuntu.com/ubuntu','https://security.ubuntu.com/ubuntu')
+                  if p.suffix=='.sources':
+                      blocks=re.split(r'\n\s*\n',s)
+                      for i,block in enumerate(blocks):
+                          if re.search(r'(?m)^URIs:\s+https://(?:archive|security)\.ubuntu\.com/ubuntu/?\s*$',block):
+                              blocks[i]=re.sub(r'(?m)^By-Hash:.*$','By-Hash: force',block) if re.search(r'(?m)^By-Hash:',block) else block.rstrip()+'\nBy-Hash: force'
+                      s='\n\n'.join(blocks)+'\n'
+                  p.write_text(s)
           # Runner sementara: immutable index hashes avoid mirror-sync races.
+          # Force applies only to Ubuntu sources; other repos keep advertised support.
           # TLS, Release signatures, suites, components and keyrings remain.
-          Path('/etc/apt/apt.conf.d/99hmu-fixture-index').write_text('Acquire::By-Hash "force";\nAcquire::Retries "3";\nAPT::Update::Error-Mode "any";\n')
+          Path('/etc/apt/apt.conf.d/99hmu-fixture-index').write_text('Acquire::By-Hash "yes";\nAcquire::Retries "3";\nAPT::Update::Error-Mode "any";\n')
           PYAPT
           python -m playwright install --with-deps chromium webkit
       - name: Consumer contract and unchanged read/write policy regressions
