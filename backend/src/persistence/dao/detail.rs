@@ -42,3 +42,7 @@ async fn baca_query(id: i32, truk: bool, sql: &'static str) -> laravel::Result<R
     })
     .await
 }
+
+pub async fn baca_pengiriman(id:i32)->laravel::Result<Rincian>{
+    baca_query(id,true,include_str!("detail_pengiriman.sql")).await
+}

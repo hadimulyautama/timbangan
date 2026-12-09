@@ -31,3 +31,7 @@ fn gagal(s: StatusCode) -> Response {
 pub async fn baca_v3<R: Repository>(request: Request, use_case: &Detail<R>) -> Response {
     baca_path(request, use_case, "/timbangan/api/v3/detail").await
 }
+
+pub async fn baca_pengiriman<R:Repository>(request:Request,use_case:&Detail<R>)->Response{
+    baca_path(request,use_case,"/timbangan/api/v1/detail-pengiriman").await
+}

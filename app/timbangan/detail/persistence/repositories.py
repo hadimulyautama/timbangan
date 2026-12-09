@@ -14,3 +14,9 @@ class Detail:
         reader='laravel-rust' if data is not None else 'native'
         if data is None:data=await dao.native(ident,self.version)
         return data,reader
+
+class Pengiriman:
+    async def baca(self,ident,actor):
+        from .pengiriman_dao import baca
+        return await baca(ident,actor)
+    async def metadata(self):return await dao.metadata()
