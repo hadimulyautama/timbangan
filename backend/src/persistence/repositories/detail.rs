@@ -7,3 +7,13 @@ impl Repository for Postgres {
             .map_err(|_| Gagal::Pembacaan)
     }
 }
+
+// V2 menambah truk Timbang Bebas; V1 tetap hanya Partai.
+pub struct PostgresV2;
+impl Repository for PostgresV2 {
+    async fn baca(&self, id: i32) -> Result<Rincian, Gagal> {
+        crate::persistence::dao::detail::baca_v2(id)
+            .await
+            .map_err(|_| Gagal::Pembacaan)
+    }
+}

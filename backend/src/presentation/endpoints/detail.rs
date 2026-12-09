@@ -3,3 +3,7 @@ use laravel::prelude::*;
 pub async fn baca<R: Repository>(request: Request, use_case: &Detail<R>) -> Response {
     crate::presentation::controllers::detail::baca(request, use_case).await
 }
+
+pub async fn baca_v2<R: Repository>(request: Request, use_case: &Detail<R>) -> Response {
+    crate::presentation::controllers::detail::baca_v2(request, use_case).await
+}

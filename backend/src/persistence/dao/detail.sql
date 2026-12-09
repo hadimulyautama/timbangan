@@ -1,6 +1,6 @@
 -- One repeatable-read snapshot. Fixed projection; no writer or recalculation.
-SELECT (t.cara_timbang='PARTAI' AND t.arah IN ('MASUK','BEBAS') AND t.pengiriman_snapshot IS NULL AND t.lintasan_transfer IS NULL AND t.pengiriman_pk_id IS NULL AND NOT EXISTS(SELECT 1 FROM timbangan_pemeriksaan p WHERE p.transaksi_id=t.id)) AS supported,
-CASE WHEN t.cara_timbang='PARTAI' AND t.arah IN ('MASUK','BEBAS') AND t.pengiriman_snapshot IS NULL AND t.lintasan_transfer IS NULL AND t.pengiriman_pk_id IS NULL AND NOT EXISTS(SELECT 1 FROM timbangan_pemeriksaan p WHERE p.transaksi_id=t.id) THEN jsonb_build_object(
+SELECT ((t.cara_timbang='PARTAI' OR ($2::boolean AND t.arah='BEBAS' AND t.cara_timbang IN ('DUA_KALI','SEKALI'))) AND t.arah IN ('MASUK','BEBAS') AND t.pengiriman_snapshot IS NULL AND t.lintasan_transfer IS NULL AND t.pengiriman_pk_id IS NULL AND NOT EXISTS(SELECT 1 FROM timbangan_pemeriksaan p WHERE p.transaksi_id=t.id)) AS supported,
+CASE WHEN (t.cara_timbang='PARTAI' OR ($2::boolean AND t.arah='BEBAS' AND t.cara_timbang IN ('DUA_KALI','SEKALI'))) AND t.arah IN ('MASUK','BEBAS') AND t.pengiriman_snapshot IS NULL AND t.lintasan_transfer IS NULL AND t.pengiriman_pk_id IS NULL AND NOT EXISTS(SELECT 1 FROM timbangan_pemeriksaan p WHERE p.transaksi_id=t.id) THEN jsonb_build_object(
 'id',t.id,
 'kode',t.kode,
 'tanggal',t.tanggal::text,
