@@ -11,3 +11,9 @@ router=APIRouter(prefix='/timbangan/api/v1/detail',tags=['Detail v1'])
 async def baca(request:Request,id:str='',akun=Depends(butuh_akun)):
     a=actor(akun)
     return await controllers.baca(request,a,id,Detail(a),CanonicalPolicy())
+
+router_v2=APIRouter(prefix='/timbangan/api/v2/detail',tags=['Detail v2'])
+@router_v2.get('')
+async def baca_v2(request:Request,id:str='',akun=Depends(butuh_akun)):
+    a=actor(akun)
+    return await controllers.baca(request,a,id,Detail(a,version=2),CanonicalPolicy(),version=2)

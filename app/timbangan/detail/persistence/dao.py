@@ -51,7 +51,7 @@ def serialize(t,pihak,cetak):
         result[key]=[{k:cell(k,getattr(r,k)) for k in cols} for r in rows]
     return result
 
-async def native(ident):
+async def native(ident,version=1):
     async with sesi_db() as db:
         if db.get_bind().dialect.name=='postgresql':
             await db.connection(execution_options={'isolation_level':'REPEATABLE READ'})
@@ -60,18 +60,19 @@ async def native(ident):
         if b is None:return {'state':'missing','ticket':None}
         t=b.trx
         # Integration detail readers own their data/permissions and remain intact.
-        if not t.partai or t.arah not in ('MASUK','BEBAS') or t.pengiriman_snapshot is not None or t.lintasan_transfer is not None or t.pengiriman_pk_id is not None or await service.pemeriksaan_transaksi(db,ident):
+        if not (t.partai or (version==2 and t.arah=='BEBAS' and t.cara_timbang in ('DUA_KALI','SEKALI'))) or t.arah not in ('MASUK','BEBAS') or t.pengiriman_snapshot is not None or t.lintasan_transfer is not None or t.pengiriman_pk_id is not None or await service.pemeriksaan_transaksi(db,ident):
             return {'state':'native','ticket':None}
         cetak=list(await db.scalars(select(TimbanganCetak).where(TimbanganCetak.transaksi_id==ident).order_by(TimbanganCetak.urutan)))
         return {'state':'detail','ticket':serialize(t,b.pihak_tampil,cetak)}
 
-def codec(j,ident):
+def codec(j,ident,version=1):
     if not isinstance(j,dict) or set(j)!= {'state','ticket'} or j['state'] not in ('missing','native','detail'):raise ValueError('Kontrak rincian berbeda')
     if j['state']!='detail':
         if j['ticket'] is not None:raise ValueError('Fallback membawa data')
         return j
     t=j['ticket']
-    if not isinstance(t,dict) or set(t)!=set(SCALARS+WEIGHTS+('pihak','muatan','langkah','cetak')) or type(t['id']) is not int or t['id']!=ident or t['cara_timbang']!='PARTAI':raise ValueError('Tiket berbeda')
+    if not isinstance(t,dict) or set(t)!=set(SCALARS+WEIGHTS+('pihak','muatan','langkah','cetak')) or type(t['id']) is not int or t['id']!=ident or t['cara_timbang'] not in (('PARTAI','DUA_KALI','SEKALI') if version==2 else ('PARTAI',)):raise ValueError('Tiket berbeda')
+    if t['cara_timbang']!='PARTAI' and t['arah']!='BEBAS':raise ValueError('Truk di luar cakupan')
     for k in ('jumlah_karung','jumlah_revisi'):
         if type(t[k]) is not int:raise ValueError('Jumlah berbeda')
     for k in ('jasa','terkunci'):
@@ -97,21 +98,22 @@ def codec(j,ident):
             if 'waktu' in row:row['waktu']=stamp(row['waktu'])
     return j
 
-async def rust(ident,actor):
+async def rust(ident,actor,version=1):
     rr=riwayat_rust
+    if (version==2 and os.getenv('TERAFLOW_RUST_DETAIL_TRUK','1')!='1'):return None
     if os.getenv('TERAFLOW_RUST_DETAIL','1')!='1' or not sumber_cocok() or not rr._aktif() or rr._KLIEN is None or rr._KUNCI is None or rr._PROSES is None or rr._PROSES.returncode is not None:return None
     from hmu_identitas.ruang_data import klaim_sesi
     claims=klaim_sesi()
     if not claims:return None
     # The same private proof gate checks signed identity/role, tenant, expiry,
     # exact path and parameters. Neither tenant DSN nor SQL comes from HTTP.
-    proof={**claims,'actor':actor.id,'role':actor.role,'exp':int(time.time())+2,'path':'/timbangan/api/v1/detail','contract':1,'params':{'id':ident}}
+    proof={**claims,'actor':actor.id,'role':actor.role,'exp':int(time.time())+2,'path':f'/timbangan/api/v{version}/detail','contract':1,'params':{'id':ident}}
     encoded=base64.urlsafe_b64encode(json.dumps(proof,separators=(',',':')).encode()).decode().rstrip('=')
     sig=base64.urlsafe_b64encode(hmac.new(rr._KUNCI,encoded.encode(),hashlib.sha256).digest()).decode().rstrip('=')
     try:
-        r=await rr._KLIEN.get('/api/v1/detail',headers={'x-riwayat-proof':encoded,'x-riwayat-signature':sig})
+        r=await rr._KLIEN.get(f'/api/v{version}/detail',headers={'x-riwayat-proof':encoded,'x-riwayat-signature':sig})
         if r.status_code!=200 or len(r.content)>1024*1024:return None
-        return codec(r.json(),ident)
+        return codec(r.json(),ident,version)
     except (httpx.HTTPError,ValueError,TypeError,KeyError,OverflowError,InvalidOperation):return None
 
 async def metadata():

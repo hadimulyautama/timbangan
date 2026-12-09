@@ -8,7 +8,7 @@ vi.mock('../antrean/legacyWork',()=>({requiresNative:()=>Promise.resolve(false)}
 let client:QueryClient;let fail=false;let expired=false;let finish:((r:Response)=>void)|undefined;let slow=false;
 const context={contract:1,scope:'actor-a',akun:'1',versi:'135',nama:'Operator Sintetis',peran:'Petugas Timbang',zona:'Asia/Jakarta',navigasi:[]};
 const ticket={id:5,kode:'UJI-PARTAI',pihak:'Pihak sintetis',jenis:'Jenis dinamis',jenis_kode:'BEBAS',cara_timbang:'PARTAI',status_tiket:'TERBUKA',status_transaksi:'AKTIF',timbang1_kg:'0.010',timbang2_kg:null,berat_barang_kg:null,jumlah_revisi:2,jumlah_karung:0,langkah:[{urutan:1,berat_kg:'0.010',waktu:'2026-12-08T03:00:00+00:00',catatan:'<script>fixture</script>'}],muatan:[],cetak:[],catatan:'Baris satu\nBaris dua',timbang1_waktu:'2026-12-08T03:00:00+00:00'};
-const payload={contract:1,scope:'actor-a',state:'detail',ticket,back_href:'/timbangan/tiket?tab=partai&halaman=2&batas=50&posisi=5',native_href:'/timbangan/transaksi/5?mode=native',actions:[{label:'Lanjutkan partai',href:'/timbangan/partai/5'},{label:'Koreksi',href:'/timbangan/transaksi/5/koreksi'}]};
+const payload={contract:2,scope:'actor-a',state:'detail',ticket,back_href:'/timbangan/tiket?tab=partai&halaman=2&batas=50&posisi=5',native_href:'/timbangan/transaksi/5?mode=native',actions:[{label:'Lanjutkan partai',href:'/timbangan/partai/5'},{label:'Koreksi',href:'/timbangan/transaksi/5/koreksi'}]};
 const response=(j:unknown,status=200)=>new Response(JSON.stringify(j),{status,headers:{'Content-Type':'application/json'}});
 function start(){client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}});render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/transaksi/5?kembali=%2Ftimbangan%2Ftiket%3Ftab%3Dpartai']}><Routes><Route path="/transaksi/:id" element={<DetailApp/>}/></Routes></MemoryRouter></QueryClientProvider>);}
 beforeEach(()=>{fail=false;expired=false;slow=false;finish=undefined;Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});vi.stubGlobal('fetch',vi.fn(async(raw:string)=>{
@@ -48,4 +48,17 @@ it('labels the stored total deduction including other tare without recomputing i
  expect(screen.getByText('Tara lain').closest('div')).toHaveTextContent('1,50 kg');
  expect(screen.getByText('Tara per karung:').closest('p')).toHaveTextContent('1,00 kg');
  expect(screen.queryByText('Tara karung')).toBeNull();
+});
+
+it('shows stored truck readings, not a guessed temporary net weight',async()=>{
+ const truck={...payload,ticket:{...ticket,cara_timbang:'DUA_KALI',timbang1_kg:'15000.125',langkah:[]},actions:[{label:'Lanjutkan timbang kedua',href:'/timbangan/tiket/5'}]};
+ vi.stubGlobal('fetch',vi.fn(async(raw:string)=>response(new URL(raw,'http://uji').pathname.endsWith('/konteks')?context:truck)));
+ start();await screen.findByText('Dua kali timbang',{exact:false});
+ expect(screen.getAllByText('15.000,13 kg')).toHaveLength(2);expect(screen.getByText('1 kali')).toBeVisible();
+ expect(screen.queryByText('Berat sementara')).toBeNull();expect(screen.getByRole('link',{name:'Lanjutkan timbang kedua'})).toHaveAttribute('href','/timbangan/tiket/5');
+});
+it('shows both exact truck readings after completion while keeping stored result',async()=>{
+ const truck={...payload,ticket:{...ticket,cara_timbang:'DUA_KALI',status_tiket:'SELESAI',timbang1_kg:'15000.125',timbang2_kg:'5000.010',timbang2_waktu:'2026-12-08T04:00:00+00:00',berat_barang_kg:'9999.865',total_tara_kg:'0.250',langkah:[]}};
+ vi.stubGlobal('fetch',vi.fn(async(raw:string)=>response(new URL(raw,'http://uji').pathname.endsWith('/konteks')?context:truck)));
+ start();await screen.findAllByText('2 kali');expect(screen.getByText('5.000,01 kg')).toBeVisible();expect(screen.getAllByText('9.999,87 kg')).toHaveLength(2);
 });

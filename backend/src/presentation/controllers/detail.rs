@@ -1,7 +1,14 @@
 use crate::business::{models::detail::*, ports::detail::Repository, use_cases::detail::Detail};
 use laravel::prelude::*;
 pub async fn baca<R: Repository>(request: Request, use_case: &Detail<R>) -> Response {
-    let p = match crate::riwayat::bukti::<Pilihan>(&request, "/timbangan/api/v1/detail") {
+    baca_path(request, use_case, "/timbangan/api/v1/detail").await
+}
+pub async fn baca_v2<R: Repository>(request: Request, use_case: &Detail<R>) -> Response {
+    baca_path(request, use_case, "/timbangan/api/v2/detail").await
+}
+async fn baca_path<R: Repository>(request: Request, use_case: &Detail<R>, path: &str) -> Response {
+    // Protokol bukti tetap v1; path bertanda tangan mencegah replay lintas API.
+    let p = match crate::riwayat::bukti::<Pilihan>(&request, path) {
         Ok(p) => p,
         Err(s) => return gagal(s),
     };

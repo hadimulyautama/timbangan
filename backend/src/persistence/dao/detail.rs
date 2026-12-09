@@ -1,6 +1,12 @@
 use crate::business::models::detail::Rincian;
 use laravel::db;
 pub async fn baca(id: i32) -> laravel::Result<Rincian> {
+    baca_cakupan(id, false).await
+}
+pub async fn baca_v2(id: i32) -> laravel::Result<Rincian> {
+    baca_cakupan(id, true).await
+}
+async fn baca_cakupan(id: i32, truk: bool) -> laravel::Result<Rincian> {
     db::transaction(async |tx| {
         tx.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             .statement()
@@ -9,6 +15,7 @@ pub async fn baca(id: i32) -> laravel::Result<Rincian> {
         let row = tx
             .query(include_str!("detail.sql"))
             .bind(id)
+            .bind(truk)
             .select_one()
             .await?;
         match row {

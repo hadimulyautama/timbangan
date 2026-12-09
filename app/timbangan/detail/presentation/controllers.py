@@ -9,7 +9,7 @@ from app.timbangan.detail.business import services
 def siap():return os.getenv('TERAFLOW_REACT_DETAIL','1')=='1' and (DIST/'index.html').is_file()
 def shell():return FileResponse(DIST/'index.html',headers={'Cache-Control':'no-store','X-TeraFlow-Frontend':'react-detail-v1'})
 
-async def baca(request:Request,actor,ident,repo,policy):
+async def baca(request:Request,actor,ident,repo,policy,version=1):
     try:
         try:ident=int(ident)
         except (ValueError,TypeError):return respons({'code':'INVALID_ID','message':'Nomor tiket tidak sah.'},422)
@@ -19,10 +19,12 @@ async def baca(request:Request,actor,ident,repo,policy):
         back=services.kembali(request.query_params.get('kembali',''))
         from urllib.parse import urlencode
         native=f'/timbangan/transaksi/{ident}?'+urlencode({'mode':'native','kembali':back})
-        data={'contract':1,'scope':stamp,**raw,'native_href':native,'back_href':back,'actions':[]}
+        data={'contract':version,'scope':stamp,**raw,'native_href':native,'back_href':back,'actions':[]}
         if raw['state']=='detail':
             t=data['ticket']
-            if t['status_tiket']=='TERBUKA' and t['status_transaksi']=='AKTIF':data['actions'].append({'label':'Lanjutkan partai','href':f"/timbangan/partai/{ident}?"+urlencode({'kembali':back})})
+            if t['status_tiket']=='TERBUKA' and t['status_transaksi']=='AKTIF':
+                partai=t['cara_timbang']=='PARTAI'
+                data['actions'].append({'label':'Lanjutkan partai' if partai else 'Lanjutkan timbang kedua','href':f"/timbangan/{'partai' if partai else 'tiket'}/{ident}?"+urlencode({'kembali':back})})
             if permits['correct']:data['actions'].append({'label':'Koreksi','href':f'/timbangan/transaksi/{ident}/koreksi'})
             if t['status_tiket']=='SELESAI' and t['status_transaksi']=='AKTIF':data['actions'].append({'label':'Cetak dan bagikan','href':native})
             if permits['other']:data['actions'].append({'label':'Tindakan lainnya','href':native+'#tindakan'})
