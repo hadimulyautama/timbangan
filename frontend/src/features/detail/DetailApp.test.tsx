@@ -39,3 +39,13 @@ it('removes operational data before rechecking a restored expired session',async
  Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});fireEvent(document,new Event('visibilitychange'));
  await screen.findByText('Sesi berakhir');expect(screen.queryByRole('heading',{name:'UJI-PARTAI'})).toBeNull();
 });
+
+it('labels the stored total deduction including other tare without recomputing it',async()=>{
+ const finished={...payload,ticket:{...ticket,status_tiket:'SELESAI',berat_bermuatan_kg:'50.000',netto_timbangan_kg:'50.000',tara_lain_kg:'1.500',total_tara_kg:'3.500',berat_barang_kg:'46.500',jumlah_karung:2,muatan:[{jenis_kode:'BEBAS',jumlah_karung:2,tara_per_karung_kg:'1.0000',berat_acuan_kg:'50.000',nomor_acuan:'NOTA-UJI',catatan:null}]}};
+ vi.stubGlobal('fetch',vi.fn(async(raw:string)=>response(new URL(raw,'http://uji').pathname.endsWith('/konteks')?context:finished)));
+ start();await screen.findByText('Perhitungan tersimpan');
+ expect(screen.getByText('Total pengurang (termasuk tara lain)').closest('div')).toHaveTextContent('3,50 kg');
+ expect(screen.getByText('Tara lain').closest('div')).toHaveTextContent('1,50 kg');
+ expect(screen.getByText('Tara per karung:').closest('p')).toHaveTextContent('1,00 kg');
+ expect(screen.queryByText('Tara karung')).toBeNull();
+});

@@ -61,6 +61,8 @@ async def main():
     assert draft==await page.evaluate('async()=>JSON.stringify(await window.timbanganLuring.draf())')
     await page.goto(cfg['origin']+'/timbangan/tiket?tab=partai&mode=native',wait_until='domcontentloaded')
     await page.get_by_role('link',name='Pulihkan draf',exact=False).first.click()
+    await page.get_by_text('Isian dipulihkan dari perangkat.',exact=True).wait_for()
+    await page.wait_for_function("document.querySelector('[name=berat_kg]')?.value==='84,75'")
     assert await page.locator('[name=berat_kg]').first.input_value()=='84,75'
     await ctx.clear_cookies();await page.reload(wait_until='domcontentloaded');assert '/masuk' in page.url
     assert not errors,errors;assert not writes,writes
