@@ -1,0 +1,295 @@
+{
+  "state": "detail",
+  "ticket": {
+    "id": 1,
+    "arah": "KELUAR",
+    "jasa": false,
+    "kode": "KLR-20261209-P1-001",
+    "cetak": [],
+    "pihak": "\u2014",
+    "muatan": [
+      {
+        "urutan": 1,
+        "catatan": "Beras kemasan 0",
+        "jenis_kode": "BERAS",
+        "nomor_acuan": "C41-OUT-UJI-0",
+        "jumlah_karung": 20,
+        "berat_acuan_kg": "500.000",
+        "tara_per_karung_kg": "0.1000"
+      },
+      {
+        "urutan": 2,
+        "catatan": "Beras kemasan 1",
+        "jenis_kode": "BERAS",
+        "nomor_acuan": "C41-OUT-UJI-0",
+        "jumlah_karung": 20,
+        "berat_acuan_kg": "1000.000",
+        "tara_per_karung_kg": "0.2500"
+      },
+      {
+        "urutan": 3,
+        "catatan": "Beras kemasan 0",
+        "jenis_kode": "BERAS",
+        "nomor_acuan": "C41-OUT-UJI-1",
+        "jumlah_karung": 40,
+        "berat_acuan_kg": "1000.000",
+        "tara_per_karung_kg": "0.1000"
+      },
+      {
+        "urutan": 4,
+        "catatan": "Beras kemasan 1",
+        "jenis_kode": "BERAS",
+        "nomor_acuan": "C41-OUT-UJI-1",
+        "jumlah_karung": 30,
+        "berat_acuan_kg": "1500.000",
+        "tara_per_karung_kg": "0.2500"
+      }
+    ],
+    "catatan": null,
+    "langkah": [],
+    "tanggal": "2026-12-09",
+    "terkunci": false,
+    "created_at": "2026-12-09 10:48:39.684925+00",
+    "jenis_kode": "PENGIRIMAN",
+    "keterangan": "Dalam batas kelebihan yang wajar.",
+    "nama_sopir": "Sopir sintetis",
+    "pengiriman": {
+      "kelompok": [
+        {
+          "baris": [
+            {
+              "nama": "Beras kemasan 0",
+              "jumlah": "20",
+              "satuan": "karung",
+              "berat_kg": "500",
+              "pelanggan": "COMPANY-41-Penerima Uji 0",
+              "jenis_kode": "BERAS",
+              "kualitas_id": null,
+              "perintah_id": 11,
+              "pelanggan_id": 71,
+              "jumlah_karung": 20,
+              "kode_perintah": "C41-OUT-UJI-0",
+              "merek_produk_id": null,
+              "package_size_id": null,
+              "outgoing_item_id": 101,
+              "tara_per_karung_kg": "0.1",
+              "packaging_material_id": null
+            },
+            {
+              "nama": "Beras kemasan 1",
+              "jumlah": "20",
+              "satuan": "karung",
+              "berat_kg": "1000",
+              "pelanggan": "COMPANY-41-Penerima Uji 0",
+              "jenis_kode": "BERAS",
+              "kualitas_id": null,
+              "perintah_id": 11,
+              "pelanggan_id": 71,
+              "jumlah_karung": 20,
+              "kode_perintah": "C41-OUT-UJI-0",
+              "merek_produk_id": null,
+              "package_size_id": null,
+              "outgoing_item_id": 102,
+              "tara_per_karung_kg": "0.25",
+              "packaging_material_id": null
+            }
+          ],
+          "subtotal": "1500",
+          "pelanggan": "COMPANY-41-Penerima Uji 0",
+          "pelanggan_id": 71
+        },
+        {
+          "baris": [
+            {
+              "nama": "Beras kemasan 0",
+              "jumlah": "40",
+              "satuan": "karung",
+              "berat_kg": "1000",
+              "pelanggan": "COMPANY-41-Penerima Uji 1",
+              "jenis_kode": "BERAS",
+              "kualitas_id": null,
+              "perintah_id": 12,
+              "pelanggan_id": 72,
+              "jumlah_karung": 40,
+              "kode_perintah": "C41-OUT-UJI-1",
+              "merek_produk_id": null,
+              "package_size_id": null,
+              "outgoing_item_id": 103,
+              "tara_per_karung_kg": "0.1",
+              "packaging_material_id": null
+            },
+            {
+              "nama": "Beras kemasan 1",
+              "jumlah": "30",
+              "satuan": "karung",
+              "berat_kg": "1500",
+              "pelanggan": "COMPANY-41-Penerima Uji 1",
+              "jenis_kode": "BERAS",
+              "kualitas_id": null,
+              "perintah_id": 12,
+              "pelanggan_id": 72,
+              "jumlah_karung": 30,
+              "kode_perintah": "C41-OUT-UJI-1",
+              "merek_produk_id": null,
+              "package_size_id": null,
+              "outgoing_item_id": 104,
+              "tara_per_karung_kg": "0.25",
+              "packaging_material_id": null
+            }
+          ],
+          "subtotal": "2500",
+          "pelanggan": "COMPANY-41-Penerima Uji 1",
+          "pelanggan_id": 72
+        }
+      ],
+      "petugas1": "Uji1",
+      "petugas2": "Uji1",
+      "_snapshot": {
+        "versi": 1,
+        "muatan": [
+          {
+            "nama": "Beras kemasan 0",
+            "jumlah": "20",
+            "satuan": "karung",
+            "berat_kg": "500",
+            "pelanggan": "COMPANY-41-Penerima Uji 0",
+            "jenis_kode": "BERAS",
+            "kualitas_id": null,
+            "perintah_id": 11,
+            "pelanggan_id": 71,
+            "jumlah_karung": 20,
+            "kode_perintah": "C41-OUT-UJI-0",
+            "merek_produk_id": null,
+            "package_size_id": null,
+            "outgoing_item_id": 101,
+            "tara_per_karung_kg": "0.1",
+            "packaging_material_id": null
+          },
+          {
+            "nama": "Beras kemasan 1",
+            "jumlah": "20",
+            "satuan": "karung",
+            "berat_kg": "1000",
+            "pelanggan": "COMPANY-41-Penerima Uji 0",
+            "jenis_kode": "BERAS",
+            "kualitas_id": null,
+            "perintah_id": 11,
+            "pelanggan_id": 71,
+            "jumlah_karung": 20,
+            "kode_perintah": "C41-OUT-UJI-0",
+            "merek_produk_id": null,
+            "package_size_id": null,
+            "outgoing_item_id": 102,
+            "tara_per_karung_kg": "0.25",
+            "packaging_material_id": null
+          },
+          {
+            "nama": "Beras kemasan 0",
+            "jumlah": "40",
+            "satuan": "karung",
+            "berat_kg": "1000",
+            "pelanggan": "COMPANY-41-Penerima Uji 1",
+            "jenis_kode": "BERAS",
+            "kualitas_id": null,
+            "perintah_id": 12,
+            "pelanggan_id": 72,
+            "jumlah_karung": 40,
+            "kode_perintah": "C41-OUT-UJI-1",
+            "merek_produk_id": null,
+            "package_size_id": null,
+            "outgoing_item_id": 103,
+            "tara_per_karung_kg": "0.1",
+            "packaging_material_id": null
+          },
+          {
+            "nama": "Beras kemasan 1",
+            "jumlah": "30",
+            "satuan": "karung",
+            "berat_kg": "1500",
+            "pelanggan": "COMPANY-41-Penerima Uji 1",
+            "jenis_kode": "BERAS",
+            "kualitas_id": null,
+            "perintah_id": 12,
+            "pelanggan_id": 72,
+            "jumlah_karung": 30,
+            "kode_perintah": "C41-OUT-UJI-1",
+            "merek_produk_id": null,
+            "package_size_id": null,
+            "outgoing_item_id": 104,
+            "tara_per_karung_kg": "0.25",
+            "packaging_material_id": null
+          }
+        ],
+        "penerima": [
+          {
+            "pelanggan": "COMPANY-41-Penerima Uji 0",
+            "perintah_id": 11,
+            "pelanggan_id": 71,
+            "kode_perintah": "C41-OUT-UJI-0"
+          },
+          {
+            "pelanggan": "COMPANY-41-Penerima Uji 1",
+            "perintah_id": 12,
+            "pelanggan_id": 72,
+            "kode_perintah": "C41-OUT-UJI-1"
+          }
+        ],
+        "pelanggan": "Kiriman bersama",
+        "kiriman_id": 3,
+        "nomor_polisi": "B 1234 UJ",
+        "sidik_sumber": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kode_perintah": "OUT-UJI-0"
+      },
+      "kiriman_id": 3,
+      "tara_baris": [
+        {
+          "total": "2.0000",
+          "urutan": 1
+        },
+        {
+          "total": "5.0000",
+          "urutan": 2
+        },
+        {
+          "total": "4.0000",
+          "urutan": 3
+        },
+        {
+          "total": "7.5000",
+          "urutan": 4
+        }
+      ],
+      "tara_karung": "18.500",
+      "total_acuan": "4000",
+      "kode_perintah": "OUT-UJI-0",
+      "petugas_cetak": [],
+      "perangkat_kode": "P1"
+    },
+    "selisih_kg": "0.000",
+    "pemeriksaan": null,
+    "timbang1_kg": "5000.000",
+    "timbang2_kg": "9018.500",
+    "void_alasan": null,
+    "cara_timbang": "DUA_KALI",
+    "nomor_polisi": "B 1234 UJ",
+    "status_tiket": "SELESAI",
+    "tara_lain_kg": "0.000",
+    "batas_atas_kg": "7.700",
+    "jumlah_karung": 110,
+    "jumlah_revisi": 0,
+    "total_tara_kg": "18.500",
+    "batas_bawah_kg": "0.000",
+    "berat_acuan_kg": "4000.000",
+    "selisih_persen": "0.0000",
+    "status_kontrol": "NORMAL",
+    "timbang1_waktu": "2026-12-09 10:48:39.692317+00",
+    "timbang2_waktu": "2026-12-09 10:48:39.77953+00",
+    "berat_barang_kg": "4000.000",
+    "berat_kosong_kg": "5000.000",
+    "status_transaksi": "AKTIF",
+    "berat_bermuatan_kg": "9018.500",
+    "netto_timbangan_kg": "4018.500",
+    "tutup_paksa_alasan": null,
+    "timbang2_waktu_sistem": "2026-12-09 10:48:39.77953+00"
+  }
+}

@@ -20,3 +20,22 @@ it('does not consume a legacy data contract as completed inspection detail',asyn
  vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response(JSON.stringify({contract:1,scope:'scope-a'}),{headers:{'Content-Type':'application/json'}})));
  await expect(readDetail('1','',new AbortController().signal,'scope-a')).rejects.toThrow('Versi rincian berbeda');
 });
+
+it('asks Shipping only after the compatible detail reader selects Native',async()=>{
+ const native={contract:3,scope:'scope-a',state:'native',ticket:null,native_href:'/timbangan/transaksi/7?mode=native',back_href:'/timbangan/transaksi',actions:[]};
+ const shipping={...native,contract:1,state:'detail',ticket:{id:7,pengiriman:{}}};
+ const fetch=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify(native),{headers:{'Content-Type':'application/json'}})).mockResolvedValueOnce(new Response(JSON.stringify(shipping),{headers:{'Content-Type':'application/json'}}));
+ vi.stubGlobal('fetch',fetch);
+ expect(await readDetail('7','',new AbortController().signal,'scope-a')).toEqual(shipping);
+ expect(fetch.mock.calls[1][0]).toContain('/timbangan/api/v1/detail-pengiriman?');
+});
+it('keeps whole Native fallback when an older backend has no Shipping endpoint',async()=>{
+ const native={contract:3,scope:'scope-a',state:'native',ticket:null,native_href:'/timbangan/transaksi/7?mode=native',back_href:'/timbangan/transaksi',actions:[]};
+ vi.stubGlobal('fetch',vi.fn().mockResolvedValueOnce(new Response(JSON.stringify(native),{headers:{'Content-Type':'application/json'}})).mockResolvedValueOnce(new Response(JSON.stringify({detail:'Not Found'}),{status:404,headers:{'Content-Type':'application/json'}})));
+ expect(await readDetail('7','',new AbortController().signal,'scope-a')).toEqual(native);
+});
+it('does not turn an access denial at the new endpoint into Native fallback',async()=>{
+ const native={contract:3,scope:'scope-a',state:'native',ticket:null};
+ vi.stubGlobal('fetch',vi.fn().mockResolvedValueOnce(new Response(JSON.stringify(native),{headers:{'Content-Type':'application/json'}})).mockResolvedValueOnce(new Response(JSON.stringify({code:'FORBIDDEN',message:'Akses ditolak'}),{status:403,headers:{'Content-Type':'application/json'}})));
+ await expect(readDetail('7','',new AbortController().signal,'scope-a')).rejects.toMatchObject({status:403});
+});

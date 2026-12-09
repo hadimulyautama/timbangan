@@ -1,3 +1,4 @@
+from urllib.parse import urlencode
 import os
 from fastapi import Request
 from starlette.responses import FileResponse
@@ -43,3 +44,31 @@ async def baca(request:Request,actor,ident,repo,policy,version=1):
         import logging
         logging.getLogger(__name__).exception('Detail read unavailable')
         return respons({'code':'READ_UNAVAILABLE','message':'Rincian belum dapat dibaca. Coba lagi.'},503)
+
+from app.timbangan.detail.business import pengiriman_read
+from app.timbangan.detail.business.status_pengiriman import StatusTakTersedia
+async def baca_pengiriman(request, a, id, repo, provider, identity, policy):
+    stamp=scope(request,a)
+    if request.headers.get('x-teraflow-scope') not in (None,stamp):return respons({'code':'SESSION_CHANGED','message':'Sesi berubah. Muat ulang rincian.'},409)
+    try:
+        ident=int(id)
+        if not 1<=ident<=2147483647:raise ValueError()
+    except (ValueError,TypeError):return respons({'code':'INVALID_ID','message':'Nomor tiket tidak sah.'},422)
+    back=services.kembali(request.query_params.get('kembali',''),ident)
+    native=f'/timbangan/transaksi/{ident}?'+urlencode({'mode':'native','kembali':back})
+    try:
+        raw,reader,permits=await pengiriman_read.baca(ident,a,repo,provider,identity,policy)
+        if raw['state']=='missing':return respons({'code':'NOT_FOUND','message':'Tiket tidak ditemukan.'},404)
+        data={'contract':1,'scope':stamp,**raw,'native_href':native,'back_href':back,'actions':[]}
+        if raw['state']=='detail':
+            t=data['ticket']
+            from app.config import settings
+            from urllib.parse import urlsplit
+            origin=urlsplit(settings.produksi_web_url)
+            t['pengiriman']['produksi_web_url']=settings.produksi_web_url if origin.scheme in ('https','http') and origin.hostname and not origin.username and not origin.password and not origin.query and not origin.fragment else None
+            if permits['correct']:data['actions'].append({'label':'Koreksi','href':f'/timbangan/transaksi/{ident}/koreksi'})
+            data['actions'].append({'label':'Cetak dan bagikan','href':native})
+            if permits['other']:data['actions'].append({'label':'Tindakan lainnya','href':native+'#tindakan'})
+            data['lock_reason']=permits['reason']
+        response=respons(data,reader=reader);response.headers['X-TeraFlow-Detail-Reader']=reader;return response
+    except (SQLAlchemyError,ValueError,TypeError,KeyError,StatusTakTersedia):return respons({'code':'READ_UNAVAILABLE','message':'Rincian belum dapat dibaca. Coba lagi.'},503)

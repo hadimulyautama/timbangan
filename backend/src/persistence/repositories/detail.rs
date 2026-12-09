@@ -27,3 +27,10 @@ impl Repository for PostgresV3 {
             .map_err(|_| Gagal::Pembacaan)
     }
 }
+
+pub struct PostgresPengiriman;
+impl Repository for PostgresPengiriman{
+    async fn baca(&self,id:i32)->Result<Rincian,Gagal>{
+        crate::persistence::dao::detail::baca_pengiriman(id).await.map_err(|_|Gagal::Pembacaan)
+    }
+}

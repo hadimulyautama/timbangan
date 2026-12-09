@@ -12,3 +12,6 @@ scripts/rust_riwayat
 frontend/dist
 scripts/rust_antrean
 backend/target
+
+# Fixture konsumen berjalan di runner, tidak masuk image aplikasi.
+scripts/rust_detail_pengiriman
