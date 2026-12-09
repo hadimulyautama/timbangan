@@ -31,7 +31,11 @@ def susun(path,ctx,judul):
         else:leaf=code or judul
     elif p=='/tiket':leaf='Tiket Aktif'
     elif p.startswith('/tiket/') or re.match(r'^/partai/\d+$',p):
-        add('Tiket Aktif','/tiket');leaf=code or judul
+        asal=aman(ctx.get('asal_detail_baca')) if getattr(trx,'arah',None)=='BEBAS' else None
+        label_asal={'/timbangan/transaksi':'Riwayat Timbang','/timbangan/laporan':'Laporan & Pemeriksaan','/timbangan/monitoring':'Monitoring','/timbangan/tiket':'Tiket Aktif'}
+        if asal and urlsplit(asal).path in label_asal:parents.append((label_asal[urlsplit(asal).path],asal))
+        else:add('Tiket Aktif','/tiket')
+        leaf=code or judul
     elif p.startswith('/pilih/'):
         leaf=judul
     elif p.startswith(('/timbang/','/jasa/','/partai/')):

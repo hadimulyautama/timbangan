@@ -35,6 +35,10 @@ async def main():
     assert 'hal=2' in await page.get_by_role('link',name='Kembali',exact=True).get_attribute('href')
     # Native continuation remains a genuine old form with its original POST.
     await page.get_by_role('link',name='Lanjutkan timbang kedua',exact=True).click();await page.wait_for_url('**/tiket/**');assert await page.locator('form[data-simpan-luring]').count()==1
+    native_back=page.locator('a.pd-back-mobile:visible,a.pd-desktop-back:visible')
+    assert 'hal=2' in await native_back.get_attribute('href') and 'per_halaman=10' in await native_back.get_attribute('href')
+    await native_back.click();await page.locator('.rh-item').first.wait_for()
+    await page.go_back(wait_until='domcontentloaded');await page.wait_for_url('**/tiket/**')
     await page.go_back(wait_until='domcontentloaded');await ready();await layout()
     await page.get_by_role('link',name='Kembali',exact=True).click();await page.locator('.rh-item').first.wait_for()
     assert 'hal=2' in page.url and 'per_halaman=10' in page.url and 'TRUK-tf_a-' in page.url

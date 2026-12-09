@@ -958,6 +958,12 @@ async def form_timbang_kedua(
     # timbang pertama pada menit yang sama. HTML menerima milidetik; bulatkan
     # ke atas kurang dari 1 ms agar pemotongan presisi juga tidak memundurkan.
     jam_form += timedelta(microseconds=(-jam_form.microsecond) % 1000)
+    # Saat masuk dari Detail Timbang Bebas, pertahankan filter asal baca.
+    # Hanya tujuan navigasi GET; formulir dan penulis tetap memakai jalur lama.
+    asal_detail_baca = None
+    if baris.trx.arah == logic.BEBAS and request.query_params.get('kembali'):
+        from app.timbangan.detail.business.services import kembali as kembali_baca
+        asal_detail_baca = kembali_baca(request.query_params['kembali'])
     return render(
         request, "timbang2.html", muatan_curah=service.samping_curah(aturan),
         kunci=str(uuid4()), b=baris, aturan=aturan, sekarang=jam_form,
@@ -965,7 +971,8 @@ async def form_timbang_kedua(
         retur_curah=await retur_supplier_curah(db, baris.trx),
         integrasi_muatan=integrasi_muatan, integrasi_error=integrasi_error,
         boleh_koreksi=service.boleh_mengubah(baris.trx, akun)[0],
-        kembali=f"{PREFIX}/tiket",
+        kembali=asal_detail_baca or f"{PREFIX}/tiket",
+        asal_detail_baca=asal_detail_baca,
     )
 
 

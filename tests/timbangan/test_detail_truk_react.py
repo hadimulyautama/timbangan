@@ -88,3 +88,33 @@ async def test_native_second_weigh_then_read_uses_official_result_once(klien):
         actor=await db.scalar(select(TimbanganAkun).where(TimbanganAkun.username=='wahid'));t=await db.get(TimbanganTransaksi,ident)
         await service.void_transaksi(db,akun=actor,trx=t,alasan='Pembatalan sintetis')
     j=(await klien.get(API,params={'id':ident})).json();assert j['ticket']['status_transaksi']=='VOID' and not any(a['label']=='Cetak dan bagikan' for a in j['actions'])
+
+async def test_native_second_form_back_preserves_filtered_origin_without_changing_post(klien):
+    await seed();await login(klien)
+    from html.parser import HTMLParser
+    class Links(HTMLParser):
+        def __init__(self):super().__init__();self.links=[];self.forms=[];self.backs={}
+        def handle_starttag(self,tag,attrs):
+            a=dict(attrs)
+            if tag=='a':
+                self.links.append(a.get('href'))
+                for c in ('pd-back-mobile','pd-desktop-back'):
+                    if c in a.get('class','').split():self.backs[c]=a.get('href')
+            if tag=='form':self.forms.append(a)
+    back='/timbangan/transaksi?hal=2&per_halaman=10&cari=TRUK'
+    r=await klien.get('/timbangan/tiket/1',params={'kembali':back});assert r.status_code==200
+    p=Links();p.feed(r.text)
+    assert p.backs=={'pd-back-mobile':back,'pd-desktop-back':back}
+    assert any(f.get('method')=='post' and f.get('action')=='/timbangan/tiket/1' for f in p.forms)
+
+async def test_native_back_does_not_accept_external_target_or_change_other_directions(klien):
+    await seed();await login(klien)
+    from html.parser import HTMLParser
+    class Backs(HTMLParser):
+        def __init__(self):super().__init__();self.values=[]
+        def handle_starttag(self,tag,attrs):
+            a=dict(attrs)
+            if tag=='a' and any(c in a.get('class','').split() for c in ('pd-back-mobile','pd-desktop-back')):self.values.append(a.get('href'))
+    for ident,params,expected in [(1,{},'/timbangan/tiket'),(1,{'kembali':'//evil.invalid/x'},'/timbangan/transaksi'),(1,{'kembali':'javascript:alert(1)'},'/timbangan/transaksi'),(3,{'kembali':'/timbangan/transaksi?hal=2'},'/timbangan/tiket')]:
+        r=await klien.get('/timbangan/tiket/'+str(ident),params=params);assert r.status_code==200
+        p=Backs();p.feed(r.text);assert p.values==[expected,expected]
