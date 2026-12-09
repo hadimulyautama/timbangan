@@ -617,6 +617,7 @@ jobs:
           python scripts/rust_detail/parity.py tf_b
           python scripts/rust_detail/boundaries.py tf_a
           python scripts/rust_detail/boundaries.py tf_b
+          python scripts/rust_detail/snapshot_race.py tf_a
       - name: Exact Linux image startup and source-rebuild rollback
         working-directory: timbangan
         run: python scripts/rust_detail/image_suite.py tf_a
