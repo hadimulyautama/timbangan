@@ -53,7 +53,9 @@ Kelompok dibedakan dengan ID dan nama, dengan urutan sumber dan Decimal
 utuh; tidak dibagi ulang di frontend. Nilai kg ditampilkan dua desimal.
 Tara per baris dihitung NUMERIC di pembaca dan diverifikasi dengan kontrak
 Native, tidak memotong tara lain dua kali. Harga/HPP dan snapshot mentah
-tidak diteruskan. Jejak perangkat, petugas dan cetak berasal dari data lama.
+tidak diteruskan. Field opsional catatan lama tetap wajib sesuai tipe DTO publik;
+objek pada nama atau boolean pada ID memilih fallback Native, bukan diteruskan
+ke React atau ditebak menjadi identitas sah. Jejak perangkat, petugas dan cetak berasal dari data lama.
 
 React menyediakan panel Muatan, Perhitungan, Jejak, serta Perbarui status /
 Coba lagi. Kembali meneruskan filter dan jangkar tiket yang sah. Panel tetap
@@ -66,7 +68,7 @@ kosong atau mengarang ID. Harness fixture tidak disertakan dalam image aplikasi.
 
 ## Bukti lokal dan batas
 
-- 48 tes konsumen/identitas/codec/versi/health dan 41 regresi Detail serta
+- 56 tes konsumen/identitas/codec/versi/health dan 41 regresi Detail serta
   pengiriman Native lulus, 0 skip; 28 tes frontend lulus, tipe/build lulus.
 - Rust library existing 6 tes lulus; binary native untuk fixture terbangun.
 - Entry point autentikasi nyata → Rust TF → HTTP pemilik → auth/PG/Rust PF
@@ -87,8 +89,8 @@ varian, satu pembaca, urutan ABBA dua kali dengan 25 sampel per blok:
 
 | Jalur | p50 ms | p95 ms | p99 ms | ORM gateway | Semua statement PG, trace terpisah |
 |---|---:|---:|---:|---:|---:|
-| Native HTML | 15,45 | 19,08 | 24,48 | 29 | 32 |
-| Probe v3 + JSON Pengiriman/status | 41,84 | 49,89 | 90,12 | 22 | 74 |
+| Native HTML | 15,44 | 18,53 | 19,80 | 29 | 32 |
+| Probe v3 + JSON Pengiriman/status | 42,47 | 49,48 | 57,50 | 22 | 74 |
 
 Payload berbeda: HTML 28.538 byte vs dua JSON 4.782 byte; aset React dan
 render browser tidak termasuk. Statement PG termasuk batas transaksi dan

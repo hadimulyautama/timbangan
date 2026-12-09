@@ -37,3 +37,10 @@ async def test_feature_off_and_source_mismatch_return_whole_native(monkeypatch):
     monkeypatch.setenv('TERAFLOW_REACT_DETAIL_PENGIRIMAN','1')
     monkeypatch.setattr(D,'sumber_cocok',lambda:False)
     assert await D.baca(1,None)==({'state':'native','ticket':None},'native')
+
+@pytest.mark.parametrize('field,bad',[('nama',{'bad':'shape'}),('nama',123),('satuan',{'kg':1}),('kode_perintah',{'id':11}),('kualitas_id',True),('merek_produk_id','4'),('packaging_material_id',-1),('package_size_id',[])])
+def test_stored_optional_fields_must_still_match_the_public_contract(field,bad):
+    raw=deepcopy(RAW)
+    raw['ticket']['pengiriman']['_snapshot']['muatan'][0][field]=bad
+    raw['ticket']['pengiriman']['kelompok'][0]['baris'][0][field]=bad
+    with pytest.raises((ValueError,TypeError,KeyError)):D.decode(raw,1)

@@ -167,8 +167,9 @@ async def main():
    snapshot=original['pengiriman_snapshot']
    async def set_snapshot(value):
     async with Session() as db:await db.execute(text('UPDATE timbangan_transaksi SET pengiriman_snapshot=CAST(:v AS json) WHERE id=:id'),dict(v=json.dumps(value),id=tid));await db.commit()
-   corrupt=deepcopy(snapshot);corrupt['muatan'][0]['berat_kg']='NaN';await set_snapshot(corrupt)
-   assert (await c.get('/timbangan/api/v1/detail-pengiriman',params={'id':tid})).json()['state']=='native'
+   for field,bad in [('berat_kg','NaN'),('nama',{'bad':'shape'}),('kualitas_id',True)]:
+    corrupt=deepcopy(snapshot);corrupt['muatan'][0][field]=bad;await set_snapshot(corrupt)
+    assert (await c.get('/timbangan/api/v1/detail-pengiriman',params={'id':tid})).json()['state']=='native'
    same=deepcopy(snapshot)
    for group in same['penerima']:group['pelanggan']='Nama Sama'
    for row in same['muatan']:row['pelanggan']='Nama Sama'

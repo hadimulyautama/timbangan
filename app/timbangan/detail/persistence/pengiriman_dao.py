@@ -35,6 +35,14 @@ def decode(raw,ident):
         if not isinstance(group['baris'],list) or len(group['baris'])!=len(want['baris']):raise ValueError('Baris snapshot berbeda')
         for row,source in zip(group['baris'],want['baris']):
             if set(row)!=ROW_FIELDS:raise ValueError('Field barang berbeda')
+            # Canonical legacy snapshots allow some optional fields verbatim.
+            # Their public DTO types remain strict; reject instead of sending
+            # objects/bools to React or inventing a valid source identity.
+            for key in ('outgoing_item_id','perintah_id','pelanggan_id','kualitas_id','merek_produk_id','packaging_material_id','package_size_id'):
+                if row[key] is not None and (type(row[key]) is not int or row[key]<=0):raise ValueError('Tipe identitas barang berbeda')
+            for key in ('kode_perintah','pelanggan','jenis_kode','nama','satuan'):
+                if row[key] is not None and not isinstance(row[key],str):raise ValueError('Tipe teks barang berbeda')
+            if type(row['jumlah_karung']) is not int:raise ValueError('Tipe jumlah karung berbeda')
             for key in ROW_FIELDS:
                 if key in ('jumlah','berat_kg','tara_per_karung_kg'):
                     if not isinstance(row[key],(str,int,float)) or isinstance(row[key],bool) or not Decimal(str(row[key])).is_finite() or Decimal(str(row[key]))!=Decimal(str(source[key])):raise ValueError('Bobot barang berbeda')
