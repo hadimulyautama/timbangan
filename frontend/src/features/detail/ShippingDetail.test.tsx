@@ -22,3 +22,9 @@ it('keeps provider failure separate from zero, not-linked or verified',async()=>
  expect(screen.queryByText('Belum ada pengiriman aktif tertaut')).toBeNull();expect(screen.queryByText('Terverifikasi di PadiFlow')).toBeNull();
  expect(screen.getAllByText('4.000,00 kg').length).toBeGreaterThan(1);
 });
+it('labels an older stored load without inventing a shipment id',()=>{
+ const t=structuredClone(stored.ticket);t.pengiriman.kiriman_id=null;
+ render(<ShippingDetail ticket={t} zone="Asia/Jakarta" onRefresh={()=>{}} refreshing={false} panels={{}} onPanel={()=>{}}/>);
+ expect(screen.getByText('Snapshot tersimpan · Catatan muat lama')).toBeVisible();
+ expect(screen.queryByText(/^Snapshot tersimpan · Kiriman #$/)).toBeNull();
+});

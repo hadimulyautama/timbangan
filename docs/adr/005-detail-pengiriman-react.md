@@ -60,12 +60,14 @@ Coba lagi. Kembali meneruskan filter dan jangkar tiket yang sah. Panel tetap
 terbuka ketika status dibaca ulang; perubahan/revokasi sesi mengosongkan data
 operasional sebelum membaca ulang. Tautan Koreksi, Cetak dan tindakan lain
 kembali ke handler Native. Tidak ada Simpan/POST bisnis pada layar baca ini.
-Tiket terbuka, batal, PK, transfer dan pemeriksaan tetap di layar lama.
+Tiket terbuka, batal, PK, transfer dan pemeriksaan tetap di layar lama. Catatan
+muat lama tanpa ID kiriman diberi label demikian, tanpa menampilkan nomor
+kosong atau mengarang ID. Harness fixture tidak disertakan dalam image aplikasi.
 
 ## Bukti lokal dan batas
 
 - 48 tes konsumen/identitas/codec/versi/health dan 41 regresi Detail serta
-  pengiriman Native lulus, 0 skip; 27 tes frontend lulus, tipe/build lulus.
+  pengiriman Native lulus, 0 skip; 28 tes frontend lulus, tipe/build lulus.
 - Rust library existing 6 tes lulus; binary native untuk fixture terbangun.
 - Entry point autentikasi nyata → Rust TF → HTTP pemilik → auth/PG/Rust PF
   lulus pada dua perusahaan dan tiga peran, termasuk 404 tiket asing,
