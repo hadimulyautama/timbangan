@@ -10,7 +10,7 @@ async def run_images(root,security,tid,company):
  if company!=41:return
  path=Path(os.environ['FIXTURE_PRIVATE'])/'image.env'
  allowed=['DATABASE_URL','TIMBANGAN_SECRET_KEY','SECRET_KEY','HMU_COMPANY_ID','HMU_RUANG_DATA','HMU_SESI_LAMA_SAMPAI','APP_TIMEZONE','PRODUKSI_API_URL','PRODUKSI_WEB_URL','PRODUKSI_API_TOKEN','INTERNAL_API_TOKEN']
- path.write_text('\n'.join(k+'='+os.environ[k] for k in allowed)+'\nHMU_MONITORING_ENABLED=0\nCONSOLE_WEBSITE_URL=\nPORT=18080\n');path.chmod(0o600)
+ path.write_text('\n'.join(k+'='+os.environ[k] for k in allowed)+'\nCONSOLE_WEBSITE_URL=\nPORT=18080\n');path.chmod(0o600)
  report=[]
  try:
   for image,flag,reader in [('tf-shipping-baseline','1','1'),('tf-shipping-candidate','1','1'),('tf-shipping-baseline','1','1'),('tf-shipping-candidate','0','1'),('tf-shipping-candidate','1','0')]:
@@ -27,6 +27,7 @@ async def run_images(root,security,tid,company):
      else:raise AssertionError('Image startup timeout')
      baseline=image.endswith('baseline');expected=BASE if baseline else os.environ['GITHUB_SHA']
      assert h.json()['build']['commit']==expected
+     docker('exec',name,'python','-c',"from pathlib import Path;assert not Path('/app/scripts/rust_detail_pengiriman').exists()")
      native=await c.get(f'/timbangan/transaksi/{tid}?mode=native');assert native.status_code==200 and '2 pelanggan · 4 baris barang' in native.text
      for version in (1,2,3):
       old=await c.get(f'/timbangan/api/v{version}/detail',params={'id':tid});assert old.status_code==200 and old.json()['state']=='native'

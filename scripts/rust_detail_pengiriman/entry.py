@@ -213,8 +213,25 @@ async def main():
   if os.environ.get('UJI_SHIP_IMAGES')=='1':
    from image_suite import run_images
    await run_images(ROOT,security,tid,COMPANY)
-  after=await fingerprint();assert before==after,[k for k in before if before[k]!=after[k]]
-  (ROOT/f'entry-{COMPANY}.json').write_text(json.dumps(dict(company=COMPANY,ticket=tid,cases=results,foreign_ticket_404=True,foreign_session_401=True,stale_scope_409=True,fingerprint_unchanged=True,provider_revocation_no_fallback=True,unknown_preserved=True,real_http_timeout=True,retry_recovered=True,shared_session_revocation=True,native_api_compatibility=True,unsupported_fallback=5,corrupt_fallback=True,same_name_distinct_customer=True,private_signed_scope=True,feature_off_recovered=True,concurrent_reads=6,rust_pool=pool,lock_timeout_seconds=lock_elapsed,reader_restart_recovered=True,production=False),indent=2))
+  after=await fingerprint()
+  assert set(before)==set(after), "Fixture table set changed"
+  changed=[k for k in before if before[k]!=after[k]]
+  telemetry={}
+  if os.environ.get('UJI_SHIP_IMAGES')=='1' and COMPANY==41:
+   # Real image startup emits its normal heartbeat. The one intentional
+   # anonymous GET below emits one 401 usage event. Neither is a business
+   # journal. Keep every other fingerprint and validate these exact writes.
+   assert set(changed)=={'hmu_monitoring_sources','hmu_usage_events'},changed
+   async with Session() as db:
+    sources=[dict(x) for x in (await db.execute(text('SELECT company_id,aplikasi,versi FROM hmu_monitoring_sources'))).mappings()]
+    events=[dict(x) for x in (await db.execute(text('SELECT company_id,aplikasi,jenis_akun,akun_id,user_id,peran,warehouse_id,jenis,kode,metode FROM hmu_usage_events'))).mappings()]
+   assert len(sources)==1 and sources[0]['company_id']==COMPANY and sources[0]['aplikasi']=='teraflow' and sources[0]['versi']=='',sources
+   assert events==[dict(company_id=COMPANY,aplikasi='teraflow',jenis_akun='anonim',akun_id=0,user_id=None,peran='',warehouse_id=None,jenis='respons_web',kode='401',metode='GET')],events
+   telemetry=dict(normal_startup_heartbeat=sources,intentional_anonymous_401=events)
+  else:assert changed==[],changed
+  assert all(before[k]==after[k] for k in before if k not in ({'hmu_monitoring_sources','hmu_usage_events'} if telemetry else set())),changed
+
+  (ROOT/f'entry-{COMPANY}.json').write_text(json.dumps(dict(company=COMPANY,ticket=tid,cases=results,foreign_ticket_404=True,foreign_session_401=True,stale_scope_409=True,business_fingerprint_unchanged=True,all_table_fingerprint_unchanged=(before==after),validated_technical_monitoring=telemetry,provider_revocation_no_fallback=True,unknown_preserved=True,real_http_timeout=True,retry_recovered=True,shared_session_revocation=True,native_api_compatibility=True,unsupported_fallback=5,corrupt_fallback=True,same_name_distinct_customer=True,private_signed_scope=True,feature_off_recovered=True,concurrent_reads=6,rust_pool=pool,lock_timeout_seconds=lock_elapsed,reader_restart_recovered=True,production=False),indent=2))
  finally:
   await reader.tutup()
   if process and process.returncode is None:process.terminate();await process.wait()

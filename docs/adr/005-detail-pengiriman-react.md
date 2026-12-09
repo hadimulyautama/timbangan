@@ -78,7 +78,7 @@ kosong atau mengarang ID. Harness fixture tidak disertakan dalam image aplikasi.
 - Pada skema hasil migrasi resmi kedua aplikasi: fallback lima kelas record,
   snapshot rusak, pelanggan bernama sama dengan ID berbeda, feature-off,
   enam pembaca bersamaan, pool <=2, lock timeout sekitar 2 detik dan restart
-  reader lulus. Sidik tabel sebelum/sesudah tetap; semua DB fixture dihapus.
+  reader lulus. Sidik tabel bisnis/audit/izin/pengaturan/skema sebelum/sesudah tetap; semua DB fixture dihapus.
 - 36 profil browser: Chromium macOS dan WebKit Linux ARM64, masing-masing
   320/390/1440 x 3 peran x 2 perusahaan, lulus. WebKit macOS gagal bahkan
   pada about:blank; tidak diklaim lulus Safari fisik. Ini bukan bukti image
@@ -130,3 +130,11 @@ retry dan jalur Native. Pembaruan ID/EN: cakupan baca selesai saja setelah
 SUCCESS. Contoh ID/EN: gunakan data sintetis, termasuk timeout dan nama sama.
 Enam pemeriksaan tersebut masih menunggu owner Website; tidak ada perubahan,
 penugasan atau publikasi Website dari kandidat ini.
+
+Catatan oracle image: startup aplikasi normal menulis heartbeat
+`hmu_monitoring_sources`; satu GET anonim yang sengaja diuji menghasilkan
+satu event `respons_web/401/GET` pada `hmu_usage_events`. Fixture memeriksa
+tepat satu sumber company41/TeraFlow dan tepat satu event anonim itu;
+tidak mengecualikan perubahan tabel lain. Seluruh sidik transaksi, stok,
+audit, akses, pengaturan dan versi skema harus tetap identik. Tidak ada
+flag monitoring palsu atau penghentian monitoring produk untuk meluluskan tes.
