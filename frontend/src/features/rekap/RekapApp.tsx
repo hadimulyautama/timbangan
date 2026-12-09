@@ -19,23 +19,24 @@ export function RekapApp(){
  const [dark,setDark]=useState(()=>{try{return localStorage.getItem('pd.tema.timbang')==='dark';}catch{return false;}});
  const context=useQuery({queryKey:['rekap-context'],queryFn:({signal})=>readReport<Context>('/konteks',signal),retry:false,refetchInterval:visible?15000:false,refetchIntervalInBackground:false,refetchOnWindowFocus:'always',staleTime:0});
  const scope=context.data?.scope,f=filters(params,context.data?.defaults||{dari:'',sampai:''});
- useEffect(()=>{let current=true;const abort=new AbortController();if(context.isFetching||context.isError){setVerified(undefined);return;}
+ useEffect(()=>{let current=true;const abort=new AbortController();if(context.isError){setVerified(undefined);clear();return;}
+  if(context.isFetching)return;
   if(context.data)void requiresNative(context.data.akun).then(async needed=>{if(!current)return;if(needed){location.replace(nativeAddress());return;}
    try{const r=await fetch('/timbangan/keadaan',{credentials:'same-origin',cache:'no-store',redirect:'error',signal:abort.signal});if(!r.ok)throw new Error();const j=await r.json();if(typeof j.n!=='string')throw new Error();if(!current)return;if(marker.current!==null&&marker.current!==j.n)setUpdated(true);marker.current=j.n;}catch{if(current)setDisconnected(true);}
    if(current)setVerified(context.data!.scope);});
   return()=>{current=false;abort.abort();};},[context.isFetching,context.isError,context.dataUpdatedAt]);
- const authorized=visible&&!!scope&&verified===scope&&!context.isFetching&&!context.isError;
+ const authorized=visible&&!!scope&&verified===scope&&!context.isError;
  const clear=()=>{void qc.cancelQueries({queryKey:['rekap-data']});qc.removeQueries({queryKey:['rekap-data']});};
- useEffect(()=>{const hide=()=>{setVisible(document.visibilityState==='visible');setVerified(undefined);clear();if(document.visibilityState==='visible')void context.refetch();};
-  const restore=()=>{setParams(new URLSearchParams(location.search),{replace:true});setVisible(true);setVerified(undefined);clear();void context.refetch();};
+ useEffect(()=>{const hide=()=>{setVisible(document.visibilityState==='visible');setVerified(undefined);if(document.visibilityState==='visible')void context.refetch();};
+  const restore=()=>{setParams(new URLSearchParams(location.search),{replace:true});setVisible(true);setVerified(undefined);void context.refetch();};
   document.addEventListener('visibilitychange',hide);window.addEventListener('pageshow',restore);return()=>{document.removeEventListener('visibilitychange',hide);window.removeEventListener('pageshow',restore);};},[qc]);
  const previous=useRef(scope);useEffect(()=>{if(previous.current&&previous.current!==scope){clear();marker.current=null;setUpdated(false);}previous.current=scope;},[scope,qc]);
  useEffect(()=>{if(!authorized||typeof EventSource==='undefined')return;const es=new EventSource('/timbangan/aliran');es.onmessage=event=>{try{const j=JSON.parse(event.data);if(typeof j.n!=='string')throw new Error();if(marker.current===null||marker.current!==j.n)setUpdated(true);setDisconnected(false);}catch{setDisconnected(true);}};es.onerror=()=>setDisconnected(true);return()=>es.close();},[authorized,scope]);
  useEffect(()=>{document.documentElement.dataset.bsTheme=dark?'dark':'light';try{localStorage.setItem('pd.tema.timbang',dark?'dark':'light');}catch{}},[dark]);
  useEffect(()=>{if(context.data?.versi&&'serviceWorker' in navigator)void navigator.serviceWorker.register('/timbangan/sw.js?v='+encodeURIComponent(context.data.versi),{scope:'/timbangan/'}).catch(()=>{});},[context.data?.versi]);
- const report=useQuery({queryKey:['rekap-data','summary',scope,f.dari,f.sampai],enabled:authorized,queryFn:({signal})=>readReport<Report>('?'+new URLSearchParams({dari:f.dari,sampai:f.sampai}),signal,scope),retry:false,staleTime:0,gcTime:0,refetchOnWindowFocus:false});
+ const report=useQuery({queryKey:['rekap-data','summary',scope,f.dari,f.sampai],enabled:authorized,queryFn:({signal})=>readReport<Report>('?'+new URLSearchParams({dari:f.dari,sampai:f.sampai}),signal,scope),retry:false,staleTime:Infinity,gcTime:0,refetchOnWindowFocus:false});
  const feed=useInfiniteQuery({queryKey:['rekap-data','list',scope,f.dari,f.sampai,f.page,f.size,mobile],enabled:authorized,initialPageParam:f.page,
-  queryFn:({pageParam,signal})=>readReport<Page>('/selisih?'+query(f,pageParam),signal,scope),getNextPageParam:p=>p.halaman*p.ukuran<p.total?p.halaman+1:undefined,retry:false,staleTime:0,gcTime:0,refetchOnWindowFocus:false});
+  queryFn:({pageParam,signal})=>readReport<Page>('/selisih?'+query(f,pageParam),signal,scope),getNextPageParam:p=>p.halaman*p.ukuran<p.total?p.halaman+1:undefined,retry:false,staleTime:Infinity,gcTime:0,refetchOnWindowFocus:false});
  const sessionError=[report.error,feed.error].find(e=>e instanceof ApiError&&[401,403,409].includes(e.status));
  const data=authorized&&!sessionError?report.data:undefined,pages=authorized&&!sessionError?feed.data?.pages||[]:[],first=pages[0],last=pages.at(-1),items=unique(pages);
  const changed=updated||!!(data&&first&&(data.ringkasan.perlu_periksa!==first.total||(last&&last.total!==first.total)));

@@ -46,7 +46,9 @@ gateway kembali ke pembaca kanonis, tanpa mengubah angka atau histori tersimpan.
 Ringkasan dan daftar adalah permintaan terpisah, bukan janji snapshot atomik
 lintas permintaan. SSE penanda lama mendeteksi pembaruan dan menawarkan refresh;
 perbedaan total antarbaca menghentikan penambahan otomatis sampai refresh.
-Tiket tidak berpindah diam-diam ketika pengguna sedang membaca. Saat latar
+Tiket tidak berpindah diam-diam ketika pengguna sedang membaca. Pemeriksaan
+sesi rutin tidak memuat ulang ringkasan/halaman yang telah dibaca atau melepas
+kartu; snapshot baru diambil saat pengguna menyetujui refresh atau mengubah filter. Saat latar
 belakang/restore, data disembunyikan sampai sesi diperiksa lagi. Sesi scope
 berbeda ditolak409; kedaluwarsa401 dan hak dicabut403 tidak menampilkan data
 sebelumnya. Read gagal503 bukan ringkasan nol. Hasil lama yang dibatalkan tidak

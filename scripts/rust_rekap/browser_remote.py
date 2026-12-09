@@ -20,6 +20,7 @@ async def main():
                     try:
                         await ctx.add_cookies([{'name':'timbangan_sesi','value':f['cookies'][str(role)],'url':f['base'],'httpOnly':True,'sameSite':'Lax'}])
                         page=await ctx.new_page();errors=[];writes=[];requests=[];failed=[False]
+                        if fault_case:await page.clock.install()
                         page.on('pageerror',lambda e:errors.append(str(e)))
                         page.on('request',lambda r:writes.append(r.url) if r.method not in ('GET','HEAD') else requests.append(r.url))
                         await page.goto(f['base']+'/timbangan/laporan',wait_until='domcontentloaded')
@@ -51,6 +52,16 @@ async def main():
                                 assert failed[0],'HTTP503 injection did not reach the page'
                             await page.wait_for_function("document.querySelectorAll('.rekap-records article').length>=40",timeout=15000)
                             ids=await page.locator('.rekap-records article').evaluate_all('(rows)=>rows.map(x=>x.id)');assert len(ids)==len(set(ids))
+                        if fault_case:
+                            # Revalidate a real canonical session with the same
+                            # timer as production, without refreshing loaded pages.
+                            count_before=len([u for u in requests if '/rekap?' in u or '/rekap/selisih?' in u])
+                            await page.evaluate('window.__savedReportCard=document.querySelector(".rekap-records article")')
+                            async with page.expect_response(lambda r:'/rekap/konteks' in r.url and r.status==200):
+                                await page.clock.fast_forward(16000)
+                            await page.wait_for_function('window.__savedReportCard.isConnected')
+                            assert len([u for u in requests if '/rekap?' in u or '/rekap/selisih?' in u])==count_before,'Session polling refreshed report data'
+                            assert await page.evaluate('window.__savedReportCard===document.querySelector(".rekap-records article")'),'Session polling remounted cards'
                         first=page.locator('.rekap-records article').first
                         ident=await first.get_attribute('id')
                         await first.get_by_role('link',name='Lihat rincian',exact=True).click()
@@ -72,7 +83,7 @@ async def main():
                         assert f'Company{83-f["company"]}' not in await page.locator('.rekap-records').inner_text()
                         if f['company']==41 and role==2 and width in (390,1440):
                             await page.screenshot(path=str(root/f'{kind}-{width}.png'),full_page=False)
-                        cases.append({'width':width,'role':role,'read_only':True,'pagination_retry':True,'back':True,'filter_reload':True,'no_overflow':True,'requests':len(requests),'service_worker':'blocked for controlled HTTP503 injection' if fault_case else 'allowed','http503_injected':failed[0]})
+                        cases.append({'width':width,'role':role,'read_only':True,'pagination_retry':True,'back':True,'filter_reload':True,'no_overflow':True,'requests':len(requests),'service_worker':'blocked for controlled HTTP503 injection' if fault_case else 'allowed','http503_injected':failed[0],'routine_session_snapshot_preserved':fault_case})
                         (root/f'browser-{f["company"]}-{kind}.json').write_text(json.dumps({'company':f['company'],'browser':kind,'cases':cases,'physical_phone':False,'physical_safari':False},indent=2))
                     except BaseException:
                         diagnostic={'company':f['company'],'kind':kind,'width':width,'role':role,'url':page.url,'routed_failure':failed[0],'article_count':await page.locator('.rekap-records article').count(),'errors':errors,'writes':writes,'requests':requests[-30:],'body':(await page.locator('body').inner_text())[-6000:]}
