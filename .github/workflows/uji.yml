@@ -1116,7 +1116,11 @@ jobs:
           for p in [Path('/etc/apt/sources.list'),*Path('/etc/apt/sources.list.d').glob('*.sources'),*Path('/etc/apt/sources.list.d').glob('*.list')]:
               if p.exists():
                   s=re.sub(r'https?://azure.archive.ubuntu.com/ubuntu/?','https://archive.ubuntu.com/ubuntu/',p.read_text())
+                  s=s.replace('mirror+file:/etc/apt/apt-mirrors-security.txt','https://security.ubuntu.com/ubuntu').replace('mirror+file:/etc/apt/apt-mirrors.txt','https://archive.ubuntu.com/ubuntu')
                   p.write_text(s.replace('http://archive.ubuntu.com/ubuntu','https://archive.ubuntu.com/ubuntu').replace('http://security.ubuntu.com/ubuntu','https://security.ubuntu.com/ubuntu'))
+          # Runner sementara: immutable index hashes avoid mirror-sync races.
+          # TLS, Release signatures, suites, components and keyrings remain.
+          Path('/etc/apt/apt.conf.d/99hmu-fixture-index').write_text('Acquire::By-Hash "force";\nAcquire::Retries "3";\nAPT::Update::Error-Mode "any";\n')
           PYAPT
           python -m playwright install --with-deps chromium webkit
       - name: Consumer contract and unchanged read/write policy regressions
