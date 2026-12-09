@@ -1,4 +1,4 @@
-<div data-tindakan-sumber data-kode="{{ trx.kode }}">
+<div id="tindakan" data-tindakan-sumber data-kode="{{ trx.kode }}">
 {% if trx.pengiriman_pk_id %}<p class="bantu">Pembatalan dan penghapusan terpisah ditahan karena tiket terikat muatan dan stok perjalanan PadiFlow.</p>{% endif %}
     {% if boleh_ubah and trx.status_transaksi != 'VOID' %}
       <a href="{{ PREFIX }}/transaksi/{{ trx.id }}/koreksi" class="tbl halus blok">

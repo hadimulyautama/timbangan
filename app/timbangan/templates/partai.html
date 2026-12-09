@@ -37,6 +37,7 @@
 {% if trx %}
   <div class="kartu">
     <div class="baris"><span>Nomor transaksi</span><b>{{ trx.kode }}</b></div>
+    <a href="{{ PREFIX }}/transaksi/{{ trx.id }}?kembali={{ kembali|urlencode }}" class="tbl halus kecil">Detail tiket</a>
     <div class="baris">
       <span>{{ b.supplier_nama or trx.pihak_nama or 'Pihak' }}</span>
       <b style="font-family:var(--teks);font-size:14px">{{ aturan.nama }}</b>
