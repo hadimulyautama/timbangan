@@ -1320,5 +1320,6 @@ jobs:
             rekap-evidence/*.xml
             rekap-evidence/*.log
             rekap-evidence/*.sha256
+            rekap-evidence/*.png
             rekap-evidence/screenshots
           if-no-files-found: error
