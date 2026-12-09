@@ -16,12 +16,17 @@ async def baca(request:Request,actor,ident,repo,policy,version=1):
         stamp=scope(request,actor)
         raw,reader,permits=await services.baca(repo,actor,ident,stamp,request.headers.get('x-teraflow-scope'),policy)
         if raw['state']=='missing':return respons({'code':'NOT_FOUND','message':'Tiket tidak ditemukan.'},404)
-        back=services.kembali(request.query_params.get('kembali',''))
+        back=services.kembali(request.query_params.get('kembali',''),ident if version==3 else None)
         from urllib.parse import urlencode
         native=f'/timbangan/transaksi/{ident}?'+urlencode({'mode':'native','kembali':back})
         data={'contract':version,'scope':stamp,**raw,'native_href':native,'back_href':back,'actions':[]}
         if raw['state']=='detail':
             t=data['ticket']
+            if version==3:
+                t.setdefault('pemeriksaan',None)
+                if t['pemeriksaan'] is not None:
+                    from app.timbangan.routes.transaksi import KATEGORI_HASIL
+                    p=t['pemeriksaan'];p['kategori_label']=KATEGORI_HASIL.get(p['kategori_hasil'],p['kategori_hasil'] or 'Belum tercatat')
             if t['status_tiket']=='TERBUKA' and t['status_transaksi']=='AKTIF':
                 partai=t['cara_timbang']=='PARTAI'
                 data['actions'].append({'label':'Lanjutkan partai' if partai else 'Lanjutkan timbang kedua','href':f"/timbangan/{'partai' if partai else 'tiket'}/{ident}?"+urlencode({'kembali':back})})

@@ -17,7 +17,7 @@ async def main():
    if r.method=='POST' and r.url.path=='/timbangan/monitoring/aktivitas':return await Response(status_code=202)(scope,receive,send)
    if r.method not in ('GET','HEAD'):state['writes'].append(r.url.path);return await Response(status_code=405)(scope,receive,send)
    if r.url.path=='/timbangan/aliran':return await Response(status_code=503)(scope,receive,send)
-   if r.url.path in (C.API,'/timbangan/api/v2/detail'):
+   if r.url.path in (C.API,'/timbangan/api/v2/detail','/timbangan/api/v3/detail'):
     if state['fail']:
      state['fail']=0;state['failed']+=1;return await JSONResponse({'code':'READ_UNAVAILABLE','message':'Jaringan fixture terputus'},status_code=503)(scope,receive,send)
     if state['delay']:state['delay']=0;state['delayed']+=1;await asyncio.sleep(.8)

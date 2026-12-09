@@ -6,18 +6,19 @@ pub async fn baca(id: i32) -> laravel::Result<Rincian> {
 pub async fn baca_v2(id: i32) -> laravel::Result<Rincian> {
     baca_cakupan(id, true).await
 }
+pub async fn baca_v3(id: i32) -> laravel::Result<Rincian> {
+    baca_query(id, true, include_str!("detail_v3.sql")).await
+}
 async fn baca_cakupan(id: i32, truk: bool) -> laravel::Result<Rincian> {
+    baca_query(id, truk, include_str!("detail.sql")).await
+}
+async fn baca_query(id: i32, truk: bool, sql: &'static str) -> laravel::Result<Rincian> {
     db::transaction(async |tx| {
         tx.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             .statement()
             .await?;
         crate::riwayat::pastikan_ruang().await?;
-        let row = tx
-            .query(include_str!("detail.sql"))
-            .bind(id)
-            .bind(truk)
-            .select_one()
-            .await?;
+        let row = tx.query(sql).bind(id).bind(truk).select_one().await?;
         match row {
             None => Ok(Rincian {
                 state: "missing".into(),

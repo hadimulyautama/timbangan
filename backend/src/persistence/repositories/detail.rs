@@ -17,3 +17,13 @@ impl Repository for PostgresV2 {
             .map_err(|_| Gagal::Pembacaan)
     }
 }
+
+// V3 hanya menambah lembar pemeriksaan selesai yang aman dibaca.
+pub struct PostgresV3;
+impl Repository for PostgresV3 {
+    async fn baca(&self, id: i32) -> Result<Rincian, Gagal> {
+        crate::persistence::dao::detail::baca_v3(id)
+            .await
+            .map_err(|_| Gagal::Pembacaan)
+    }
+}

@@ -31,6 +31,8 @@ export function DetailApp(){
  useEffect(()=>{if(data?.state==='native')location.replace(data.native_href);},[data]);
  useEffect(()=>{document.documentElement.dataset.bsTheme=dark?'dark':'light';try{localStorage.setItem('pd.tema.timbang',dark?'dark':'light');}catch{}},[dark]);
  useEffect(()=>{if(context.data?.versi&&'serviceWorker' in navigator)void navigator.serviceWorker.register('/timbangan/sw.js?v='+encodeURIComponent(context.data.versi),{scope:'/timbangan/'}).catch(()=>{});},[context.data?.versi]);
+ const inspectionFocus=useRef<string|undefined>(undefined);
+ useEffect(()=>{if(data?.ticket?.pemeriksaan&&location.hash==='#pemeriksaan'&&inspectionFocus.current!==String(data.ticket.id)){const el=document.getElementById('pemeriksaan');el?.focus({preventScroll:true});el?.scrollIntoView();inspectionFocus.current=String(data.ticket.id);}},[data]);
  const t=data?.ticket;const partai=t?.cara_timbang==='PARTAI';
  const readings=t?(partai?t.langkah:[{urutan:1,berat_kg:t.timbang1_kg,waktu:t.timbang1_waktu,catatan:null},...(t.timbang2_kg!==null?[{urutan:2,berat_kg:t.timbang2_kg,waktu:t.timbang2_waktu,catatan:null}]:[])]):[];
  const error=context.error||(authorized?detail.error:null);const nav=context.data?.navigasi||[];
@@ -56,6 +58,13 @@ export function DetailApp(){
     <section className="detail-card"><h2>Keterangan</h2><dl className="detail-rows"><div><dt>Nomor polisi</dt><dd>{t.nomor_polisi||'—'}</dd></div><div><dt>Sopir</dt><dd>{t.nama_sopir||'—'}</dd></div>{partai&&<div><dt>Timbang pertama</dt><dd>{time(t.timbang1_waktu,context.data?.zona)}</dd></div>}{partai&&t.timbang2_kg!==null&&<div><dt>Timbang kedua</dt><dd><Weight value={t.timbang2_kg}/> · {time(t.timbang2_waktu,context.data?.zona)}</dd></div>}{t.status_tiket==='SELESAI'&&<div><dt>Jumlah karung</dt><dd>{t.jumlah_karung}</dd></div>}</dl>
      {t.muatan.map((m,i)=><div className="detail-cargo" key={i}><strong>{m.jenis_kode}</strong><p className="mb-0">{m.nomor_acuan||'Tanpa nomor dokumen'} · {m.jumlah_karung} karung · <Weight value={m.berat_acuan_kg}/></p><p className="mb-0">Tara per karung: <Weight value={m.tara_per_karung_kg}/></p>{m.catatan&&<p>{m.catatan}</p>}</div>)}{t.catatan&&<><h3>Catatan</h3><p className="preserve-lines">{t.catatan}</p></>}
     </section>
+    {t.pemeriksaan&&<section className="detail-card" id="pemeriksaan" tabIndex={-1} aria-labelledby="pemeriksaan-judul" data-detail-pemeriksaan={t.pemeriksaan.id}>
+     <h2 id="pemeriksaan-judul">Pemeriksaan selesai</h2>
+     <dl className="detail-rows"><div><dt>Hasil pemeriksaan</dt><dd>{t.pemeriksaan.kategori_label}</dd></div><div><dt>Ditutup</dt><dd>{time(t.pemeriksaan.ditutup_pada,context.data?.zona)}</dd></div>{t.pemeriksaan.dilaporkan_ke&&<div><dt>Dilaporkan kepada</dt><dd>{t.pemeriksaan.dilaporkan_ke}</dd></div>}</dl>
+     <p className="preserve-lines">{t.pemeriksaan.catatan_resolusi||'Catatan resolusi belum tercatat.'}</p>
+     <p className="text-body-secondary">Temuan pemeriksaan tidak mengganti hasil timbang atau status kontrol yang tersimpan.</p>
+     <a href={data.native_href+'#pemeriksaan'}>Lihat lembar pemeriksaan lama</a>
+    </section>}
     {!!t.cetak.length&&<section className="detail-card"><h2>Riwayat cetak</h2><ul>{t.cetak.map((c,i)=><li key={i}>{c.urutan} · {c.format} · revisi {c.revisi} · {time(c.waktu,context.data?.zona)}{c.ulang?' · Cetak ulang':''}{c.alasan&&<span className="d-block">{c.alasan}</span>}</li>)}</ul></section>}
    </>}
   </main><nav className="bottom-nav" aria-label="Navigasi ponsel">{nav.filter(n=>n.label!=='Pengaturan').map(n=><a key={n.href} href={n.href} aria-current={n.href===activePath?'page':undefined}>{n.label}</a>)}</nav>

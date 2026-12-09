@@ -7,11 +7,11 @@ from zoneinfo import ZoneInfo
 from functools import lru_cache
 from pathlib import Path
 import httpx
-from sqlalchemy import select,text
+from sqlalchemy import select,text,func
 from app.config import settings
 from app.timbangan import service,riwayat_rust
 from app.timbangan.db import sesi_db,berzona
-from app.timbangan.models import TimbanganTransaksi,TimbanganCetak
+from app.timbangan.models import TimbanganTransaksi,TimbanganCetak,TimbanganPemeriksaan
 
 # Data only: snapshots of stored results, never recompute official weights.
 WEIGHTS=('timbang1_kg','timbang2_kg','berat_bermuatan_kg','berat_kosong_kg','tara_lain_kg','netto_timbangan_kg','total_tara_kg','berat_barang_kg','berat_acuan_kg','selisih_kg','selisih_persen','batas_bawah_kg','batas_atas_kg')
@@ -19,6 +19,7 @@ SCALARS=('id','kode','tanggal','arah','jenis_kode','cara_timbang','jasa','nomor_
 MUATAN=('urutan','jenis_kode','jumlah_karung','tara_per_karung_kg','berat_acuan_kg','nomor_acuan','catatan')
 LANGKAH=('urutan','berat_kg','waktu','catatan')
 CETAK=('urutan','format','ulang','revisi','alasan','waktu')
+PEMERIKSAAN=('id','status','kategori_hasil','catatan_resolusi','ditutup_pada','dilaporkan_ke')
 _SOURCE_HASHES={'service.py': 'b5e383a3ab1ea246b3ada1b715c1f0487c365646a2ead57e481fd23401716b18', 'models.py': '34bbf8b58ddc7ddf595798c666b9bf5925cc8c3a94b66ce58e0060057665713e', 'logic.py': '5295362897fa1de0a9c772ad3247e45e82d904c7dc3ae00e9510edd781a37aca', 'setelan.py': '700bad1b6356692dfef97f7b8e3a33e62c21fbaff3f89f98dbd44a99ec65008d'}  # Frozen after implementation; mismatch selects canonical fallback.
 
 @lru_cache(maxsize=1)
@@ -60,10 +61,16 @@ async def native(ident,version=1):
         if b is None:return {'state':'missing','ticket':None}
         t=b.trx
         # Integration detail readers own their data/permissions and remain intact.
-        if not (t.partai or (version==2 and t.arah=='BEBAS' and t.cara_timbang in ('DUA_KALI','SEKALI'))) or t.arah not in ('MASUK','BEBAS') or t.pengiriman_snapshot is not None or t.lintasan_transfer is not None or t.pengiriman_pk_id is not None or await service.pemeriksaan_transaksi(db,ident):
+        if not (t.partai or (version>=2 and t.arah=='BEBAS' and t.cara_timbang in ('DUA_KALI','SEKALI'))) or t.arah not in ('MASUK','BEBAS') or t.pengiriman_snapshot is not None or t.lintasan_transfer is not None or t.pengiriman_pk_id is not None:
             return {'state':'native','ticket':None}
+        pemeriksaan=await service.pemeriksaan_transaksi(db,ident)
+        if pemeriksaan is not None:
+            if version!=3 or t.arah!='BEBAS' or t.status_tiket!='SELESAI' or pemeriksaan.status!='SELESAI':return {'state':'native','ticket':None}
+            if await db.scalar(select(func.count()).select_from(TimbanganPemeriksaan).where(TimbanganPemeriksaan.transaksi_id==ident))!=1:return {'state':'native','ticket':None}
         cetak=list(await db.scalars(select(TimbanganCetak).where(TimbanganCetak.transaksi_id==ident).order_by(TimbanganCetak.urutan)))
-        return {'state':'detail','ticket':serialize(t,b.pihak_tampil,cetak)}
+        ticket=serialize(t,b.pihak_tampil,cetak)
+        if version==3:ticket['pemeriksaan']={k:scalar(getattr(pemeriksaan,k)) for k in PEMERIKSAAN} if pemeriksaan is not None else None
+        return {'state':'detail','ticket':ticket}
 
 def codec(j,ident,version=1):
     if not isinstance(j,dict) or set(j)!= {'state','ticket'} or j['state'] not in ('missing','native','detail'):raise ValueError('Kontrak rincian berbeda')
@@ -71,7 +78,7 @@ def codec(j,ident,version=1):
         if j['ticket'] is not None:raise ValueError('Fallback membawa data')
         return j
     t=j['ticket']
-    if not isinstance(t,dict) or set(t)!=set(SCALARS+WEIGHTS+('pihak','muatan','langkah','cetak')) or type(t['id']) is not int or t['id']!=ident or t['cara_timbang'] not in (('PARTAI','DUA_KALI','SEKALI') if version==2 else ('PARTAI',)):raise ValueError('Tiket berbeda')
+    if not isinstance(t,dict) or set(t)!=set(SCALARS+WEIGHTS+('pihak','muatan','langkah','cetak')+(('pemeriksaan',) if version==3 else ())) or type(t['id']) is not int or t['id']!=ident or t['cara_timbang'] not in (('PARTAI','DUA_KALI','SEKALI') if version>=2 else ('PARTAI',)):raise ValueError('Tiket berbeda')
     if t['cara_timbang']!='PARTAI' and t['arah']!='BEBAS':raise ValueError('Truk di luar cakupan')
     for k in ('jumlah_karung','jumlah_revisi'):
         if type(t[k]) is not int:raise ValueError('Jumlah berbeda')
@@ -96,11 +103,17 @@ def codec(j,ident,version=1):
                 if field=='ulang' and type(row[field]) is not bool:raise ValueError('Penanda cetak berbeda')
                 if field not in ('urutan','jumlah_karung','revisi','ulang') and not field.endswith('_kg') and row[field] is not None and not isinstance(row[field],str):raise ValueError('Teks rincian berbeda')
             if 'waktu' in row:row['waktu']=stamp(row['waktu'])
+    if version==3 and t['pemeriksaan'] is not None:
+        p=t['pemeriksaan']
+        if not isinstance(p,dict) or set(p)!=set(PEMERIKSAAN) or type(p['id']) is not int or p['id']<=0 or p['status']!='SELESAI' or t['arah']!='BEBAS' or t['status_tiket']!='SELESAI':raise ValueError('Pemeriksaan di luar cakupan')
+        if any(p[k] is not None and not isinstance(p[k],str) for k in PEMERIKSAAN if k!='id'):raise ValueError('Teks pemeriksaan berbeda')
+        p['ditutup_pada']=stamp(p['ditutup_pada'])
     return j
 
 async def rust(ident,actor,version=1):
     rr=riwayat_rust
-    if (version==2 and os.getenv('TERAFLOW_RUST_DETAIL_TRUK','1')!='1'):return None
+    if version==3 and os.getenv('TERAFLOW_RUST_DETAIL_PEMERIKSAAN','1')!='1':return None
+    if (version>=2 and os.getenv('TERAFLOW_RUST_DETAIL_TRUK','1')!='1'):return None
     if os.getenv('TERAFLOW_RUST_DETAIL','1')!='1' or not sumber_cocok() or not rr._aktif() or rr._KLIEN is None or rr._KUNCI is None or rr._PROSES is None or rr._PROSES.returncode is not None:return None
     from hmu_identitas.ruang_data import klaim_sesi
     claims=klaim_sesi()
