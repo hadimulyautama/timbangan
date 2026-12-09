@@ -24,3 +24,7 @@ a{color:var(--bs-primary)}button,a,input,select{touch-action:manipulation}button
 @media(max-width:575px){.detail-card{padding:1rem;} .detail-metrics{grid-template-columns:1fr 1fr;} .detail-metrics>div:first-child {grid-column:1/-1;} .detail-controls>div{width:100%;} .detail-controls .btn{flex:1 1 40%;} .detail-table td{font-size:.9rem;}}
 
 #pemeriksaan {scroll-margin-top:5rem;}
+
+.rekap-filters{display:flex;flex-wrap:wrap;gap:1rem;align-items:end}.rekap-filters>div{flex:1 1 12rem;min-width:0}.rekap-records{display:grid;gap:1rem}.rekap-records .detail-card{margin:0}.rekap-records .ticket-head{gap:.75rem;flex-wrap:wrap}.rekap-records .badge{white-space:normal;text-align:left;max-width:100%}.rekap-records h3{font-size:1rem;overflow-wrap:anywhere}.rekap-page .detail-rows strong{white-space:nowrap}@media(max-width:767px){.rekap-page .detail-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.rekap-page .detail-metrics span{font-size:.85rem}.rekap-page .detail-rows>div{gap:.5rem;flex-wrap:wrap}}
+// Report title/actions must wrap with narrow screens or wider system fonts.
+.rekap-page>.ticket-head{flex-wrap:wrap}.rekap-page>.ticket-head>div{flex:1 1 13rem;min-width:0}

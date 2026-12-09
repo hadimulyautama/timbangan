@@ -15,3 +15,5 @@ backend/target
 
 # Fixture konsumen berjalan di runner, tidak masuk image aplikasi.
 scripts/rust_detail_pengiriman
+
+scripts/rust_rekap/
