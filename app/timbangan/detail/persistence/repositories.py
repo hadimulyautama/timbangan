@@ -3,7 +3,8 @@ from . import dao
 class Detail:
     def __init__(self,actor,version=1):
         self.actor=actor
-        self.version=1 if version==2 and os.getenv('TERAFLOW_REACT_DETAIL_TRUK','1')!='1' else version
+        self.version=2 if version==3 and os.getenv('TERAFLOW_REACT_DETAIL_PEMERIKSAAN','1')!='1' else version
+        if self.version>=2 and os.getenv('TERAFLOW_REACT_DETAIL_TRUK','1')!='1':self.version=1
     async def metadata(self):return await dao.metadata()
     async def baca(self,ident):
         # A future Native domain change may require fields not in this DTO.

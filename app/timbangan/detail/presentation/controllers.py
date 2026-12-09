@@ -22,6 +22,11 @@ async def baca(request:Request,actor,ident,repo,policy,version=1):
         data={'contract':version,'scope':stamp,**raw,'native_href':native,'back_href':back,'actions':[]}
         if raw['state']=='detail':
             t=data['ticket']
+            if version==3:
+                t.setdefault('pemeriksaan',None)
+                if t['pemeriksaan'] is not None:
+                    from app.timbangan.routes.transaksi import KATEGORI_HASIL
+                    p=t['pemeriksaan'];p['kategori_label']=KATEGORI_HASIL.get(p['kategori_hasil'],p['kategori_hasil'] or 'Belum tercatat')
             if t['status_tiket']=='TERBUKA' and t['status_transaksi']=='AKTIF':
                 partai=t['cara_timbang']=='PARTAI'
                 data['actions'].append({'label':'Lanjutkan partai' if partai else 'Lanjutkan timbang kedua','href':f"/timbangan/{'partai' if partai else 'tiket'}/{ident}?"+urlencode({'kembali':back})})

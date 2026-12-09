@@ -7,8 +7,8 @@ import {DetailApp} from './DetailApp';
 vi.mock('../antrean/legacyWork',()=>({requiresNative:()=>Promise.resolve(false)}));
 let client:QueryClient;let fail=false;let expired=false;let finish:((r:Response)=>void)|undefined;let slow=false;
 const context={contract:1,scope:'actor-a',akun:'1',versi:'135',nama:'Operator Sintetis',peran:'Petugas Timbang',zona:'Asia/Jakarta',navigasi:[]};
-const ticket={id:5,kode:'UJI-PARTAI',pihak:'Pihak sintetis',jenis:'Jenis dinamis',jenis_kode:'BEBAS',cara_timbang:'PARTAI',status_tiket:'TERBUKA',status_transaksi:'AKTIF',timbang1_kg:'0.010',timbang2_kg:null,berat_barang_kg:null,jumlah_revisi:2,jumlah_karung:0,langkah:[{urutan:1,berat_kg:'0.010',waktu:'2026-12-08T03:00:00+00:00',catatan:'<script>fixture</script>'}],muatan:[],cetak:[],catatan:'Baris satu\nBaris dua',timbang1_waktu:'2026-12-08T03:00:00+00:00'};
-const payload={contract:2,scope:'actor-a',state:'detail',ticket,back_href:'/timbangan/tiket?tab=partai&halaman=2&batas=50&posisi=5',native_href:'/timbangan/transaksi/5?mode=native',actions:[{label:'Lanjutkan partai',href:'/timbangan/partai/5'},{label:'Koreksi',href:'/timbangan/transaksi/5/koreksi'}]};
+const ticket={id:5,kode:'UJI-PARTAI',pihak:'Pihak sintetis',jenis:'Jenis dinamis',jenis_kode:'BEBAS',cara_timbang:'PARTAI',status_tiket:'TERBUKA',status_transaksi:'AKTIF',timbang1_kg:'0.010',timbang2_kg:null,berat_barang_kg:null,jumlah_revisi:2,jumlah_karung:0,langkah:[{urutan:1,berat_kg:'0.010',waktu:'2026-12-08T03:00:00+00:00',catatan:'<script>fixture</script>'}],muatan:[],cetak:[],pemeriksaan:null,catatan:'Baris satu\nBaris dua',timbang1_waktu:'2026-12-08T03:00:00+00:00'};
+const payload={contract:3,scope:'actor-a',state:'detail',ticket,back_href:'/timbangan/tiket?tab=partai&halaman=2&batas=50&posisi=5',native_href:'/timbangan/transaksi/5?mode=native',actions:[{label:'Lanjutkan partai',href:'/timbangan/partai/5'},{label:'Koreksi',href:'/timbangan/transaksi/5/koreksi'}]};
 const response=(j:unknown,status=200)=>new Response(JSON.stringify(j),{status,headers:{'Content-Type':'application/json'}});
 function start(){client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}});render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/transaksi/5?kembali=%2Ftimbangan%2Ftiket%3Ftab%3Dpartai']}><Routes><Route path="/transaksi/:id" element={<DetailApp/>}/></Routes></MemoryRouter></QueryClientProvider>);}
 beforeEach(()=>{fail=false;expired=false;slow=false;finish=undefined;Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});vi.stubGlobal('fetch',vi.fn(async(raw:string)=>{
@@ -61,4 +61,14 @@ it('shows both exact truck readings after completion while keeping stored result
  const truck={...payload,ticket:{...ticket,cara_timbang:'DUA_KALI',status_tiket:'SELESAI',timbang1_kg:'15000.125',timbang2_kg:'5000.010',timbang2_waktu:'2026-12-08T04:00:00+00:00',berat_barang_kg:'9999.865',total_tara_kg:'0.250',langkah:[]}};
  vi.stubGlobal('fetch',vi.fn(async(raw:string)=>response(new URL(raw,'http://uji').pathname.endsWith('/konteks')?context:truck)));
  start();await screen.findAllByText('2 kali');expect(screen.getByText('5.000,01 kg')).toBeVisible();expect(screen.getAllByText('9.999,87 kg')).toHaveLength(2);
+});
+
+it('reads completed inspection without a closing form, business recalculation or internal steps',async()=>{
+ const exam={id:7,status:'SELESAI',kategori_hasil:'PERLU_TINDAK_LANJUT',kategori_label:'Perlu tindak lanjut manajemen',catatan_resolusi:'Temuan <script>contoh</script>\nBaris kedua',ditutup_pada:'2026-12-09T04:00:00+00:00',dilaporkan_ke:'Penanggung jawab sintetis'};
+ vi.stubGlobal('fetch',vi.fn(async(raw:string)=>new URL(raw,'http://uji').pathname.endsWith('/konteks')?response(context):response({...payload,ticket:{...ticket,status_tiket:'SELESAI',cara_timbang:'DUA_KALI',timbang1_kg:'15000.125',timbang2_kg:'5000.010',berat_barang_kg:'9999.865',pemeriksaan:exam},actions:[]})));
+ start();expect(await screen.findByRole('heading',{name:'Pemeriksaan selesai'})).toBeVisible();
+ expect(screen.getByText('Perlu tindak lanjut manajemen')).toBeVisible();expect(screen.getByText(/Temuan <script>contoh/)).toBeVisible();
+ expect(screen.getByRole('link',{name:'Lihat lembar pemeriksaan lama'})).toHaveAttribute('href','/timbangan/transaksi/5?mode=native#pemeriksaan');
+ expect(document.querySelector('main script')).toBeNull();expect(screen.queryByRole('button',{name:'Tutup pemeriksaan'})).not.toBeInTheDocument();expect(document.querySelector('form')).toBeNull();
+ expect(screen.getAllByText('9.999,87 kg').length).toBeGreaterThan(0);
 });

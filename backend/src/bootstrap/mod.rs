@@ -34,6 +34,7 @@ pub fn configure() -> ApplicationBuilder {
                 route.get("/v1/antrean/partai", antrean);
                 route.get("/v1/detail", detail);
                 route.get("/v2/detail", detail_v2);
+                route.get("/v3/detail", detail_v3);
                 route.get("/riwayat", riwayat::index);
                 route.get("/v1/acuan", acuan::index);
                 route.get("/v1/acuan/readiness", acuan::kesiapan);
@@ -68,4 +69,11 @@ async fn detail_v2(request: Request) -> Response {
         crate::persistence::repositories::detail::PostgresV2,
     );
     crate::presentation::endpoints::detail::baca_v2(request, &use_case).await
+}
+
+async fn detail_v3(request: Request) -> Response {
+    let use_case = crate::business::use_cases::detail::Detail(
+        crate::persistence::repositories::detail::PostgresV3,
+    );
+    crate::presentation::endpoints::detail::baca_v3(request, &use_case).await
 }
