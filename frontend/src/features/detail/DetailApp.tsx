@@ -32,12 +32,13 @@ export function DetailApp(){
  useEffect(()=>{document.documentElement.dataset.bsTheme=dark?'dark':'light';try{localStorage.setItem('pd.tema.timbang',dark?'dark':'light');}catch{}},[dark]);
  useEffect(()=>{if(context.data?.versi&&'serviceWorker' in navigator)void navigator.serviceWorker.register('/timbangan/sw.js?v='+encodeURIComponent(context.data.versi),{scope:'/timbangan/'}).catch(()=>{});},[context.data?.versi]);
  const t=data?.ticket;const error=context.error||(authorized?detail.error:null);const nav=context.data?.navigasi||[];
- const navigation=<Nav className="flex-column" aria-label="Navigasi utama">{nav.map(n=><Nav.Link key={n.href} href={n.href}>{n.label}</Nav.Link>)}</Nav>;
+ const activePath=(data?.back_href||'/timbangan/transaksi').split('?')[0];
+ const navigation=<Nav className="flex-column" aria-label="Navigasi utama">{nav.map(n=><Nav.Link key={n.href} href={n.href} active={n.href===activePath} aria-current={n.href===activePath?'page':undefined}>{n.label}</Nav.Link>)}</Nav>;
  const session=error instanceof ApiError&&[401,403,409].includes(error.status);
  return <div className="app-shell">
   <aside className="desktop-nav"><span className="brand">TeraFlow</span>{navigation}<div className="account">{context.data?.nama}<small>{context.data?.peran}</small></div></aside>
   <header className="topbar"><Button className="mobile-menu" variant="outline-secondary" aria-label="Buka menu" onClick={()=>setMenu(true)}>☰</Button><span>TeraFlow · Detail Tiket</span><Button variant="outline-secondary" aria-label={dark?'Gunakan tema terang':'Gunakan tema gelap'} onClick={()=>setDark(!dark)}>{dark?'☀':'☾'}</Button></header>
-  <Offcanvas show={menu} onHide={()=>setMenu(false)}><Offcanvas.Header closeButton><Offcanvas.Title>TeraFlow</Offcanvas.Title></Offcanvas.Header><Offcanvas.Body><Nav className="flex-column">{nav.filter(n=>n.label==='Pengaturan').map(n=><Nav.Link key={n.href} href={n.href}>{n.label}</Nav.Link>)}</Nav></Offcanvas.Body></Offcanvas>
+  <Offcanvas show={menu} onHide={()=>setMenu(false)}><Offcanvas.Header closeButton><Offcanvas.Title>TeraFlow</Offcanvas.Title></Offcanvas.Header><Offcanvas.Body><Nav className="flex-column">{nav.filter(n=>n.label==='Pengaturan').map(n=><Nav.Link key={n.href} href={n.href}>{n.label}</Nav.Link>)}</Nav><p className="mt-4">{context.data?.nama}</p></Offcanvas.Body></Offcanvas>
   <main id="main" className="detail-page"><h1 ref={title} tabIndex={-1}>Detail Tiket</h1>
    {error?<Alert variant="warning" role="alert"><p>{error.message}</p>{session?<a href={'/timbangan/masuk?next='+encodeURIComponent(location.pathname+location.search)}>Periksa sesi</a>:<><Button onClick={()=>context.isError?void context.refetch():void detail.refetch()}>Coba lagi</Button><a className="btn btn-link" href={nativeAddress()}>Buka rincian lama</a></>}</Alert>:!t?<section className="loading" aria-busy="true"><Spinner size="sm"/> Memuat rincian tiket…</section>:<>
     <div className="detail-controls"><a href={data.back_href} aria-label="Kembali">← Kembali</a><div>{data.actions.map(a=><a className="btn btn-outline-primary" key={a.label} href={a.href}>{a.label}</a>)}</div></div>
@@ -55,7 +56,7 @@ export function DetailApp(){
     </section>
     {!!t.cetak.length&&<section className="detail-card"><h2>Riwayat cetak</h2><ul>{t.cetak.map((c,i)=><li key={i}>{c.urutan} · {c.format} · revisi {c.revisi} · {time(c.waktu,context.data?.zona)}{c.ulang?' · Cetak ulang':''}{c.alasan&&<span className="d-block">{c.alasan}</span>}</li>)}</ul></section>}
    </>}
-  </main><nav className="bottom-nav" aria-label="Navigasi ponsel">{nav.filter(n=>n.label!=='Pengaturan').map(n=><a key={n.href} href={n.href}>{n.label}</a>)}</nav>
+  </main><nav className="bottom-nav" aria-label="Navigasi ponsel">{nav.filter(n=>n.label!=='Pengaturan').map(n=><a key={n.href} href={n.href} aria-current={n.href===activePath?'page':undefined}>{n.label}</a>)}</nav>
  </div>;
 }
 function time(v:string|null|undefined,zone='Asia/Jakarta'){if(!v)return '—';return new Intl.DateTimeFormat('id-ID',{timeZone:zone,dateStyle:'medium',timeStyle:'short'}).format(new Date(v));}

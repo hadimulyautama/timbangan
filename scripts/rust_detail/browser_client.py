@@ -41,10 +41,30 @@ async def main():
     await page.goto(cfg['origin']+f'/timbangan/transaksi/{ident}?kembali='+quote(back,safe=''),wait_until='domcontentloaded');await ready();await page.reload(wait_until='domcontentloaded');await ready();await layout()
     await control('fail');await page.reload(wait_until='domcontentloaded');await page.get_by_text('Jaringan fixture terputus',exact=True).wait_for()
     assert not await page.locator('[data-detail-ticket]').count();await page.get_by_role('button',name='Coba lagi',exact=True).click();await ready()
+    await page.screenshot(path=str(root/'evidence'/f'detail-open-{sys.argv[1]}-{width}.png'),full_page=True)
+    await page.goto(cfg['origin']+f"/timbangan/transaksi/{cfg['ids']['finished']}",wait_until='domcontentloaded');await ready();await layout()
+    await page.screenshot(path=str(root/'evidence'/f'detail-finished-{sys.argv[1]}-{width}.png'),full_page=True)
+    await page.goto(cfg['origin']+f"/timbangan/transaksi/{cfg['ids']['many']}",wait_until='domcontentloaded');await ready()
+    assert await page.locator('.detail-table tbody tr').count()==100,'Every stored scale step must remain available'
+    await layout()
     # Complex details use the whole Native page, not a partial React record.
     await page.goto(cfg['origin']+f"/timbangan/transaksi/{cfg['ids']['inspection']}",wait_until='domcontentloaded');await page.wait_for_url('**mode=native**');assert not await page.locator('[data-detail-ticket]').count()
+    # Create only a disposable Native browser draft via its actual form, never
+    # a database/browser payload in production. React must leave it untouched.
+    await page.goto(cfg['origin']+'/timbangan/partai/GABAH_BASAH/baru',wait_until='domcontentloaded')
+    await page.wait_for_function('window.timbanganLuring?.siap()')
+    await page.locator('[name=berat_kg]').fill('84,75');await page.locator('[name=jumlah_karung]').fill('2')
+    await page.wait_for_function("async()=> (await window.timbanganLuring.draf()).some(d=>d.data.some(p=>p[1]==='84,75'))")
+    draft=await page.evaluate('async()=>JSON.stringify(await window.timbanganLuring.draf())')
+    await page.goto(cfg['origin']+f'/timbangan/transaksi/{ident}',wait_until='domcontentloaded');await page.wait_for_url('**mode=native**')
+    await page.wait_for_function('window.timbanganLuring?.siap()')
+    assert draft==await page.evaluate('async()=>JSON.stringify(await window.timbanganLuring.draf())')
+    await page.goto(cfg['origin']+'/timbangan/tiket?tab=partai&mode=native',wait_until='domcontentloaded')
+    await page.get_by_role('link',name='Pulihkan draf',exact=False).first.click()
+    assert await page.locator('[name=berat_kg]').first.input_value()=='84,75'
+    await ctx.clear_cookies();await page.reload(wait_until='domcontentloaded');assert '/masuk' in page.url
     assert not errors,errors;assert not writes,writes
-    out.append(dict(width=width,shell_ms_one_sample=shell_ms,data_ms_delayed_one_sample=data_ms,back_reload=True,retry=True,native_editor=True,no_writes=True,overflow=False))
+    out.append(dict(width=width,shell_ms_one_sample=shell_ms,data_ms_delayed_one_sample=data_ms,back_reload=True,retry=True,native_editor=True,no_writes=True,overflow=False,all_100_steps=True,native_draft_preserved_and_restored=True,expired_no_data=True))
     await ctx.close()
   finally:await browser.close()
  for s in list(sockets):s.close()

@@ -122,3 +122,10 @@ async def test_source_gate_and_rpc_codec():
         assert kembali(value)=='/timbangan/transaksi'
     back='/timbangan/transaksi?q=Pihak+Uji&batas=50&halaman=2&posisi=1'
     assert kembali(back)==back
+
+async def test_future_domain_source_uses_whole_native_page(klien,monkeypatch):
+    await benih(0,1);await login(klien,'budi')
+    monkeypatch.setattr(dao,'sumber_cocok',lambda:False)
+    j=(await klien.get(API+'?id=1')).json()
+    assert j['state']=='native' and j['ticket'] is None and j['actions']==[]
+    r=await klien.get(j['native_href']);assert r.status_code==200 and 'data-tindakan-sumber' in r.text

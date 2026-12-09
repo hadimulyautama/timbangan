@@ -4,7 +4,7 @@ Status: kandidat, belum dirilis. Basis #36 c782f05.
 
 ## Keputusan
 
-Migrasikan hanya pembacaan rincian `/timbangan/transaksi/{id}` untuk Partai
+Migrasikan hanya pembacaan rincian `/timbangan/transaksi/{id}` untuk Partai MASUK/BEBAS
 tanpa snapshot integrasi, lintasan transfer, pengiriman PK atau pemeriksaan.
 Rincian kompleks tetap halaman Native lengkap; halaman baru tidak meniru
 integrasi yang belum dipindahkan. URL editor `/partai/{id}`, timbang kedua,

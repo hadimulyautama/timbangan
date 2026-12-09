@@ -24,7 +24,8 @@ _SOURCE_HASHES={'service.py': 'b5e383a3ab1ea246b3ada1b715c1f0487c365646a2ead57e4
 @lru_cache(maxsize=1)
 def sumber_cocok():
     root=Path(__file__).resolve().parents[2]
-    return bool(_SOURCE_HASHES) and all(hashlib.sha256((root/k).read_bytes()).hexdigest()==v for k,v in _SOURCE_HASHES.items())
+    try:return bool(_SOURCE_HASHES) and all(hashlib.sha256((root/k).read_bytes()).hexdigest()==v for k,v in _SOURCE_HASHES.items())
+    except OSError:return False
 
 def stamp(v):
     if v is None:return None
