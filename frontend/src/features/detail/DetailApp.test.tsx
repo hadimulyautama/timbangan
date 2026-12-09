@@ -26,7 +26,7 @@ it('keeps shell while pending, then shows exact kg, steps, escaped notes and old
  expect(screen.getAllByText('0,01 kg')).toHaveLength(2);expect(screen.getByText('<script>fixture</script>')).toBeVisible();
  expect(document.querySelector('main script')).toBeNull();expect(screen.getByRole('link',{name:'Koreksi'})).toHaveAttribute('href','/timbangan/transaksi/5/koreksi');
  expect(screen.getByRole('link',{name:'Kembali'})).toHaveAttribute('href',payload.back_href);
- expect(document.querySelector('form')).toBeNull();
+ expect(document.querySelector('form')).toBeNull();expect(screen.queryByText('Jumlah karung')).toBeNull();
 });
 it('retries a failed read without invented empty or zero values',async()=>{
  fail=true;start();await screen.findByText('Jaringan fixture terputus');expect(screen.queryByText('0,00 kg')).toBeNull();

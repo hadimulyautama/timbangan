@@ -129,3 +129,23 @@ async def test_future_domain_source_uses_whole_native_page(klien,monkeypatch):
     j=(await klien.get(API+'?id=1')).json()
     assert j['state']=='native' and j['ticket'] is None and j['actions']==[]
     r=await klien.get(j['native_href']);assert r.status_code==200 and 'data-tindakan-sumber' in r.text
+
+async def test_read_after_native_append_and_close_keeps_official_numbers(klien):
+    await login(klien,'budi')
+    async with database.SessionLocal() as db:
+        actor=await db.scalar(select(TimbanganAkun).where(TimbanganAkun.username=='budi'))
+        t=await service.simpan_timbang_pertama(db,akun=actor,data=service.InputTimbang(kode='DETAIL-FRESH-UJI',supplier_id=1,arah='BEBAS',jenis_kode='BEBAS',cara_timbang='PARTAI',berat_kg=50.125,muatan=[service.InputMuatan(jenis_kode='BEBAS',jumlah_karung=1,tara_per_karung_kg=0.1234,berat_acuan_kg=50.135)]))
+        ident=t.id
+    before=(await klien.get(API,params={'id':ident})).json()['ticket'];assert before['timbang1_kg']=='50.125'
+    async with database.SessionLocal() as db:
+        actor=await db.scalar(select(TimbanganAkun).where(TimbanganAkun.username=='budi'))
+        await service.tambah_penimbangan(db,akun=actor,kode='DETAIL-FRESH-UJI',berat_kg=0.01,kunci='detail-fixture-append')
+    appended=(await klien.get(API,params={'id':ident})).json()['ticket']
+    assert appended['timbang1_kg']=='50.135' and len(appended['langkah'])==2 and appended['berat_barang_kg'] is None
+    async with database.SessionLocal() as db:
+        actor=await db.scalar(select(TimbanganAkun).where(TimbanganAkun.username=='budi'))
+        t=await service.selesaikan_partai(db,akun=actor,kode='DETAIL-FRESH-UJI',jumlah_karung=1)
+        official=dao.serialize(t,'Pihak sintetis',[])
+    after=(await klien.get(API,params={'id':ident})).json()['ticket']
+    for key in dao.WEIGHTS:assert after[key]==official[key]
+    assert after['status_tiket']=='SELESAI' and after['jumlah_karung']==1

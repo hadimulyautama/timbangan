@@ -27,8 +27,8 @@ async def main():
     await page.goto(cfg['origin']+'/timbangan/tiket?tab=partai&q=DETAIL-tf_a-open',wait_until='domcontentloaded');await page.wait_for_selector('.ticket')
     await page.locator('.ticket').click();await page.wait_for_url('**/partai/**')
     await control('delay');t0=time.perf_counter();await page.get_by_role('link',name='Detail tiket',exact=True).click()
-    await page.wait_for_selector('h1');shell_ms=(time.perf_counter()-t0)*1000
-    assert await page.get_by_role('heading',name='Detail Tiket',exact=True).is_visible()
+    await page.get_by_role('heading',name='Detail Tiket',exact=True).wait_for();shell_ms=(time.perf_counter()-t0)*1000
+    assert not await page.locator('[data-detail-ticket]').count(),'Detail data must follow the shell while API is delayed'
     await ready();data_ms=(time.perf_counter()-t0)*1000;await layout()
     assert '50,14 kg' in await page.locator('main').inner_text() and '0,01 kg' in await page.locator('main').inner_text()
     assert not await page.locator('main script').count()
@@ -66,6 +66,12 @@ async def main():
     assert not errors,errors;assert not writes,writes
     out.append(dict(width=width,shell_ms_one_sample=shell_ms,data_ms_delayed_one_sample=data_ms,back_reload=True,retry=True,native_editor=True,no_writes=True,overflow=False,all_100_steps=True,native_draft_preserved_and_restored=True,expired_no_data=True))
     await ctx.close()
+  except Exception:
+   if 'page' in locals():
+    await page.screenshot(path=str(root/'evidence'/('detail-failure-'+sys.argv[1]+'.png')),full_page=True)
+    (root/'evidence'/('detail-failure-'+sys.argv[1]+'.html')).write_text(await page.content())
+    (root/'evidence'/('detail-failure-'+sys.argv[1]+'.json')).write_text(json.dumps(dict(width=width,url=page.url,pageerrors=errors,writes=writes)))
+   raise
   finally:await browser.close()
  for s in list(sockets):s.close()
  proxy.close();await proxy.wait_closed();(root/'evidence'/('detail-browser-'+sys.argv[1]+'.json')).write_text(json.dumps(dict(profiles=out,physical_safari=False),indent=2));print(sys.argv[1],len(out),'detail browser profiles PASS',flush=True)
