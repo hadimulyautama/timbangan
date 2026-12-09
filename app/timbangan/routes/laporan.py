@@ -55,6 +55,9 @@ async def laporan(
     akun: TimbanganAkun = Depends(butuh_admin),
     db: AsyncSession = Depends(get_db),
 ):
+    from app.timbangan.rekap.presentation import controllers as rekap_ui
+    if request.query_params.get("tab", "rekap") not in ("pemeriksaan", "pemantauan") and request.query_params.get("mode") != "native" and rekap_ui.siap():
+        return rekap_ui.shell(request)
     return await _halaman(request, db)
 
 

@@ -1,0 +1,597 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TeraFlow Rekap read API",
+    "version": "1.0.0",
+    "description": "Admin-only aggregate and canonical paginated control-status records. Period and all-date counts are separate. Native CSV and all writers unchanged. No atomic snapshot across separate requests."
+  },
+  "paths": {
+    "/timbangan/api/v1/rekap/konteks": {
+      "get": {
+        "operationId": "context",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Authorized current report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Context"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Admin access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Session scope changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid paging",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Read unavailable; never a zero summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/timbangan/api/v1/rekap": {
+      "get": {
+        "operationId": "report",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "dari",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Malformed dates reset both bounds to canonical 31-day defaults; reversed valid ranges remain empty."
+          },
+          {
+            "in": "query",
+            "name": "sampai",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Malformed dates reset both bounds to canonical 31-day defaults; reversed valid ranges remain empty."
+          },
+          {
+            "in": "header",
+            "name": "X-TeraFlow-Scope",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized current report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Admin access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Session scope changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid paging",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Read unavailable; never a zero summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/timbangan/api/v1/rekap/selisih": {
+      "get": {
+        "operationId": "page",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "dari",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Malformed dates reset both bounds to canonical 31-day defaults; reversed valid ranges remain empty."
+          },
+          {
+            "in": "query",
+            "name": "sampai",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Malformed dates reset both bounds to canonical 31-day defaults; reversed valid ranges remain empty."
+          },
+          {
+            "in": "header",
+            "name": "X-TeraFlow-Scope",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "halaman",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "batas",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                10,
+                20,
+                50,
+                100
+              ],
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized current report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Admin access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Session scope changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid paging",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Read unavailable; never a zero summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "Session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "timbangan_sesi"
+      }
+    },
+    "schemas": {
+      "Navigation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "href": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "href",
+          "label"
+        ]
+      },
+      "Context": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "contract": {
+            "const": 1
+          },
+          "scope": {
+            "type": "string"
+          },
+          "nama": {
+            "type": "string"
+          },
+          "peran": {
+            "type": "string"
+          },
+          "zona": {
+            "type": "string"
+          },
+          "navigasi": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Navigation"
+            }
+          },
+          "versi": {
+            "type": "string"
+          },
+          "akun": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/Period"
+          }
+        },
+        "required": [
+          "contract",
+          "scope",
+          "nama",
+          "peran",
+          "zona",
+          "navigasi",
+          "versi",
+          "akun",
+          "defaults"
+        ]
+      },
+      "Period": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "dari": {
+            "type": "string",
+            "format": "date"
+          },
+          "sampai": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "required": [
+          "dari",
+          "sampai"
+        ]
+      },
+      "Summary": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jumlah": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tiket_terbuka": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "perlu_periksa": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pemeriksaan_terbuka": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "jumlah_pemeriksaan_terbuka": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "masuk_kg": {
+            "type": "string",
+            "pattern": "^-?[0-9]+\\.[0-9]{3}$"
+          },
+          "keluar_kg": {
+            "type": "string",
+            "pattern": "^-?[0-9]+\\.[0-9]{3}$"
+          },
+          "total_barang_kg": {
+            "type": "string",
+            "pattern": "^-?[0-9]+\\.[0-9]{3}$"
+          },
+          "total_selisih_kg": {
+            "type": "string",
+            "pattern": "^-?[0-9]+\\.[0-9]{3}$"
+          }
+        },
+        "required": [
+          "jumlah",
+          "tiket_terbuka",
+          "perlu_periksa",
+          "pemeriksaan_terbuka",
+          "jumlah_pemeriksaan_terbuka",
+          "masuk_kg",
+          "keluar_kg",
+          "total_barang_kg",
+          "total_selisih_kg"
+        ]
+      },
+      "Record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "kode": {
+            "type": "string"
+          },
+          "pihak": {
+            "type": "string"
+          },
+          "tanggal": {
+            "type": "string",
+            "format": "date"
+          },
+          "nomor_polisi": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "jenis": {
+            "type": "string"
+          },
+          "status_kontrol": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status_label": {
+            "type": "string"
+          },
+          "selisih_kg": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^-?[0-9]+\\.[0-9]{3}$"
+          },
+          "pemeriksaan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kode",
+          "pihak",
+          "tanggal",
+          "nomor_polisi",
+          "jenis",
+          "status_kontrol",
+          "status_label",
+          "selisih_kg",
+          "pemeriksaan"
+        ]
+      },
+      "Report": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "contract": {
+            "const": 1
+          },
+          "scope": {
+            "type": "string"
+          },
+          "filter": {
+            "$ref": "#/components/schemas/Period"
+          },
+          "ringkasan": {
+            "$ref": "#/components/schemas/Summary"
+          }
+        },
+        "required": [
+          "contract",
+          "scope",
+          "filter",
+          "ringkasan"
+        ]
+      },
+      "Page": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "contract": {
+            "const": 1
+          },
+          "scope": {
+            "type": "string"
+          },
+          "filter": {
+            "$ref": "#/components/schemas/Period"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "halaman": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "ukuran": {
+            "type": "integer",
+            "enum": [
+              10,
+              20,
+              50,
+              100
+            ]
+          },
+          "baris": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/Record"
+            }
+          }
+        },
+        "required": [
+          "contract",
+          "scope",
+          "filter",
+          "total",
+          "halaman",
+          "ukuran",
+          "baris"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ]
+      }
+    }
+  }
+}

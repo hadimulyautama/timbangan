@@ -183,6 +183,16 @@ pub(crate) fn bukti<T: serde::de::DeserializeOwned>(
     Ok(proof.params)
 }
 
+// Existing readers keep their role contract. Rekap additionally requires the
+// ADMIN/SUPERADMIN role from the already verified signed proof.
+pub(crate) fn bukti_admin<T:serde::de::DeserializeOwned>(request:&Request,path:&str)->Result<T,StatusCode>{
+    let params=bukti(request,path)?;
+    let raw=URL_SAFE_NO_PAD.decode(request.header("x-riwayat-proof").ok_or(StatusCode::FORBIDDEN)?).map_err(|_|StatusCode::FORBIDDEN)?;
+    let signed:serde_json::Value=serde_json::from_slice(&raw).map_err(|_|StatusCode::FORBIDDEN)?;
+    if !matches!(signed.get("role").and_then(|v|v.as_str()),Some("ADMIN"|"SUPERADMIN")){return Err(StatusCode::FORBIDDEN);}
+    Ok(params)
+}
+
 macro_rules! filter_sql {
     ($awal:literal,$akhir:literal) => {concat!($awal,r#"
  WHERE t.tanggal >= $1::text::date AND t.tanggal <= $2::text::date
