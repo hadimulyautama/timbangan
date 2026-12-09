@@ -65,3 +65,23 @@ def test_identitas_tidak_memakai_id_profil_atau_versi_buatan(monkeypatch,kind):
     value=dari_sesi(request,profile)
     if kind=='shared':assert value==IdentitasStatus(17,4)
     else:assert value is None
+
+
+@pytest.mark.asyncio
+async def test_absolute_deadline_bounds_trickling_body_without_implicit_retry():
+    import asyncio,time
+    calls=[]
+    class Trickle(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            for _ in range(5):
+                await asyncio.sleep(.65)
+                yield b' '
+    def handle(request):
+        calls.append(request)
+        return httpx.Response(200,stream=Trickle())
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handle),base_url='http://fixture',trust_env=False) as c:
+        repo=StatusPengiriman(c,token='fixture',company_id=41,ruang_id='fixture41')
+        start=time.monotonic()
+        with pytest.raises(StatusTakTersedia):await repo.baca(7,IdentitasStatus(17,4))
+        assert 1.8<time.monotonic()-start<2.8
+    assert len(calls)==1

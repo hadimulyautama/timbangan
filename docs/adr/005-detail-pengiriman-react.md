@@ -36,8 +36,9 @@ Header pemilik menggunakan `produksi_akun.id` dan versi dari cookie sesi
 bersama yang telah ditandatangani/divalidasi, bukan id/versi profil lokal.
 Sesi legacy yang tidak terikat tidak memperoleh kredensial buatan; halaman
 Native dipertahankan. Setting API/token existing dipakai tanpa konfigurasi
-produksi baru. GET pemilik dibatasi dua detik dan 1 MiB, tanpa redirect,
-proxy lingkungan atau retry otomatis. Tidak ada cache status lintas sesi.
+produksi baru. GET pemilik dibatasi deadline total dua detik dan 1 MiB, tanpa redirect,
+proxy lingkungan atau retry otomatis. Tidak ada cache status lintas sesi. Uji respons yang menetes sedikit demi sedikit
+membuktikan deadline total, bukan hanya timeout tiap potongan jaringan.
 
 401/403 pemilik menghasilkan `forbidden`; timeout/gagal/kontrak rusak
 menghasilkan `unavailable`; status `tidak_pasti` tetap berbeda dari `belum`.
@@ -63,7 +64,7 @@ Tiket terbuka, batal, PK, transfer dan pemeriksaan tetap di layar lama.
 
 ## Bukti lokal dan batas
 
-- 47 tes konsumen/identitas/codec/versi/health dan 41 regresi Detail serta
+- 48 tes konsumen/identitas/codec/versi/health dan 41 regresi Detail serta
   pengiriman Native lulus, 0 skip; 27 tes frontend lulus, tipe/build lulus.
 - Rust library existing 6 tes lulus; binary native untuk fixture terbangun.
 - Entry point autentikasi nyata → Rust TF → HTTP pemilik → auth/PG/Rust PF
@@ -84,8 +85,8 @@ varian, satu pembaca, urutan ABBA dua kali dengan 25 sampel per blok:
 
 | Jalur | p50 ms | p95 ms | p99 ms | ORM gateway | Semua statement PG, trace terpisah |
 |---|---:|---:|---:|---:|---:|
-| Native HTML | 15,11 | 16,74 | 17,20 | 29 | 32 |
-| Probe v3 + JSON Pengiriman/status | 41,87 | 48,35 | 52,03 | 22 | 74 |
+| Native HTML | 15,45 | 19,08 | 24,48 | 29 | 32 |
+| Probe v3 + JSON Pengiriman/status | 41,84 | 49,89 | 90,12 | 22 | 74 |
 
 Payload berbeda: HTML 28.538 byte vs dua JSON 4.782 byte; aset React dan
 render browser tidak termasuk. Statement PG termasuk batas transaksi dan

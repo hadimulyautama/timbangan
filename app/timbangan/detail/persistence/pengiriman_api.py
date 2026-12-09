@@ -1,5 +1,6 @@
 """Adapter GET ke pemilik PadiFlow; tidak memakai SQL atau endpoint penulis."""
 import json
+import asyncio
 import httpx
 from ..business.status_pengiriman import IdentitasStatus,StatusDilarang,StatusTakTersedia,baca_payload
 
@@ -16,15 +17,16 @@ class StatusPengiriman:
         headers={'X-Internal-Token':self._token,'X-HMU-Company':str(self._company),'X-HMU-Ruang':self._ruang,'X-Operator-Akun':str(identitas.akun_bersama_id),'X-Operator-Versi':str(identitas.versi_sesi)}
         if identitas.lihat:headers['X-Produksi-Lihat']=identitas.lihat
         try:
-            async with self._client.stream('GET',f'/internal/pengiriman/v1/tiket/{tiket_id}/status',headers=headers,timeout=2,follow_redirects=False) as response:
-                if response.status_code in (401,403):raise StatusDilarang('Akses status PadiFlow ditolak.')
-                if response.status_code!=200:raise StatusTakTersedia('Status PadiFlow belum dapat dibaca.')
-                body=bytearray()
-                async for part in response.aiter_bytes():
-                    body.extend(part)
-                    if len(body)>1024*1024:raise StatusTakTersedia('Respons status melampaui batas.')
-                return baca_payload(json.loads(body),tiket_id)
-        except (httpx.HTTPError,ValueError,TypeError,KeyError,OverflowError) as exc:
+            async with asyncio.timeout(2):
+                async with self._client.stream('GET',f'/internal/pengiriman/v1/tiket/{tiket_id}/status',headers=headers,timeout=2,follow_redirects=False) as response:
+                    if response.status_code in (401,403):raise StatusDilarang('Akses status PadiFlow ditolak.')
+                    if response.status_code!=200:raise StatusTakTersedia('Status PadiFlow belum dapat dibaca.')
+                    body=bytearray()
+                    async for part in response.aiter_bytes():
+                        body.extend(part)
+                        if len(body)>1024*1024:raise StatusTakTersedia('Respons status melampaui batas.')
+                    return baca_payload(json.loads(body),tiket_id)
+        except (TimeoutError,httpx.HTTPError,ValueError,TypeError,KeyError,OverflowError) as exc:
             raise StatusTakTersedia('Status PadiFlow belum dapat dibaca.') from exc
 
 async def baca_terkonfigurasi(tiket_id:int,identitas:IdentitasStatus):
