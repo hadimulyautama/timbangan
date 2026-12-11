@@ -56,7 +56,12 @@ async def seed():
 
 async def main():
     try:
-        await seed();await reader.mulai();assert reader._PROSES is not None
+        await seed()
+        if os.environ.get('UJI_RIWAYAT_KONTROL_ONLY')=='1':
+            from history_controls_image import run_images
+            await run_images(ROOT,security,COMPANY,fingerprint)
+            return
+        await reader.mulai();assert reader._PROSES is not None
         before=await fingerprint();results=[];spec=json.loads((SOURCE/'contracts/openapi/rekap-v1.json').read_text())
         def validate(data,name):Draft202012Validator({'$ref':'#/components/schemas/'+name,'components':spec['components']},format_checker=FormatChecker()).validate(data)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://fixture',trust_env=False) as c:
