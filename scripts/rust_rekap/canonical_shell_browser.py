@@ -2,6 +2,8 @@
 import asyncio,json,os,sys,re
 from pathlib import Path
 from playwright.async_api import async_playwright,expect
+# Standalone subprocesses do not inherit entry.py's in-memory sys.path.
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 from app.timbangan import security
 from app.timbangan.monitoring import Batch
 def monitoring_interaction(method,url,body,origin,batch_type):
