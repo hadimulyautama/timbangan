@@ -43,3 +43,5 @@ skip-ci/bypass. Jika base berubah, review delta dahulu.
 ## Delta gerbang image
 
 Build baseline dan kandidat pertama lulus. Browser image menemukan keadaan kontrol berubah saat pembaruan Native; reproduksi ringan dengan kode morph/SSE Native menunjukkan Panduan kembali ke fallback. Kontrol kini dipasang ulang secara idempoten setelah teraflow:data/pageshow dengan listener lama dilepas. Guard CSS dan fallback tanpa JS/dialog tetap. Uji delta memeriksa dua morph berturut-turut dan klik/keyboard; gerbang image diulang pada head final, bukan menganggap run pertama lulus. Tidak ada perubahan transaksi, role, React/Rust atau skema.
+
+Gerbang kedua mencapai dan meluluskan kontrol pada profil pertama, lalu berhenti pada POST aktivitas Monitoring Native yang sah setelah input keyboard. Harness final memvalidasi payload terhadap model Batch kanonis, URL same-origin exact, HMAC-shaped cap dan hanya interaksi/layar lainnya; galat_browser, payload asing dan semua POST bisnis tetap gagal. Fingerprint seluruh tabel bisnis tetap wajib identik. Tidak ada perubahan runtime produk pada delta harness ini.

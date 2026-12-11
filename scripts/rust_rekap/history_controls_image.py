@@ -11,8 +11,20 @@ def docker(*args):
  r=subprocess.run(['docker',*args],capture_output=True,text=True,timeout=90)
  assert r.returncode==0,r.stderr[-900:]
  return r.stdout.strip()
+def monitoring_interaction(method,url,body,origin,batch_type):
+ # The unchanged Native activity recorder sends metadata after trusted
+ # keyboard/pointer input. Validate its exact contract; never ignore a
+ # transaction POST or a galat_browser event.
+ if method!='POST'or url!=origin+'/timbangan/monitoring/aktivitas':return None
+ try:
+  batch=batch_type.model_validate(json.loads(body))
+  if not re.fullmatch('[0-9a-f]{64}',batch.cap):return None
+  if any(e.jenis!='interaksi'or e.layar!='lainnya'or e.kode!=''for e in batch.kejadian):return None
+  return {'path':'/timbangan/monitoring/aktivitas','events':len(batch.kejadian),'kind':'interaksi','screen':'lainnya'}
+ except (ValueError,TypeError):return None
 async def browser_matrix(origin,cookie,root,company):
  from playwright.async_api import async_playwright
+ from app.timbangan.monitoring import Batch
  checks=[]
  async with async_playwright()as p:
   browser=await p.webkit.launch(headless=True)
@@ -21,9 +33,14 @@ async def browser_matrix(origin,cookie,root,company):
     for mode in ('normal','no-js','no-dialog'):
      for active in (False,True):
       context=await browser.new_context(viewport={'width':width,'height':900},java_script_enabled=mode!='no-js',service_workers='block')
-      await context.add_cookies([{'name':'timbangan_sesi','value':cookie,'url':origin}]);page=await context.new_page();errors=[];writes=[]
+      await context.add_cookies([{'name':'timbangan_sesi','value':cookie,'url':origin}]);page=await context.new_page();errors=[];writes=[];metadata=[]
       page.on('pageerror',lambda e:errors.append(str(e)))
-      page.on('request',lambda q:writes.append(q.url)if q.method not in ('GET','HEAD','OPTIONS')else None)
+      def record(q):
+       if q.method in ('GET','HEAD','OPTIONS'):return
+       event=monitoring_interaction(q.method,q.url,q.post_data,origin,Batch)
+       if event is None:writes.append(q.url)
+       else:metadata.append(event)
+      page.on('request',record)
       await page.route('https://fonts.googleapis.com/**',lambda route:route.fulfill(status=503,body='External font disabled in fixture'))
       await page.route('https://fonts.gstatic.com/**',lambda route:route.fulfill(status=503,body='External font disabled in fixture'))
       if mode!='no-js':await page.add_init_script("window.__historyRefreshes=0;addEventListener('teraflow:data',()=>window.__historyRefreshes++)")
@@ -52,8 +69,8 @@ async def browser_matrix(origin,cookie,root,company):
       else:assert await page.get_by_text('Daftar menampilkan semua petugas, terbaru dahulu.',exact=False).is_visible()
       await page.screenshot(path=str(root/f'controls-{width}-{mode}-{active}.png'),full_page=True)
       refreshes=await page.evaluate('window.__historyRefreshes||0')
-      await context.close();assert not writes and not errors,(writes,errors)
-      checks.append(dict(width=width,mode=mode,active_filters=active,filter_openers=1,guide_openers=1,native_refreshes=refreshes,writes=writes,pageerrors=errors))
+      await context.close();assert not writes and not errors and len(metadata)<=1,(writes,errors,metadata)
+      checks.append(dict(width=width,mode=mode,active_filters=active,filter_openers=1,guide_openers=1,native_refreshes=refreshes,business_writes=writes,monitoring_metadata=metadata,pageerrors=errors))
       (root/'controls-runtime-browser.json').write_text(json.dumps(dict(passed=True,profiles=checks,company=company,production=False),indent=2)+'\n')
   finally:await browser.close()
 async def run_images(root,security,company,fingerprint):
