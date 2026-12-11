@@ -1,10 +1,10 @@
 from __future__ import annotations
-import hashlib, hmac, json, os
+import hashlib, hmac, json, os, html
 from pathlib import Path
 import logging
 from sqlalchemy.exc import SQLAlchemyError
 from fastapi import Request
-from starlette.responses import FileResponse, JSONResponse
+from starlette.responses import HTMLResponse, JSONResponse
 from app.config import settings
 from app.timbangan.security import NAMA_COOKIE, _kunci
 from app.timbangan.antrean.business import use_cases
@@ -12,7 +12,18 @@ from app.timbangan.antrean.business.services import Filter, FilterTidakSah, Sesi
 
 DIST=Path(__file__).resolve().parents[4]/'frontend'/'dist'
 def siap():return os.environ.get('TERAFLOW_REACT_ANTREAN','1')=='1' and (DIST/'index.html').is_file()
-def shell():return FileResponse(DIST/'index.html',headers={'Cache-Control':'no-store','X-TeraFlow-Frontend':'react-antrean-v1'})
+def canonical_assets(source,request=None):
+    from app.timbangan.web import VERSI
+    from app.timbangan.config import tsettings
+    styles=('app','komponen-portal','teraflow','beranda-tiket','luring','riwayat','laporan','laporan-rekap','kerangka')
+    assets=''.join(f'<link rel="stylesheet" href="/timbangan/static/{name}.css?v={html.escape(str(VERSI),quote=True)}">' for name in styles)
+    assets+='<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap">'
+    assets+=f'<meta name="teraflow-company" content="{html.escape(tsettings.perusahaan_nama,quote=True)}">'
+    count=getattr(getattr(request,'state',None),'jumlah_tiket',0)
+    assets+=f'<meta name="teraflow-open-tickets" content="{count if type(count) is int and count>=0 else 0}">'
+    source=source.replace('content="#326e45"','content="#f1f5fa"')
+    return source.replace('</head>',assets+'</head>').replace('<body>','<body class="padiflow-ui pd-timbang terik"><script>try{document.body.classList.toggle("terik",localStorage.getItem("pd.tema.timbang")!=="dark")}catch(_){}</script>')
+def shell(request=None):return HTMLResponse(canonical_assets((DIST/'index.html').read_text(),request),headers={'Cache-Control':'no-store','X-TeraFlow-Frontend':'react-antrean-v1'})
 def scope(request,actor):
     from hmu_identitas.ruang_data import klaim_sesi
     payload=json.dumps([actor.id,actor.role,request.cookies.get(NAMA_COOKIE,''),klaim_sesi()],sort_keys=True,separators=(',',':'))
