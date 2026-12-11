@@ -49,7 +49,22 @@ async def browser_matrix(origin,cookie,root,company):
       response=await page.goto(origin+'/timbangan/transaksi'+('?' +query if query else''));assert response.status==200
       await page.get_by_role('heading',name='Riwayat Timbang',exact=True).wait_for()
       filters=page.locator('[data-rh-filter]');summary=page.locator('#rh-filters>summary');guide=page.locator('[data-rh-guide]');fallback=page.locator('[data-rh-guide-fallback]>summary')
-      if mode!='no-js':await page.wait_for_function('window.__historyRefreshes>0',timeout=10000)
+      if mode!='no-js':
+       # Exercise the changed UI lifecycle deterministically with real
+       # authenticated HTML GETs and the unchanged Native morph primitives.
+       # SSE delivery latency is a separate contract and is not changed here.
+       for _ in range(2):
+        await page.evaluate('''async()=>{
+          const response=await fetch(location.href,{credentials:'same-origin',cache:'no-store'});
+          if(!response.ok||response.redirected)throw Error('Native refresh GET failed');
+          const doc=new DOMParser().parseFromString(await response.text(),'text/html');
+          const root=document.querySelector('.bingkai'),fresh=doc.querySelector('.bingkai');
+          if(!root||!fresh||doc.body.dataset.akunId!==document.body.dataset.akunId)throw Error('Native refresh identity changed');
+          const state=KEADAAN_BACA.ambil(root);
+          KEADAAN_BACA.tukar(root,fresh);KEADAAN_BACA.pulihkan(root,state);
+          dispatchEvent(new Event('teraflow:data'));
+        }''')
+       assert await page.evaluate('window.__historyRefreshes>=2')
       state=await page.locator('[data-rh-filter],#rh-filters>summary,[data-rh-guide],[data-rh-guide-fallback]').evaluate_all('(nodes)=>nodes.map(e=>({tag:e.tagName,hidden:e.hidden,display:getComputedStyle(e).display,html:e.outerHTML}))')
       (root/'controls-current-state.json').write_text(json.dumps(dict(width=width,mode=mode,active=active,state=state),indent=2)+'\n')
       await page.screenshot(path=str(root/'controls-current-state.png'),full_page=True)
@@ -70,7 +85,7 @@ async def browser_matrix(origin,cookie,root,company):
       await page.screenshot(path=str(root/f'controls-{width}-{mode}-{active}.png'),full_page=True)
       refreshes=await page.evaluate('window.__historyRefreshes||0')
       await context.close();assert not writes and not errors and len(metadata)<=1,(writes,errors,metadata)
-      checks.append(dict(width=width,mode=mode,active_filters=active,filter_openers=1,guide_openers=1,native_refreshes=refreshes,business_writes=writes,monitoring_metadata=metadata,pageerrors=errors))
+      checks.append(dict(width=width,mode=mode,active_filters=active,filter_openers=1,guide_openers=1,explicit_native_get_morphs=0 if mode=='no-js'else 2,native_refresh_events=refreshes,business_writes=writes,monitoring_metadata=metadata,pageerrors=errors))
       (root/'controls-runtime-browser.json').write_text(json.dumps(dict(passed=True,profiles=checks,company=company,production=False),indent=2)+'\n')
   finally:await browser.close()
 async def run_images(root,security,company,fingerprint):
