@@ -76,3 +76,13 @@ describe('real React queue entry',()=>{
  });
 
 });
+
+it('keeps an unfiltered zero-Partai state distinct from search-empty and failure',async()=>{
+ total=0;start();await screen.findByRole('heading',{name:'Tidak ada partai yang terbuka'});
+ expect(screen.getByText('0 dari 0 partai kecil')).toBeVisible();
+ expect(screen.getByLabelText('Cari kode atau pihak')).toHaveValue('');
+ expect(screen.getByRole('link',{name:'Partai kecil (0)'})).toHaveAttribute('aria-current','page');
+ expect(screen.queryByText('Tidak ada tiket yang cocok')).toBeNull();
+ expect(screen.queryByRole('button',{name:'Coba lagi'})).toBeNull();
+ expect(screen.getByRole('button',{name:'Berikutnya'})).toBeDisabled();
+});

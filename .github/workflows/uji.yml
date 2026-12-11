@@ -1,7 +1,7 @@
 name: uji
 on:
   push:
-    branches: ["codex/teraflow-history-controls-release-20261211"]
+    branches: ["codex/teraflow-history-controls-release-20261211", "codex/teraflow-canonical-shell-20261212"]
   workflow_dispatch:
     inputs:
       cakupan:
@@ -9,7 +9,7 @@ on:
         type: choice
         required: true
         default: semua
-        options: [semua, master-baca, antrean-baca, detail-baca, detail-truk-baca, detail-pemeriksaan-baca, detail-pengiriman-baca, rekap-baca, riwayat-kontrol]
+        options: [semua, master-baca, antrean-baca, detail-baca, detail-truk-baca, detail-pemeriksaan-baca, detail-pengiriman-baca, rekap-baca, riwayat-kontrol, shell-kanonis]
       padiflow_ref:
         description: Revisi PadiFlow pasangan yang diuji
         type: string
@@ -1310,7 +1310,7 @@ jobs:
           if-no-files-found: error
 
   riwayat-kontrol:
-    if: ${{ github.event_name == 'push' || inputs.cakupan == 'riwayat-kontrol' }}
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/codex/teraflow-history-controls-release-20261211') || inputs.cakupan == 'riwayat-kontrol' }}
     name: riwayat-kontrol
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -1436,4 +1436,146 @@ jobs:
             history-controls-evidence/*.sha256
             history-controls-evidence/*.png
             history-controls-evidence/screenshots
+          if-no-files-found: error
+
+  shell-kanonis:
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/codex/teraflow-canonical-shell-20261212') || (github.event_name == 'workflow_dispatch' && inputs.cakupan == 'shell-kanonis') }}
+    name: shell-kanonis
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    services:
+      postgres:
+        image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: uji
+          POSTGRES_DB: uji_rekap_admin
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U fixture -d uji_rekap_admin"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      UJI_REKAP_OUT: ${{ github.workspace }}/canonical-shell-evidence
+      UJI_REKAP_ADMIN_URL: postgresql+asyncpg://fixture:uji@127.0.0.1:5432/uji_rekap_admin
+      UJI_REKAP_BINARY: ${{ github.workspace }}/teraflow-riwayat-reader
+      UJI_PF_SOURCE: ${{ github.workspace }}/produksi
+      UJI_PF_PYTHON: ${{ github.workspace }}/produksi/.venv/bin/python
+      UJI_REKAP_IMAGES: "0"
+      UJI_CANONICAL_SHELL_ONLY: "1"
+      UJI_REKAP_BROWSER: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: timbangan
+      - uses: actions/checkout@v4
+        with:
+          repository: hadimulyautama/timbangan
+          ref: 5a47815fdd698626edb05ddbea055280ca2683e3
+          path: baseline
+      - uses: actions/checkout@v4
+        with:
+          repository: hadimulyautama/penggilingan-beras
+          ref: 9bb80663a35eee52c4a1d5be97582e08d5edd2b0
+          path: produksi
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            timbangan/requirements*.txt
+            produksi/requirements.txt
+      - uses: docker/setup-buildx-action@v3
+      - name: Build baseline source rollback image without publication
+        uses: docker/build-push-action@v6
+        with:
+          context: baseline
+          load: true
+          push: false
+          platforms: linux/amd64
+          tags: tf-rekap-baseline
+          build-args: RAILWAY_GIT_COMMIT_SHA=5a47815fdd698626edb05ddbea055280ca2683e3
+          cache-from: type=gha,scope=tf-rekap-baseline
+      - name: Build exact candidate image without publication
+        uses: docker/build-push-action@v6
+        with:
+          context: timbangan
+          load: true
+          push: false
+          platforms: linux/amd64
+          tags: tf-rekap-candidate
+          build-args: RAILWAY_GIT_COMMIT_SHA=${{ github.sha }}
+          cache-from: type=gha,scope=tf-rekap-candidate
+      - name: Presentation metadata injection boundary
+        working-directory: timbangan
+        run: python tests/test_canonical_shell_assets.py
+      - name: Extract exact reader binaries from local test images
+        run: |
+          tf=$(docker create tf-rekap-candidate)
+          docker cp "$tf:/app/bin/teraflow-riwayat-reader" "$UJI_REKAP_BINARY"
+          docker rm "$tf"
+          chmod +x "$UJI_REKAP_BINARY"
+          mkdir -p "$UJI_REKAP_OUT"
+          sha256sum "$UJI_REKAP_BINARY" > "$UJI_REKAP_OUT/binary.sha256"
+          docker image inspect tf-rekap-candidate tf-rekap-baseline > "$UJI_REKAP_OUT/images.json"
+      - name: Separate fixture interpreters
+        run: |
+          python -m pip install -r timbangan/requirements-dev.txt playwright==1.62.0 jsonschema==4.25.1
+          python -m venv produksi/.venv
+          produksi/.venv/bin/pip install -r produksi/requirements.txt
+      - name: Browser dependencies through official HTTPS apt sources
+        run: |
+          # Dedicated sources on this disposable runner only. No vendor mirror
+          # or stable-filename fallback; retain Ubuntu signatures and TLS.
+          sudo install -d -m 755 /tmp/hmu-rekap-apt/parts
+          sudo tee /tmp/hmu-rekap-apt/sources.list >/dev/null <<'SOURCES'
+          deb [arch=amd64 signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg by-hash=force] https://archive.ubuntu.com/ubuntu noble main restricted universe multiverse
+          deb [arch=amd64 signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg by-hash=force] https://archive.ubuntu.com/ubuntu noble-updates main restricted universe multiverse
+          deb [arch=amd64 signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg by-hash=force] https://archive.ubuntu.com/ubuntu noble-backports main restricted universe multiverse
+          deb [arch=amd64 signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg by-hash=force] https://security.ubuntu.com/ubuntu noble-security main restricted universe multiverse
+          SOURCES
+          sudo tee /etc/apt/apt.conf.d/99hmu-rekap-browser >/dev/null <<'APTCONF'
+          Dir::Etc::sourcelist "/tmp/hmu-rekap-apt/sources.list";
+          Dir::Etc::sourceparts "/tmp/hmu-rekap-apt/parts";
+          Acquire::By-Hash "force";
+          Acquire::Retries "3";
+          Acquire::Languages "none";
+          APT::Update::Error-Mode "any";
+          APTCONF
+          apt-config dump | grep -E 'sourcelist|sourceparts|By-Hash|Error-Mode'
+          cat /tmp/hmu-rekap-apt/sources.list
+          python -m playwright install --with-deps chromium webkit
+      - name: Canonical React shell HP/desktop and v141 source-rebuild recovery only
+        working-directory: timbangan
+        run: python scripts/rust_rekap/run.py
+      - name: Assert owned fixture cleanup
+        if: always()
+        run: |
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          p=Path(os.environ['UJI_REKAP_OUT'])/'cleanup.json'
+          if p.exists():
+              d=json.loads(p.read_text());assert d['private_removed'] and len(d['owned_databases_dropped'])>=1
+          import re,subprocess
+          owned=Path(os.environ['UJI_REKAP_OUT'])/'shell-owned-containers.json'
+          names=json.loads(owned.read_text()) if owned.exists() else []
+          for name in names:
+              assert re.fullmatch(r'uji-canonical-shell-[0-9a-f]{12}',name)
+              if subprocess.run(['docker','inspect',name],capture_output=True).returncode==0:
+                  subprocess.run(['docker','rm','--force',name],check=True,capture_output=True)
+              assert subprocess.run(['docker','inspect',name],capture_output=True).returncode!=0
+          (Path(os.environ['UJI_REKAP_OUT'])/'container-cleanup.json').write_text(json.dumps({'owned':names,'all_absent':True})+'\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shell-${{ github.sha }}
+          path: |
+            canonical-shell-evidence/*.json
+            canonical-shell-evidence/*.xml
+            canonical-shell-evidence/*.log
+            canonical-shell-evidence/*.sha256
+            canonical-shell-evidence/*.png
+            canonical-shell-evidence/webkit
+            canonical-shell-evidence/chromium
           if-no-files-found: error

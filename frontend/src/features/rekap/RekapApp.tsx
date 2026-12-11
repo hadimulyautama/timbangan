@@ -2,9 +2,10 @@ import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {useSearchParams} from 'react-router-dom';
 import {useInfiniteQuery,useQuery,useQueryClient} from '@tanstack/react-query';
 import {useForm} from 'react-hook-form';
-import {Alert,Button,Form,Nav,Offcanvas,Spinner} from 'react-bootstrap';
+import {Alert,Button,Form,Nav,Spinner} from 'react-bootstrap';
 import {ApiError,kg} from '../../api/antrean';
 import {filters,query,readReport,nativeAddress,unique,detail,type Context,type Report,type Page,type Filters} from '../../api/rekap';
+import {TeraFlowShell} from '../../components/TeraFlowShell';
 import {requiresNative} from '../antrean/legacyWork';
 
 function Failure({error,retry}:{error:Error;retry:()=>void}){
@@ -14,9 +15,8 @@ function Failure({error,retry}:{error:Error;retry:()=>void}){
 function useMobile(){const [v,set]=useState(()=>matchMedia('(max-width:767px)').matches);useEffect(()=>{const m=matchMedia('(max-width:767px)');const change=()=>set(m.matches);m.addEventListener('change',change);return()=>m.removeEventListener('change',change);},[]);return v;}
 export function RekapApp(){
  const qc=useQueryClient(),[params,setParams]=useSearchParams(),mobile=useMobile();
- const [visible,setVisible]=useState(document.visibilityState==='visible'),[verified,setVerified]=useState<string>(),[menu,setMenu]=useState(false);
+ const [visible,setVisible]=useState(document.visibilityState==='visible'),[verified,setVerified]=useState<string>();
  const marker=useRef<string|null>(null),[updated,setUpdated]=useState(false),[disconnected,setDisconnected]=useState(false);
- const [dark,setDark]=useState(()=>{try{return localStorage.getItem('pd.tema.timbang')==='dark';}catch{return false;}});
  const context=useQuery({queryKey:['rekap-context'],queryFn:({signal})=>readReport<Context>('/konteks',signal),retry:false,refetchInterval:visible?15000:false,refetchIntervalInBackground:false,refetchOnWindowFocus:'always',staleTime:0});
  const scope=context.data?.scope,f=filters(params,context.data?.defaults||{dari:'',sampai:''});
  useEffect(()=>{let current=true;const abort=new AbortController();if(context.isError){setVerified(undefined);clear();return;}
@@ -32,7 +32,6 @@ export function RekapApp(){
   document.addEventListener('visibilitychange',hide);window.addEventListener('pageshow',restore);return()=>{document.removeEventListener('visibilitychange',hide);window.removeEventListener('pageshow',restore);};},[qc]);
  const previous=useRef(scope);useEffect(()=>{if(previous.current&&previous.current!==scope){clear();marker.current=null;setUpdated(false);}previous.current=scope;},[scope,qc]);
  useEffect(()=>{if(!authorized||typeof EventSource==='undefined')return;const es=new EventSource('/timbangan/aliran');es.onmessage=event=>{try{const j=JSON.parse(event.data);if(typeof j.n!=='string')throw new Error();if(marker.current===null||marker.current!==j.n)setUpdated(true);setDisconnected(false);}catch{setDisconnected(true);}};es.onerror=()=>setDisconnected(true);return()=>es.close();},[authorized,scope]);
- useEffect(()=>{document.documentElement.dataset.bsTheme=dark?'dark':'light';try{localStorage.setItem('pd.tema.timbang',dark?'dark':'light');}catch{}},[dark]);
  useEffect(()=>{if(context.data?.versi&&'serviceWorker' in navigator)void navigator.serviceWorker.register('/timbangan/sw.js?v='+encodeURIComponent(context.data.versi),{scope:'/timbangan/'}).catch(()=>{});},[context.data?.versi]);
  const report=useQuery({queryKey:['rekap-data','summary',scope,f.dari,f.sampai],enabled:authorized,queryFn:({signal})=>readReport<Report>('?'+new URLSearchParams({dari:f.dari,sampai:f.sampai}),signal,scope),retry:false,staleTime:Infinity,gcTime:0,refetchOnWindowFocus:false});
  const feed=useInfiniteQuery({queryKey:['rekap-data','list',scope,f.dari,f.sampai,f.page,f.size,mobile],enabled:authorized,initialPageParam:f.page,
@@ -50,16 +49,12 @@ export function RekapApp(){
  useEffect(()=>{if(data&&(data.filter.dari!==f.dari||data.filter.sampai!==f.sampai))setParams(query({...f,...data.filter}),{replace:true});},[data?.filter.dari,data?.filter.sampai,f.dari,f.sampai]);
  useEffect(()=>{if(!first)return;if(first.halaman!==f.page){setParams(query(f,first.halaman),{replace:true});return;}if(f.position){const el=document.getElementById('report-ticket-'+f.position);el?.scrollIntoView({block:'center'});el?.focus({preventScroll:true});}},[first?.halaman,first?.baris.length,f.position]);
  const refresh=()=>{clear();marker.current=null;setUpdated(false);setDisconnected(false);setVerified(undefined);void context.refetch();};
- const nav=context.data?.navigasi||[],active='/timbangan/laporan',error=context.error||sessionError;
+ const active='/timbangan/laporan',error=context.error||sessionError;
  const period=new URLSearchParams({dari:data?.filter.dari||f.dari,sampai:data?.filter.sampai||f.sampai});
  const tab=(t:string)=>'/timbangan/laporan?'+new URLSearchParams({...Object.fromEntries(period),tab:t});
- const navigation=<Nav className="flex-column" aria-label="Navigasi utama">{nav.map(n=><Nav.Link key={n.href} href={n.href} active={n.href===active} aria-current={n.href===active?'page':undefined}>{n.label}</Nav.Link>)}</Nav>;
- return <div className="app-shell">
-  <aside className="desktop-nav"><span className="brand">TeraFlow</span>{navigation}<div className="account">{context.data?.nama}<small>{context.data?.peran}</small></div></aside>
-  <header className="topbar"><Button className="mobile-menu" variant="outline-secondary" aria-label="Buka menu" onClick={()=>setMenu(true)}>☰</Button><span>TeraFlow · Rekap</span><Button variant="outline-secondary" aria-label={dark?'Gunakan tema terang':'Gunakan tema gelap'} onClick={()=>setDark(!dark)}>{dark?'☀':'☾'}</Button></header>
-  <Offcanvas show={menu} onHide={()=>setMenu(false)}><Offcanvas.Header closeButton><Offcanvas.Title>TeraFlow</Offcanvas.Title></Offcanvas.Header><Offcanvas.Body>{navigation}</Offcanvas.Body></Offcanvas>
-  <main id="main" className="rekap-page"><div className="ticket-head"><div><h1>Laporan &amp; Pemeriksaan</h1><p>Rekap timbang dan penelusuran selisih</p></div><Button variant="outline-secondary" onClick={()=>setGuide(!guide)} aria-expanded={guide}>Panduan</Button></div>
-   <Nav variant="underline" className="queue-tabs" aria-label="Bagian laporan"><Nav.Link active aria-current="page" href={tab('rekap')}>Rekap</Nav.Link><Nav.Link href={tab('pemeriksaan')}>Pemeriksaan{data?' ('+data.ringkasan.jumlah_pemeriksaan_terbuka+' terbuka)':''}</Nav.Link><Nav.Link href={tab('pemantauan')}>Pemantauan pihak</Nav.Link></Nav>
+ return <TeraFlowShell context={context.isError?undefined:context.data} activePath={active} title="Laporan & Pemeriksaan" subtitle="Rekap timbang dan penelusuran selisih">
+  <main id="main" className="isi tf-react-content lp-page rekap-page"><div className="ticket-head lp-heading"><div><h1>Laporan &amp; Pemeriksaan</h1><p>Rekap timbang dan penelusuran selisih</p></div><Button variant="outline-secondary" onClick={()=>setGuide(!guide)} aria-expanded={guide}>Panduan</Button></div>
+   <Nav as="nav" className="lp-tabs" aria-label="Bagian laporan"><Nav.Link active aria-current="page" href={tab('rekap')}>Rekap</Nav.Link><Nav.Link href={tab('pemeriksaan')}>Pemeriksaan{data?' ('+data.ringkasan.jumlah_pemeriksaan_terbuka+' terbuka)':''}</Nav.Link><Nav.Link href={tab('pemantauan')}>Pemantauan pihak</Nav.Link></Nav>
    {guide&&<section className="detail-card"><h2>Panduan Rekap</h2><p>Aktivitas dan daftar selisih mengikuti periode. Pemeriksaan terbuka mencakup semua tanggal. Mengoreksi angka tidak otomatis menutup lembar pemeriksaan.</p><p>Masuk termasuk retur masuk; keluar termasuk retur keluar. Transfer internal dan jasa timbang tidak masuk kedua total berat. CSV mengikuti periode, tanpa tiket dibatalkan; tab dan ukuran daftar tidak membatasi CSV.</p><Button variant="link" onClick={()=>setGuide(false)}>Tutup panduan</Button></section>}
    {error?<Failure error={error} retry={()=>void context.refetch()}/>:!context.data?<section className="loading" aria-busy="true"><Spinner size="sm"/> Memuat konteks laporan…</section>:<>
     <section className="detail-card"><Button variant="link" className="p-0" aria-expanded={datesOpen} onClick={()=>setDatesOpen(!datesOpen)}>Periode {dateText(f.dari)} – {dateText(f.sampai)} · Filter periode</Button>
@@ -80,7 +75,8 @@ export function RekapApp(){
     </section>
     {authorized&&<section><a className="btn btn-outline-primary" href={'/timbangan/ekspor.csv?'+period} target="_blank" rel="noopener" download>Unduh CSV</a><p className="text-body-secondary mt-2">CSV mengikuti periode, tanpa tiket dibatalkan. Ukuran daftar dan tab tidak membatasi ekspor.</p></section>}
    </>}
-  </main><nav className="bottom-nav" aria-label="Navigasi ponsel">{nav.filter(n=>n.label!=='Pengaturan').map(n=><a key={n.href} href={n.href} aria-current={n.href===active?'page':undefined}>{n.label}</a>)}</nav>
- </div>;
+  </main>
+ </TeraFlowShell>;
 }
+
 function dateText(v:string){if(!/^\d{4}-\d{2}-\d{2}$/.test(v))return v||'…';const [y,m,d]=v.split('-').map(Number);const stamp=new Date(0);stamp.setUTCFullYear(y,m-1,d);return new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',timeZone:'UTC'}).format(stamp);}

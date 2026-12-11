@@ -3,7 +3,7 @@ from urllib.parse import urlencode
 from fastapi import Request
 from starlette.responses import HTMLResponse
 from sqlalchemy.exc import SQLAlchemyError
-from app.timbangan.antrean.presentation.controllers import DIST,scope,respons
+from app.timbangan.antrean.presentation.controllers import DIST,scope,respons,canonical_assets
 from app.timbangan.antrean.business.use_cases import konteks as context_data
 from app.timbangan.rekap.business import use_cases
 from app.timbangan.rekap.business.services import Periode,FilterTidakSah,SesiBerubah,periksa
@@ -18,7 +18,7 @@ def shell(request):
     q.update(tab='rekap',mode='native')
     native=html.escape('/timbangan/laporan?'+urlencode(q),quote=True)
     source=source.replace('Partai kecil · TeraFlow','Rekap · TeraFlow').replace('<h1>Tiket Aktif</h1><p>Memuat daftar Partai kecil…</p>','<h1>Laporan &amp; Pemeriksaan</h1><p>Memuat Rekap…</p>').replace('<a href="/timbangan/tiket?tab=truk">Kembali ke Tiket Aktif</a>',f'<a href="{native}">Buka laporan lama</a>')
-    return HTMLResponse(source,headers={'Cache-Control':'no-store','X-TeraFlow-Frontend':'react-rekap-v1'})
+    return HTMLResponse(canonical_assets(source,request),headers={'Cache-Control':'no-store','X-TeraFlow-Frontend':'react-rekap-v1'})
 async def konteks(request,actor,today,zona,versi):
     periksa(actor);f=Periode.parse('','',1,20,today)
     return respons({**context_data(actor,scope=scope(request,actor),zona=zona,versi=versi),'defaults':{'dari':f.dari.isoformat(),'sampai':f.sampai.isoformat()}})

@@ -57,6 +57,10 @@ async def seed():
 async def main():
     try:
         await seed()
+        if os.environ.get('UJI_CANONICAL_SHELL_ONLY')=='1':
+            from canonical_shell_image import run_images
+            await run_images(ROOT,security,COMPANY,fingerprint,Session)
+            return
         if os.environ.get('UJI_RIWAYAT_KONTROL_ONLY')=='1':
             from history_controls_image import run_images
             await run_images(ROOT,security,COMPANY,fingerprint)
