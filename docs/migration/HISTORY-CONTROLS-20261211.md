@@ -35,3 +35,7 @@ Perbaikan ini dapat dipisahkan di atas v140 tanpa membawa gateway, React,
 provider atau migrasi. Cache perlu version bump tersendiri pada kandidat rilis
 Native. Build/startup/rollback image kandidat dan prosedur PR/CI/Railway tetap
 harus lulus sebelum rilis.
+
+## Delta gerbang image
+
+Build baseline dan kandidat pertama lulus. Browser image menemukan keadaan kontrol berubah saat pembaruan Native; reproduksi ringan dengan kode morph/SSE Native menunjukkan Panduan kembali ke fallback. Kontrol kini dipasang ulang secara idempoten setelah teraflow:data/pageshow dengan listener lama dilepas. Guard CSS dan fallback tanpa JS/dialog tetap. Uji delta memeriksa dua morph berturut-turut dan klik/keyboard; gerbang image diulang pada head final, bukan menganggap run pertama lulus. Tidak ada perubahan transaksi, role, React/Rust atau skema.

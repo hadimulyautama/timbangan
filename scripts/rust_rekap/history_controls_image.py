@@ -26,12 +26,17 @@ async def browser_matrix(origin,cookie,root,company):
       page.on('request',lambda q:writes.append(q.url)if q.method not in ('GET','HEAD','OPTIONS')else None)
       await page.route('https://fonts.googleapis.com/**',lambda route:route.fulfill(status=503,body='External font disabled in fixture'))
       await page.route('https://fonts.gstatic.com/**',lambda route:route.fulfill(status=503,body='External font disabled in fixture'))
+      if mode!='no-js':await page.add_init_script("window.__historyRefreshes=0;addEventListener('teraflow:data',()=>window.__historyRefreshes++)")
       if mode=='no-dialog':await page.add_init_script('HTMLDialogElement.prototype.showModal=undefined')
       query=urlencode({'arah':'MASUK','tiket':'TERBUKA','cari':f'Company{company}'})if active else''
       response=await page.goto(origin+'/timbangan/transaksi'+('?' +query if query else''));assert response.status==200
       await page.get_by_role('heading',name='Riwayat Timbang',exact=True).wait_for()
       filters=page.locator('[data-rh-filter]');summary=page.locator('#rh-filters>summary');guide=page.locator('[data-rh-guide]');fallback=page.locator('[data-rh-guide-fallback]>summary')
-      assert int(await filters.is_visible())+int(await summary.is_visible())==1
+      if mode!='no-js':await page.wait_for_function('window.__historyRefreshes>0',timeout=10000)
+      state=await page.locator('[data-rh-filter],#rh-filters>summary,[data-rh-guide],[data-rh-guide-fallback]').evaluate_all('(nodes)=>nodes.map(e=>({tag:e.tagName,hidden:e.hidden,display:getComputedStyle(e).display,html:e.outerHTML}))')
+      (root/'controls-current-state.json').write_text(json.dumps(dict(width=width,mode=mode,active=active,state=state),indent=2)+'\n')
+      await page.screenshot(path=str(root/'controls-current-state.png'),full_page=True)
+      assert int(await filters.is_visible())+int(await summary.is_visible())==1,state
       assert int(await guide.is_visible())+int(await fallback.is_visible())==1
       opener=filters if await filters.is_visible()else summary
       if await page.locator('#rh-filters').get_attribute('open')is not None:await opener.click()
@@ -46,8 +51,9 @@ async def browser_matrix(origin,cookie,root,company):
        await page.get_by_role('dialog').wait_for();await page.keyboard.press('Escape');assert await guide.evaluate('(e)=>e===document.activeElement')
       else:assert await page.get_by_text('Daftar menampilkan semua petugas, terbaru dahulu.',exact=False).is_visible()
       await page.screenshot(path=str(root/f'controls-{width}-{mode}-{active}.png'),full_page=True)
+      refreshes=await page.evaluate('window.__historyRefreshes||0')
       await context.close();assert not writes and not errors,(writes,errors)
-      checks.append(dict(width=width,mode=mode,active_filters=active,filter_openers=1,guide_openers=1,writes=writes,pageerrors=errors))
+      checks.append(dict(width=width,mode=mode,active_filters=active,filter_openers=1,guide_openers=1,native_refreshes=refreshes,writes=writes,pageerrors=errors))
       (root/'controls-runtime-browser.json').write_text(json.dumps(dict(passed=True,profiles=checks,company=company,production=False),indent=2)+'\n')
   finally:await browser.close()
 async def run_images(root,security,company,fingerprint):

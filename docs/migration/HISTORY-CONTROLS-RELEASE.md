@@ -5,16 +5,14 @@ Base main/live diverifikasi11 Desember2026: v140
 menunjukkan deployment SUCCESS dan tidak ada staged change; build itu dapat di-rollback/redeploy.
 Tidak ada aksi platform atau data produksi yang diubah.
 
-Delta runtime hanya empat baris guard CSS hidden dan VERSI140→141 untuk
+Delta runtime: guard CSS hidden, pemasangan ulang kontrol setelah pembaruan DOM Native, dan VERSI140→141 untuk
 memperbarui URL cache aset. Backend Rust, seluruh frontend React, kontrak,
 writer/izin, migrasi, paket bersama, requirements, Dockerfile dan entrypoint
 identik v140. Shell/tema/tab lain tidak ikut berubah. Ini bukan rilis migrasi
 React/gateway atau Retur Masuk.
 
 12 profil WebKit sintetis dari markup/stylesheet/JS Native lulus:320/1440,
-normal/tanpa JS/tanpa dialog, filter default/aktif. Source CSS kandidat sama
-byte dengan yang diuji; source template, JS dan CSS lain sama byte dengan
-v140. Satu kontrol Filter dan Panduan tetap dapat dipakai, isi/form/filter
+normal/tanpa JS/tanpa dialog, filter default/aktif. Source CSS kandidat sama byte dengan yang diuji; template dan CSS lain sama byte dengan v140. JS Native kini hanya menambah pemasangan ulang kontrol yang idempoten; bagian pagination tidak berubah. Satu kontrol Filter dan Panduan tetap dapat dipakai, isi/form/filter
 terpelihara. Tidak ada transaksi atau DB dalam reproduksi tersebut.
 
 Profil `uji.yml` yang sudah ada ditambah pilihan **riwayat-kontrol**; workflow_dispatch atau push pada tepat satu branch kandidat kontrol.
@@ -30,16 +28,18 @@ controller existing. Image berurutan v140→kandidat→v140 pada company41;
 Company42 tidak mengulang image karena delta CSS tidak mengubah kebijakan;
 bukti dua perusahaan existing hanya dipakai untuk source yang identik.
 
-**Gerbang image/CI ini baru disiapkan, belum dijalankan.** Docker/podman tidak
+**Gerbang image/CI pertama telah dijalankan; build lulus, browser belum lulus sehingga belum boleh rilis.** Docker/podman tidak
 tersedia di host cloud saat ini. Rehearsal adalah image hasil rebuild source,
 bukan digest image produksi historis. Rollback Railway resmi dipertahankan
-terpisah. Tidak mempublikasikan branch/PR, memicu CI atau deploy sampai izin
-publikasi yang sesuai dan semua gerbang terpenuhi. Tidak ada klaim live sebelum SUCCESS exact,
+terpisah. PR42 yang khusus telah dibuka setelah izin publikasi. Kandidat belum boleh dipromosikan sampai gerbang final lulus. Tidak ada klaim live sebelum SUCCESS exact,
 health/asset dan penolakan tanpa login diverifikasi setelah rilis.
 
-Tindakan berikut setelah izin satu PR khusus ini: push kandidat exact,
-buka satu PR, verifikasi hanya gerbang riwayat-kontrol terpicu (jangan dispatch ulang
+Tindakan berikut: perbarui hanya PR42 dengan delta kontrol terverifikasi, verifikasi hanya gerbang riwayat-kontrol terpicu (jangan dispatch ulang
 bila sudah berjalan), perbaiki delta bila gagal,
 verifikasi review/checks/main belum berubah, promosi normal, observasi Railway
 SUCCESS dan smoke GET read-only. Jangan memakai profil default semua atau
 skip-ci/bypass. Jika base berubah, review delta dahulu.
+
+## Delta gerbang image
+
+Build baseline dan kandidat pertama lulus. Browser image menemukan keadaan kontrol berubah saat pembaruan Native; reproduksi ringan dengan kode morph/SSE Native menunjukkan Panduan kembali ke fallback. Kontrol kini dipasang ulang secara idempoten setelah teraflow:data/pageshow dengan listener lama dilepas. Guard CSS dan fallback tanpa JS/dialog tetap. Uji delta memeriksa dua morph berturut-turut dan klik/keyboard; gerbang image diulang pada head final, bukan menganggap run pertama lulus. Tidak ada perubahan transaksi, role, React/Rust atau skema.

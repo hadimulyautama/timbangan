@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 source=Path(__file__).resolve().parents[2];out=Path(sys.argv[1]).resolve();assert not out.exists();out.mkdir(mode=0o700)
-cssfiles=['app.css','komponen-portal.css','teraflow.css','riwayat.css','riwayat-kontrol.css','panduan.css'];css='\n'.join((source/'app/timbangan/static'/n).read_text()for n in cssfiles)
+cssfiles=['app.css','komponen-portal.css','teraflow.css','riwayat.css','riwayat-kontrol.css','panduan.css','beranda-tiket.css','luring.css','kerangka.css'];css='\n'.join((source/'app/timbangan/static'/n).read_text()for n in cssfiles)
 script=(source/'app/timbangan/static/riwayat-kontrol.js').read_text()
 # Actual control markup comes from the Native template, rendered with only
 # display inputs. No alternative controls added by a test shell.
@@ -24,13 +24,17 @@ context=dict(PREFIX='/timbangan',per_halaman=20,filter_jumlah=0,arah_pilih='',je
 if '--active-filter'in sys.argv:context.update(filter_jumlah=2,arah_pilih='MASUK',f=SimpleNamespace(dari=date(2026,12,1),sampai=date(2026,12,11),cari='Fixture',jenis_kode='',status_kontrol='',status_tiket='TERBUKA'))
 fragment='{% from "_panduan.html" import panel as panel_panduan %}'+fragment
 html=env.from_string(fragment).render(**context)
+native_refresh='--native-refresh'in sys.argv
 checks=[]
 class Handler(BaseHTTPRequestHandler):
  def do_GET(self):
   path=urlsplit(self.path).path
   if path=='/style.css':body=css.encode();mime='text/css'
   elif path=='/controls.js':body=script.encode();mime='text/javascript'
-  elif path=='/':body=('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/style.css"></head><body class="padiflow-ui pd-timbang terik tf-riwayat"><main>'+html+'</main><script src="/controls.js" defer></script></body></html>').encode();mime='text/html'
+  elif native_refresh and path=='/state.js':body=(source/'app/timbangan/static/keadaan-baca.js').read_bytes();mime='text/javascript'
+  elif native_refresh and path=='/app.js':body=(source/'app/timbangan/static/app.js').read_bytes();mime='text/javascript'
+  elif native_refresh and path=='/timbangan/aliran':body=b'data: {"n":"1","versi":"141"}\n\n';mime='text/event-stream'
+  elif path in ('/','/timbangan/transaksi'):body=('<!doctype html><html data-versi="141"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/style.css"></head><body class="padiflow-ui pd-timbang terik tf-pos tf-riwayat" data-akun-id="102" '+('data-segar-otomatis="1"'if native_refresh else'')+'><main class="bingkai">'+html+'</main>'+('<script src="/state.js"></script>'if native_refresh else'')+'<script src="/controls.js" defer></script>'+('<script src="/app.js" defer></script>'if native_refresh else'')+'</body></html>').encode();mime='text/html'
   else:self.send_response(404);self.end_headers();return
   self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
  def log_message(self,*a):pass
@@ -47,6 +51,15 @@ try:
      filters=page.get_by_role('button',name=re.compile(r'^Filter(?:\s*\(2\))?$'));summaries=page.locator('#rh-filters>summary');guides=page.locator('[data-rh-guide]');fallback=page.locator('[data-rh-guide-fallback]>summary')
      visible=lambda loc:sum(loc.nth(i).is_visible()for i in range(loc.count()))
      item=dict(width=width,mode=mode,filter_openers=visible(filters)+visible(summaries),guide_openers=visible(guides)+visible(fallback),errors=errors)
+     if native_refresh and mode!='no-js':
+      # Two real Native morphs on the same nodes must not retain duplicate
+      # listeners or reset the controls to hidden/fallback server markup.
+      for _ in range(2):
+       page.evaluate('''async()=>{const doc=new DOMParser().parseFromString(await(await fetch(location.href)).text(),'text/html'),root=document.querySelector('.bingkai'),state=KEADAAN_BACA.ambil(root);KEADAAN_BACA.tukar(root,doc.querySelector('.bingkai'));KEADAAN_BACA.pulihkan(root,state);dispatchEvent(new Event('teraflow:data'));}''')
+       assert visible(filters)+visible(summaries)==visible(guides)+visible(fallback)==1
+       assert filters.is_visible()
+       if mode=='normal':assert guides.is_visible()
+      item['native_morphs']=2
      checks.append(item);(out/'RESULTS.json').write_text(json.dumps(checks,indent=2)+'\n')
      if '--expect-single'in sys.argv:
       assert item['filter_openers']==item['guide_openers']==1,item
