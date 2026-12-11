@@ -24,6 +24,23 @@ async def metrics(page):
  const one=s=>{const e=document.querySelector(s);if(!e)return null;const c=getComputedStyle(e),r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,font:c.fontFamily,size:c.fontSize,bg:c.backgroundColor,color:c.color,display:c.display}};
  return {header:one('.bar'),side:one('.bawah'),main:one('main.isi'),bottom:one('.tf-bottom'),title:one('h1'),bg:getComputedStyle(document.body).backgroundColor,font:getComputedStyle(document.body).fontFamily,overflow:document.documentElement.scrollWidth>innerWidth,links:[...document.querySelectorAll('.bawah__isi>a')].map(a=>({href:a.getAttribute('href'),label:a.textContent.trim(),active:a.getAttribute('aria-current')}))};
  }""")
+async def sidebar_slot(page):
+ return await page.evaluate("""() => {
+ const a=document.querySelector('#menu-timbang a[href="/timbangan/tiket"]');
+ const box=e=>{if(!e)return null;const r=e.getBoundingClientRect();return [r.x,r.width,r.height]};
+ const node=[...a.childNodes].find(n=>n.nodeType===3&&n.textContent.includes('Tiket Aktif'));
+ let text=null;if(node){const r=document.createRange(),start=node.textContent.indexOf('Tiket Aktif');r.setStart(node,start);r.setEnd(node,start+11);const b=r.getBoundingClientRect();text=[b.x,b.width,b.height];}
+ return {icon:box(a.querySelector('.bawah__ikon')),badge:box(a.querySelector('.bawah__tanda')),text};
+ }""")
+async def report_tabs(page):
+ await page.wait_for_load_state('load')
+ await page.evaluate('document.fonts.ready.then(()=>true)')
+ return await page.locator('.lp-tabs').evaluate("""e=>({display:getComputedStyle(e).display,links:[...e.querySelectorAll('a')].map(a=>{const c=getComputedStyle(a),r=a.getBoundingClientRect();return {width:r.width,height:r.height,padding:c.padding,font:c.fontFamily,size:c.fontSize,line:c.lineHeight,decoration:c.textDecorationLine}})})""")
+def same_geometry(a,b):
+ if isinstance(a,dict):assert a.keys()==b.keys();[same_geometry(a[k],b[k])for k in a]
+ elif isinstance(a,list):assert len(a)==len(b);[same_geometry(x,y)for x,y in zip(a,b)]
+ elif isinstance(a,(int,float)):assert abs(a-b)<.6,(a,b)
+ else:assert a==b,(a,b)
 async def main():
  async with async_playwright() as p:
   engine=os.environ.get('TF_SHELL_ENGINE','webkit');assert engine in ('webkit','chromium')
@@ -87,18 +104,22 @@ async def main():
       await expect(page.get_by_role('heading',name='Tidak ada tiket yang cocok')).to_have_count(0)
       await page.get_by_role('navigation',name='Jenis tiket aktif').get_by_role('link',name='Truk',exact=False).click()
       await expect(page.locator('#root')).to_have_count(0)
+      native_slot=await sidebar_slot(page)if width>=900 else None
       await page.get_by_role('navigation',name='Jenis tiket aktif').get_by_role('link',name='Partai kecil',exact=False).click()
       await expect(page.locator('#root .bingkai')).to_be_visible()
       await expect(page.locator('main')).not_to_contain_text('Memuat')
+      if native_slot is not None:same_geometry(native_slot,await sidebar_slot(page))
      else:
       await page.get_by_role('button',name='Filter periode',exact=False).click()
       await expect(page.get_by_label('Dari',exact=True)).to_be_visible()
       await page.get_by_role('navigation',name='Bagian laporan').get_by_role('link',name='Pemeriksaan',exact=False).click()
       await expect(page.locator('#root')).to_have_count(0)
+      native_tabs=await report_tabs(page)
       # Native tab uses morph navigation. Returned React page must mount once.
       await page.get_by_role('navigation',name='Bagian laporan').get_by_role('link',name='Rekap',exact=True).click()
       await expect(page.locator('#root .bingkai')).to_be_visible()
       await expect(page.locator('main')).not_to_contain_text('Memuat')
+      same_geometry(native_tabs,await report_tabs(page))
       await page.get_by_role('navigation',name='Bagian laporan').get_by_role('link',name='Pemantauan pihak',exact=True).click()
       await expect(page.locator('#root')).to_have_count(0)
       await page.go_back(wait_until='load')
@@ -129,12 +150,23 @@ async def main():
     # released entry/stylesheet rather than inheriting the target-page theme.
     ctx=await browser.new_context(viewport={'width':1440,'height':900},service_workers='block')
     await ctx.add_cookies([{'name':security.NAMA_COOKIE,'value':security.buat_token_bersama(12,versi=1),'url':ORIGIN}])
-    page=await ctx.new_page();response=await page.goto(ORIGIN+'/timbangan/transaksi/1')
+    # UJL-000 is an integration MASUK detail and correctly falls back to
+    # Native. UJL-005 is the existing supported two-weighing Jasa read.
+    context_response=await ctx.request.get(ORIGIN+'/timbangan/api/v1/antrean/konteks')
+    assert context_response.status==200
+    context_data=await context_response.json()
+    detail_response=await ctx.request.get(ORIGIN+'/timbangan/api/v3/detail?id=6&kembali=%2Ftimbangan%2Ftransaksi',headers={'X-TeraFlow-Scope':context_data['scope']})
+    assert detail_response.status==200
+    detail_data=await detail_response.json()
+    assert detail_data['state']=='detail'and detail_data['ticket']['kode']=='UJL-005',detail_data['state']
+    page=await ctx.new_page();response=await page.goto(ORIGIN+'/timbangan/transaksi/6')
     assert response and response.headers.get('x-teraflow-frontend')=='react-detail-v1'
     await expect(page.locator('.desktop-nav')).to_be_visible()
-    await expect(page.locator('main')).to_contain_text('UJL-000')
+    await expect(page.locator('main')).to_contain_text('UJL-005')
     assert await page.locator('meta[name="teraflow-company"]').count()==0
-    assert await page.locator('body').evaluate('(e)=>getComputedStyle(e).backgroundColor')=='rgb(245, 246, 240)'
+    state=await page.evaluate("()=>({path:location.pathname,body:document.body.className,background:getComputedStyle(document.body).backgroundColor,theme:document.documentElement.dataset.bsTheme,styles:[...document.styleSheets].map(s=>s.href)})")
+    (OUT/'detail-entry-state.json').write_text(json.dumps(state,indent=2)+'\n')
+    assert state['background']=='rgb(245, 246, 240)',state
     await page.screenshot(path=str(OUT/'detail-entry-unchanged.png'))
     await ctx.close()
   finally:await browser.close()

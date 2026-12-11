@@ -2,7 +2,7 @@ import {useEffect,useLayoutEffect,useRef,useState,type ReactNode,type KeyboardEv
 type ShellContext={nama:string;peran:string;navigasi:{href:string;label:string}[]};
 const SIZE_KEY='hmu.sidebar.lebar.timbangan',THEME_KEY='pd.tema.timbang';
 const labels:Record<string,string>={'/timbangan/':'Beranda','/timbangan/tiket':'Tiket Aktif','/timbangan/transaksi':'Riwayat Timbang','/timbangan/laporan':'Laporan & Pemeriksaan','/timbangan/pengaturan':'Pengaturan'};
-const icons:Record<string,string>={'/timbangan/':'M3 10l9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M9 22V12h6v10','/timbangan/tiket':'M3 7h18v4a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z M13 7v13','/timbangan/transaksi':'M4 4h16v16H4z M8 9h8 M8 13h8 M8 17h5','/timbangan/laporan':'M4 20V10 M10 20V4 M16 20v-7 M22 20H2','/timbangan/pengaturan':'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6 M4 12a8 8 0 0 1 .5-2.8L2.8 7.5l2-3.4 2.2.9A8 8 0 0 1 9.6 3.6L10 1.3h4l.4 2.3a8 8 0 0 1 2.6 1.4l2.2-.9 2 3.4-1.7 1.7A8 8 0 0 1 20 12'};
+const icons:Record<string,string>={'/timbangan/':'M3 10l9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M9 22V12h6v10','/timbangan/tiket':'M3 7h18v4a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z M13 7v13','/timbangan/transaksi':'M4 4h16v16H4z M8 9h8 M8 13h8 M8 17h5','/timbangan/laporan':'M4 20V10 M10 20V4 M16 20v-7 M22 20H2','/timbangan/pengaturan':'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6 M4 12a8 8 0 0 1 .5-2.8L2.8 7.5l2-3.4 2.2.9A8 8 0 0 1 9.6 3.6L10 1.3h4l.4 2.3a8 8 0 0 1 2.6 1.4l2.2-.9 2 3.4-1.7 1.7A8 8 0 0 1 20 12 M20 12a8 8 0 0 1-.5 2.8l1.7 1.7-2 3.4-2.2-.9a8 8 0 0 1-2.6 1.4L14 22.7h-4l-.4-2.3a8 8 0 0 1-2.6-1.4l-2.2.9-2-3.4 1.7-1.7A8 8 0 0 1 4 12'};
 
 export function sidebarWidth(value:string|null){const n=Number(value);return Number.isFinite(n)&&n>0?Math.max(220,Math.min(420,Math.round(n))):226;}
 function preference(key:string){try{return localStorage.getItem(key);}catch{return null;}}
@@ -24,7 +24,7 @@ export function TeraFlowShell({context,activePath,title,subtitle,openTickets,chi
  const bootCount=Number(document.querySelector<HTMLMetaElement>('meta[name="teraflow-open-tickets"]')?.content||0);
  const total=openTickets??(Number.isSafeInteger(bootCount)&&bootCount>=0?bootCount:0);
  const badge=total? <span className="bawah__tanda">{total}</span>:null;
- const group=(caption:string,paths:string[])=> <><span className="bawah__label">{caption}</span>{permitted.filter(n=>paths.includes(n.href)).map(n=><a key={n.href} href={n.href} className={n.href===activePath?'aktif':undefined} aria-current={n.href===activePath?'page':undefined} onClick={()=>shut(false)}><span className="bawah__ikon"><Icon href={n.href}/></span>{labels[n.href]}{n.href==='/timbangan/tiket'&&badge}</a>)}</>;
+ const group=(caption:string,paths:string[])=> <><span className="bawah__label">{caption}</span>{permitted.filter(n=>paths.includes(n.href)).map(n=><a key={n.href} href={n.href} className={n.href===activePath?'aktif':undefined} aria-current={n.href===activePath?'page':undefined} onClick={()=>shut(false)}>{n.href==='/timbangan/tiket'?<span style={{position:"relative",display:"flex"}}><span className="bawah__ikon"><Icon href={n.href}/></span>{badge}</span>:<span className="bawah__ikon"><Icon href={n.href}/></span>}{labels[n.href]}</a>)}</>;
  return <>
   <div className={'bingkai'+(activePath==='/timbangan/laporan'?' lebar':'')} ref={content}>
    <header className="bar"><div className="bar__dalam">

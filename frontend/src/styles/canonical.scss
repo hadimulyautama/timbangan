@@ -45,14 +45,14 @@ $font-family-sans-serif:'IBM Plex Sans',-apple-system,system-ui,sans-serif;
 
 .rekap-filters{display:flex;flex-wrap:wrap;gap:1rem;align-items:end}.rekap-filters>div{flex:1 1 12rem;min-width:0}.rekap-records{display:grid;gap:1rem}.rekap-records .detail-card{margin:0}.rekap-records .ticket-head{gap:.75rem;flex-wrap:wrap}.rekap-records .badge{white-space:normal;text-align:left;max-width:100%}.rekap-records h3{font-size:1rem;overflow-wrap:anywhere}.rekap-page .detail-rows strong{white-space:nowrap}@media(max-width:767px){.rekap-page .detail-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.rekap-page .detail-metrics span{font-size:.85rem}.rekap-page .detail-rows>div{gap:.5rem;flex-wrap:wrap}}
 // Report title/actions must wrap with narrow screens or wider system fonts.
-.rekap-page>.ticket-head{flex-wrap:wrap}.rekap-page>.ticket-head>div{flex:1 1 13rem;min-width:0}
+.rekap-page{display:grid;gap:18px}.rekap-page>.lp-heading{margin-bottom:0}.rekap-page>.lp-heading p{margin:0}
 
  .tf-tabs {display:flex;gap:8px;flex-wrap:wrap;margin:0;}
  .tf-tabs .nav-link {margin:0;text-decoration:none;background:var(--pd-sheet);}
  .tf-tabs .nav-link[aria-current=page] {background:var(--tf-active);color:var(--tf-accent);border-color:var(--tf-accent);}
- .lp-tabs {display:grid;gap:4px;margin:0;}
- .lp-tabs .nav-link {margin:0;}
- .lp-tabs .nav-link[aria-current=page] {color:var(--tf-button-ink);background:var(--tf-accent);}
+ // Plain React anchors use canonical LP grid/flex queries and padding.
+ .lp-tabs a {color:var(--pd-muted);text-decoration:none;}
+ .lp-tabs a[aria-current=page] {color:var(--tf-button-ink);}
  .detail-card {background:var(--pd-sheet);color:var(--pd-ink);border-color:var(--pd-line);margin:0;}
  .ticket,.empty,.loading {border-radius:15px;}
  .text-bg-light {background:var(--pd-soft)!important;color:var(--pd-muted)!important;}

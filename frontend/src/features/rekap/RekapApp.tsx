@@ -2,7 +2,7 @@ import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {useSearchParams} from 'react-router-dom';
 import {useInfiniteQuery,useQuery,useQueryClient} from '@tanstack/react-query';
 import {useForm} from 'react-hook-form';
-import {Alert,Button,Form,Nav,Spinner} from 'react-bootstrap';
+import {Alert,Button,Form,Spinner} from 'react-bootstrap';
 import {ApiError,kg} from '../../api/antrean';
 import {filters,query,readReport,nativeAddress,unique,detail,type Context,type Report,type Page,type Filters} from '../../api/rekap';
 import {TeraFlowShell} from '../../components/TeraFlowShell';
@@ -53,8 +53,8 @@ export function RekapApp(){
  const period=new URLSearchParams({dari:data?.filter.dari||f.dari,sampai:data?.filter.sampai||f.sampai});
  const tab=(t:string)=>'/timbangan/laporan?'+new URLSearchParams({...Object.fromEntries(period),tab:t});
  return <TeraFlowShell context={context.isError?undefined:context.data} activePath={active} title="Laporan & Pemeriksaan" subtitle="Rekap timbang dan penelusuran selisih">
-  <main id="main" className="isi tf-react-content lp-page rekap-page"><div className="ticket-head lp-heading"><div><h1>Laporan &amp; Pemeriksaan</h1><p>Rekap timbang dan penelusuran selisih</p></div><Button variant="outline-secondary" onClick={()=>setGuide(!guide)} aria-expanded={guide}>Panduan</Button></div>
-   <Nav as="nav" className="lp-tabs" aria-label="Bagian laporan"><Nav.Link active aria-current="page" href={tab('rekap')}>Rekap</Nav.Link><Nav.Link href={tab('pemeriksaan')}>Pemeriksaan{data?' ('+data.ringkasan.jumlah_pemeriksaan_terbuka+' terbuka)':''}</Nav.Link><Nav.Link href={tab('pemantauan')}>Pemantauan pihak</Nav.Link></Nav>
+  <main id="main" className="isi"><div className="tf-react-content lp-page lr-page rekap-page"><div className="lp-heading"><div><h1>Laporan &amp; Pemeriksaan</h1><p className="lp-muted">Rekap timbang dan penelusuran selisih</p></div><div className="lr-actions"><Button className="tbl halus" variant="outline-secondary" onClick={()=>setGuide(!guide)} aria-expanded={guide}><span aria-hidden="true">ⓘ</span> Panduan</Button></div></div>
+   <nav className="lp-tabs" aria-label="Bagian laporan"><a aria-current="page" href={tab('rekap')}>Rekap</a><a href={tab('pemeriksaan')}>Pemeriksaan{data&&<> <b aria-label={data.ringkasan.jumlah_pemeriksaan_terbuka+' terbuka'}>{data.ringkasan.jumlah_pemeriksaan_terbuka}</b></>}</a><a href={tab('pemantauan')}>Pemantauan pihak</a></nav>
    {guide&&<section className="detail-card"><h2>Panduan Rekap</h2><p>Aktivitas dan daftar selisih mengikuti periode. Pemeriksaan terbuka mencakup semua tanggal. Mengoreksi angka tidak otomatis menutup lembar pemeriksaan.</p><p>Masuk termasuk retur masuk; keluar termasuk retur keluar. Transfer internal dan jasa timbang tidak masuk kedua total berat. CSV mengikuti periode, tanpa tiket dibatalkan; tab dan ukuran daftar tidak membatasi CSV.</p><Button variant="link" onClick={()=>setGuide(false)}>Tutup panduan</Button></section>}
    {error?<Failure error={error} retry={()=>void context.refetch()}/>:!context.data?<section className="loading" aria-busy="true"><Spinner size="sm"/> Memuat konteks laporan…</section>:<>
     <section className="detail-card"><Button variant="link" className="p-0" aria-expanded={datesOpen} onClick={()=>setDatesOpen(!datesOpen)}>Periode {dateText(f.dari)} – {dateText(f.sampai)} · Filter periode</Button>
@@ -75,7 +75,7 @@ export function RekapApp(){
     </section>
     {authorized&&<section><a className="btn btn-outline-primary" href={'/timbangan/ekspor.csv?'+period} target="_blank" rel="noopener" download>Unduh CSV</a><p className="text-body-secondary mt-2">CSV mengikuti periode, tanpa tiket dibatalkan. Ukuran daftar dan tab tidak membatasi ekspor.</p></section>}
    </>}
-  </main>
+  </div></main>
  </TeraFlowShell>;
 }
 
