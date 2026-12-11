@@ -77,7 +77,7 @@ async def browser_matrix(origin,cookie,root,company):
       if active:
        assert await page.locator('select[name=arah]').input_value()=='MASUK'
        assert await page.locator('select[name=tiket]').input_value()=='TERBUKA'
-       assert await page.locator('input[name=cari]').input_value()==f'Company{company}'
+       assert await page.locator('form.rh-form input[type=search][name=cari]').input_value()==f'Company{company}'
       await (guide if await guide.is_visible()else fallback).click()
       if mode=='normal':
        await page.get_by_role('dialog').wait_for();await page.keyboard.press('Escape');assert await guide.evaluate('(e)=>e===document.activeElement')

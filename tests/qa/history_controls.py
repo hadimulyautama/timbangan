@@ -67,7 +67,7 @@ try:
       if page.locator('#rh-filters').get_attribute('open')is not None:opener.click()
       opener.focus();page.keyboard.press('Space');page.get_by_label('Dari',exact=True).wait_for()
       assert page.get_by_label('Dari',exact=True).input_value()=='2026-12-01'and page.get_by_label('Sampai',exact=True).input_value()=='2026-12-11'
-      if '--active-filter'in sys.argv:assert page.locator('select[name=arah]').input_value()=='MASUK'and page.locator('select[name=tiket]').input_value()=='TERBUKA'and page.locator('input[name=cari]').input_value()=='Fixture'
+      if '--active-filter'in sys.argv:assert page.locator('select[name=arah]').input_value()=='MASUK'and page.locator('select[name=tiket]').input_value()=='TERBUKA'and page.locator('form.rh-form input[type=search][name=cari]').input_value()=='Fixture'
       assert page.locator('form.rh-form').get_attribute('method')=='get'and page.locator('form.rh-form').get_attribute('action')=='/timbangan/transaksi'
       assert page.get_by_role('button',name='Terapkan filter',exact=True).is_visible()
       (guides if guides.is_visible()else fallback).click()
