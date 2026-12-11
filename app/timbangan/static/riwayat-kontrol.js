@@ -7,22 +7,39 @@
     ukuran.querySelector('select').addEventListener('change',()=>ukuran.requestSubmit());
     ukuran.querySelector('[data-rh-page-size-submit]').hidden=true;
   }
-  const filter=document.querySelector('#rh-filters'),trigger=document.querySelector('[data-rh-filter]');
-  if(filter&&trigger){
-    trigger.hidden=false;filter.querySelector('summary').hidden=true;
-    trigger.setAttribute('aria-controls',filter.id);
-    const sync=()=>trigger.setAttribute('aria-expanded',String(filter.open));
-    trigger.addEventListener('click',()=>{filter.open=!filter.open;sync();});
-    filter.addEventListener('toggle',sync);sync();
+  // Penyegaran Native memorf atribut dari HTML server. Pasang ulang hanya
+  // kontrol ini; lepas listener lama agar simpul yang dipertahankan tidak
+  // menukar panel dua kali setelah beberapa pembaruan.
+  let lepaskan=()=>{};
+  function pasangKontrol(){
+    lepaskan();
+    const listeners=[];
+    const on=(node,type,fn)=>{node.addEventListener(type,fn);listeners.push(()=>node.removeEventListener(type,fn));};
+    lepaskan=()=>listeners.forEach(off=>off());
+    const filter=document.querySelector('#rh-filters'),trigger=document.querySelector('[data-rh-filter]');
+    if(filter&&trigger){
+      trigger.hidden=false;filter.querySelector('summary').hidden=true;
+      trigger.setAttribute('aria-controls',filter.id);
+      const sync=()=>trigger.setAttribute('aria-expanded',String(filter.open));
+      on(trigger,'click',()=>{filter.open=!filter.open;sync();});
+      on(filter,'toggle',sync);sync();
+    }
+    const dialog=document.querySelector('#rh-panduan'),button=document.querySelector('[data-rh-guide]');
+    const fallback=document.querySelector('[data-rh-guide-fallback]');
+    const content=fallback?.querySelector('[data-rh-guide-content]')||dialog?.querySelector('[data-rh-guide-content]');
+    if(!dialog||!button||!fallback||!content)return;
+    if(typeof dialog.showModal!=='function'){button.hidden=true;fallback.hidden=false;return;}
+    dialog.querySelector('[data-rh-guide-slot]').append(content);
+    fallback.hidden=true;button.hidden=false;
+    button.setAttribute('aria-controls',dialog.id);button.setAttribute('aria-haspopup','dialog');
+    on(button,'click',()=>dialog.showModal());
+    on(dialog.querySelector('[data-rh-close]'),'click',()=>dialog.close());
+    on(dialog,'close',()=>button.focus());
   }
-  const dialog=document.querySelector('#rh-panduan'),button=document.querySelector('[data-rh-guide]'),content=document.querySelector('[data-rh-guide-content]');
-  if(!dialog||!button||!content||typeof dialog.showModal!=='function')return;
-  dialog.querySelector('[data-rh-guide-slot]').append(content);
-  document.querySelector('[data-rh-guide-fallback]').hidden=true;
-  button.hidden=false;button.setAttribute('aria-controls',dialog.id);button.setAttribute('aria-haspopup','dialog');
-  button.addEventListener('click',()=>dialog.showModal());
-  dialog.querySelector('[data-rh-close]').addEventListener('click',()=>dialog.close());
-  dialog.addEventListener('close',()=>button.focus());
+  window.addEventListener('teraflow:data',pasangKontrol);
+  window.addEventListener('pageshow',pasangKontrol);
+  window.addEventListener('pagehide',()=>lepaskan());
+  pasangKontrol();
 })();
 
 /* Kartu ponsel dibaca bertahap. Hanya satu GET halaman aktif berikutnya,
