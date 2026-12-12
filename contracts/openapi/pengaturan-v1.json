@@ -1,0 +1,181 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TeraFlow read-only settings catalogue",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/timbangan/api/v1/pengaturan/katalog": {
+      "get": {
+        "operationId": "bacaKatalogPengaturan",
+        "responses": {
+          "200": {
+            "description": "Authenticated catalogue; destination routes retain guards",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Catalog"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required"
+          },
+          "409": {
+            "description": "Session changed"
+          },
+          "503": {
+            "description": "Unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Navigation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "href": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "href",
+          "label"
+        ]
+      },
+      "Catalog": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "contract": {
+            "const": 1
+          },
+          "scope": {
+            "type": "string"
+          },
+          "nama": {
+            "type": "string"
+          },
+          "peran": {
+            "type": "string"
+          },
+          "zona": {
+            "type": "string"
+          },
+          "navigasi": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Navigation"
+            }
+          },
+          "versi": {
+            "type": "string"
+          },
+          "akun": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "perangkat": {
+            "type": "string"
+          },
+          "kategori": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "type": "object",
+              "required": [
+                "kode",
+                "nama",
+                "ket"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "kode": {
+                  "type": "string",
+                  "enum": [
+                    "akun",
+                    "printer",
+                    "aturan",
+                    "pihak",
+                    "pengguna",
+                    "sistem"
+                  ]
+                },
+                "nama": {
+                  "type": "string"
+                },
+                "ket": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "skema": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "keadaan",
+                  "revisi",
+                  "head"
+                ],
+                "properties": {
+                  "keadaan": {
+                    "type": "string"
+                  },
+                  "revisi": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "head": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "required": [
+          "contract",
+          "scope",
+          "nama",
+          "peran",
+          "zona",
+          "navigasi",
+          "versi",
+          "akun",
+          "perangkat",
+          "kategori",
+          "skema"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "timbangan_sesi"
+      }
+    }
+  },
+  "security": [
+    {
+      "session": []
+    }
+  ]
+}
