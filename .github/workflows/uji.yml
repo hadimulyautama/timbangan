@@ -9,7 +9,7 @@ on:
         type: choice
         required: true
         default: semua
-        options: [semua, master-baca, antrean-baca, detail-baca, detail-truk-baca, detail-pemeriksaan-baca, detail-pengiriman-baca, rekap-baca, riwayat-kontrol, shell-kanonis]
+        options: [semua, master-baca, antrean-baca, detail-baca, detail-truk-baca, detail-pemeriksaan-baca, detail-pengiriman-baca, rekap-baca, riwayat-kontrol, shell-kanonis, pengaturan-akun-image]
       padiflow_ref:
         description: Revisi PadiFlow pasangan yang diuji
         type: string
@@ -1579,3 +1579,63 @@ jobs:
             canonical-shell-evidence/webkit
             canonical-shell-evidence/chromium
           if-no-files-found: error
+
+  pengaturan-akun-image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Verify exact current base and reviewed product before setup
+      env:
+        CANDIDATE_SHA: ${{ github.sha }}
+      run: 'test "$(git rev-parse refs/remotes/origin/main)" = fdaea1d74c3927c082215310f920e5282c5b03f8
+  
+        python -c ''import sys,os;from pathlib import Path;sys.path.insert(0,"tests/private_settings");import image_gate as g;g.source(Path("."),os.environ["CANDIDATE_SHA"])'''
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    - name: Install pinned gate-only parser and browser
+      run: 'python -m pip install --disable-pip-version-check PyYAML==6.0.3 playwright==1.62.0
+  
+        python -m playwright install --with-deps webkit'
+    - name: Check changed manual workflow routing only
+      env:
+        PYTHONDONTWRITEBYTECODE: '1'
+      run: python tests/private_settings/test_image_gate.py -v
+    - name: Build, start, smoke and rollback exact images
+      env:
+        CANDIDATE_SHA: ${{ github.sha }}
+        GATE_OUT: ${{ runner.temp }}/settings-image-gate
+      run: python tests/private_settings/image_gate.py --repo . --candidate "$CANDIDATE_SHA" --out "$GATE_OUT" --execute --budget 2700
+    - name: Remove only recorded owned fixtures
+      if: always()
+      env:
+        GATE_OUT: ${{ runner.temp }}/settings-image-gate
+      run: python tests/private_settings/image_gate.py --repo . --out "$GATE_OUT" --cleanup-only
+    - name: Stage only size-bounded redacted receipts
+      id: artifact_gate
+      if: always()
+      env:
+        GATE_OUT: ${{ runner.temp }}/settings-image-gate
+      run: python tests/private_settings/image_gate.py --repo . --out "$GATE_OUT" --prepare-artifacts
+    - uses: actions/upload-artifact@v4
+      if: ${{ always() && steps.artifact_gate.outcome == 'success' }}
+      with:
+        name: pengaturan-akun-image-redacted-${{ github.sha }}
+        path: '${{ runner.temp }}/settings-image-gate/artifacts/receipt.json
+  
+          ${{ runner.temp }}/settings-image-gate/artifacts/cleanup-receipt.json'
+        retention-days: 1
+        if-no-files-found: warn
+        compression-level: 9
+    name: Pengaturan Akun image only
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.cakupan == 'pengaturan-akun-image' && github.ref == 'refs/heads/codex/teraflow-settings-account-image-20261212' && github.run_attempt
+      == '1' }}
+    permissions:
+      contents: read
+    concurrency:
+      group: pengaturan-akun-image-single
+      cancel-in-progress: false

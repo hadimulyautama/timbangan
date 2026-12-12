@@ -135,7 +135,9 @@ async def pengaturan(
 ):
     """Katalog kategori; rincian dibaca hanya ketika kategorinya dibuka."""
     bagian = request.query_params.get("bagian", "")
-    from app.timbangan.pengaturan.presentation.controllers import siap, shell
+    from app.timbangan.pengaturan.presentation.controllers import siap, shell, siap_akun
+    if bagian == "akun" and not any(k in request.query_params for k in ("ok", "err")) and request.query_params.get("mode") != "native" and siap_akun():
+        return shell(request, account=True)
     if not bagian and not any(k in request.query_params for k in ("ok", "err")) and request.query_params.get("mode") != "native" and siap():
         return shell(request)
     kelola = akun.is_super or (akun.is_admin and not await ada_super_aktif(db))
@@ -331,6 +333,9 @@ async def akun_saya_form(
     Petugas tidak perlu menunggu Admin hanya untuk membetulkan ejaan
     namanya atau mengganti sandi yang terlanjur diketahui orang lain.
     """
+    from app.timbangan.pengaturan.presentation.controllers import siap_akun, shell
+    if not any(k in request.query_params for k in ("ok", "err")) and request.query_params.get("mode") != "native" and siap_akun():
+        return shell(request, account=True)
     return render(
         request, "akun_saya.html", orang=akun, bagian="akun", judul_bagian="Akun saya", kembali=f"{PREFIX}/pengaturan",
     )

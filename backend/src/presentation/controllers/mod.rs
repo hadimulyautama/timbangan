@@ -3,3 +3,5 @@ pub mod antrean;
 pub mod detail;
 
 pub mod rekap;
+
+pub mod akun;

@@ -9,7 +9,7 @@ function preference(key:string){try{return localStorage.getItem(key);}catch{retu
 function Icon({href}:{href:string}){return <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={icons[href]||icons['/timbangan/']}/></svg>;}
 /** Canonical base.html structure and CSS; authenticated navigation is the
  * allowlist. This frame owns appearance only, never business/query state. */
-export function TeraFlowShell({context,activePath,title,subtitle,openTickets,children}:{context?:ShellContext;activePath:string;title:string;subtitle:string;openTickets?:number;children:ReactNode}){
+export function TeraFlowShell({context,activePath,title,subtitle,openTickets,backHref,backLabel,breadcrumbItems,children}:{context?:ShellContext;activePath:string;title:string;subtitle:string;openTickets?:number;backHref?:string;backLabel?:string;breadcrumbItems?:{label:string;href?:string}[];children:ReactNode}){
  const [width,setWidth]=useState(()=>sidebarWidth(preference(SIZE_KEY))),[dark,setDark]=useState(()=>preference(THEME_KEY)==='dark'),[open,setOpen]=useState(false),[mobile,setMobile]=useState(()=>matchMedia('(max-width:899px)').matches);
  const menu=useRef<HTMLElement>(null),content=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),close=useRef<HTMLButtonElement>(null),dragging=useRef(false),restoreFocus=useRef(false),bottom=useRef<HTMLElement>(null);
  const permitted=(context?.navigasi||[]).filter(n=>Object.hasOwn(labels,n.href));
@@ -30,11 +30,12 @@ export function TeraFlowShell({context,activePath,title,subtitle,openTickets,chi
    <header className="bar"><div className="bar__dalam">
     <button ref={trigger} type="button" className="pd-menu" aria-label="Buka menu" aria-controls="menu-timbang" aria-expanded={open} onClick={()=>setOpen(true)}>☰</button>
     <div className="pd-shortcuts" aria-label="Akses cepat"><a href="/timbangan/pilih/MASUK">↙ Barang Masuk</a><a href="/timbangan/tiket">▤ Tiket Aktif</a><a href="/timbangan/transaksi">≡ Riwayat</a></div>
+    {backHref&&<a className="pd-back-mobile" href={backHref} aria-label="Kembali"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a>}
     <div className="bar__isi"><div className="bar__judul">{title}</div><div className="bar__sub">{subtitle}</div></div>
     <span className="pd-company">{company}</span>
     <button type="button" className="pd-theme" title="Ganti tema" aria-label={dark?'Aktifkan mode terang':'Aktifkan mode gelap'} onClick={()=>{const next=!dark;setDark(next);try{localStorage.setItem(THEME_KEY,next?'dark':'light');}catch{}}}>{dark?'☀':'☾'}</button>
     {context&&<a href="/timbangan/pengaturan" className="bar__avatar" title={'Pengaturan — '+context.nama}>{context.nama.slice(0,1).toUpperCase()}</a>}
-   </div><div className="pd-crumb"><nav aria-label="Jejak halaman"><ol className="nav-rantai"><li><a href="/timbangan/">Beranda</a></li><li><span className="nav-rantai__pemisah" aria-hidden="true">›</span><span aria-current="page">{title}</span></li></ol></nav><a className="pd-desktop-back" href="/timbangan/" aria-label="Kembali ke Beranda">← Kembali</a></div></header>
+   </div><div className="pd-crumb"><nav aria-label="Jejak halaman"><ol className="nav-rantai">{breadcrumbItems?breadcrumbItems.map((item,i)=><li key={i}>{i>0&&<span className="nav-rantai__pemisah" aria-hidden="true">›</span>}{item.href?<a href={item.href}>{item.label}</a>:<span aria-current="page">{item.label}</span>}</li>):<><li><a href="/timbangan/">Beranda</a></li><li><span className="nav-rantai__pemisah" aria-hidden="true">›</span><span aria-current="page">{title}</span></li></>}</ol></nav><a className="pd-desktop-back" href={backHref||'/timbangan/'} aria-label={'Kembali ke '+(backLabel||'Beranda')}>← Kembali</a></div></header>
    {children}
   </div>
   <button type="button" className="pd-backdrop" aria-label="Tutup menu" tabIndex={-1} hidden={!open} onClick={()=>shut()}/>

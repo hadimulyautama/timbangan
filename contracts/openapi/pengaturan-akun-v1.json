@@ -1,0 +1,218 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TeraFlow own-account read API",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/timbangan/api/v1/pengaturan/akun": {
+      "get": {
+        "operationId": "bacaAkunSendiri",
+        "description": "Own account from current session only; no selected account or tenant query. Legacy POST writers unchanged.",
+        "responses": {
+          "200": {
+            "description": "Own account, authorized context and explicit presentation whitelist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required"
+          },
+          "403": {
+            "description": "Product denied"
+          },
+          "409": {
+            "description": "Context changed"
+          },
+          "422": {
+            "description": "No account selector accepted"
+          },
+          "503": {
+            "description": "Unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Navigation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "href": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "href",
+          "label"
+        ]
+      },
+      "Profile": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "akun": {
+            "type": "string"
+          },
+          "nama": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "PETUGAS",
+              "ADMIN",
+              "SUPERADMIN"
+            ]
+          },
+          "peran": {
+            "type": "string"
+          },
+          "terakhir_login_tampil": {
+            "type": "string"
+          },
+          "tertaut": {
+            "type": "boolean"
+          },
+          "profil_bisa_diubah": {
+            "type": "boolean"
+          },
+          "perangkat_kode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "terakhir_login": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "akun",
+          "nama",
+          "username",
+          "role",
+          "peran",
+          "terakhir_login_tampil",
+          "tertaut",
+          "profil_bisa_diubah",
+          "perangkat_kode",
+          "terakhir_login"
+        ]
+      },
+      "Account": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "contract": {
+            "const": 1
+          },
+          "scope": {
+            "type": "string"
+          },
+          "nama": {
+            "type": "string"
+          },
+          "peran": {
+            "type": "string"
+          },
+          "zona": {
+            "type": "string"
+          },
+          "navigasi": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Navigation"
+            }
+          },
+          "versi": {
+            "type": "string"
+          },
+          "akun": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "perangkat": {
+            "type": "string"
+          },
+          "skema": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "keadaan",
+                  "revisi",
+                  "head"
+                ],
+                "properties": {
+                  "keadaan": {
+                    "type": "string"
+                  },
+                  "revisi": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "head": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "profil": {
+            "$ref": "#/components/schemas/Profile"
+          }
+        },
+        "required": [
+          "contract",
+          "scope",
+          "nama",
+          "peran",
+          "zona",
+          "navigasi",
+          "versi",
+          "akun",
+          "perangkat",
+          "skema",
+          "profil"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "timbangan_sesi"
+      }
+    }
+  },
+  "security": [
+    {
+      "session": []
+    }
+  ]
+}

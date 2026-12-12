@@ -40,3 +40,6 @@ it('closes drawer and restores trigger focus on Escape, and closes on pageshow',
  await userEvent.click(trigger);fireEvent(window,new Event('pageshow'));
  expect(trigger).toHaveAttribute('aria-expanded','false');expect(document.querySelector('.bingkai')).toHaveProperty('inert',false);
 });
+
+it('leaves existing routes without an extra mobile back and keeps their breadcrumb',()=>{open();expect(document.querySelector('.pd-back-mobile')).toBeNull();expect(document.querySelector('.pd-desktop-back')).toHaveAttribute('href','/timbangan/');expect(document.querySelectorAll('.nav-rantai li')).toHaveLength(2);});
+it('supports the Native account parent without a second header',()=>{render(<TeraFlowShell context={context} activePath="/timbangan/pengaturan" title="Pengaturan" subtitle="Synthetic" backHref="/timbangan/pengaturan" backLabel="Pengaturan" breadcrumbItems={[{label:'Beranda',href:'/timbangan/'},{label:'Pengaturan',href:'/timbangan/pengaturan'},{label:'Akun saya'}]}><main>Akun</main></TeraFlowShell>);expect(document.querySelectorAll('header.bar')).toHaveLength(1);expect(screen.getByRole('link',{name:/^Kembali$/})).toHaveAttribute('href','/timbangan/pengaturan');expect(screen.getByRole('link',{name:'Kembali ke Pengaturan'})).toHaveAttribute('href','/timbangan/pengaturan');expect(document.querySelectorAll('.nav-rantai li')).toHaveLength(3);});
