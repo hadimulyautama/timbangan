@@ -1647,7 +1647,6 @@ jobs:
       cancel-in-progress: false
     env:
       CANDIDATE_SHA: ${{ github.sha }}
-      GATE_OUT: ${{ runner.temp }}/settings-cleanup-gate
     steps:
     - uses: actions/checkout@v4
       with:
@@ -1673,8 +1672,41 @@ jobs:
         g.require(not out.exists(),"OUTPUT_ALREADY_EXISTS");out.mkdir(mode=0o700)
         receipt={"status":"CLEANUP_ONLY_RUNNING","base":g.BASE,"candidate":candidate,"production":False,"full_ci":False,"publish_or_deploy":False}
         process=g.Process();redactor=g.Redactor();owned=None;failed=False
+        SOURCE_ANCHOR="e57c93628379104fed4c91057c64642ccf5504f6"
+        SOURCE_ANCHOR_TREE="ba0f8f2238489c284942404194680b9d98d326cd"
+        def guarded_source(repo,candidate):
+            g.require(bool(g.re.fullmatch("[0-9a-f]{40}",candidate)),"INVALID_WORKFLOW_SHA")
+            def git(*args,check=True):
+                return process.run(["git","-C",str(repo),*args],15,check=check)
+            _,head=git("rev-parse","HEAD")
+            g.require(head==candidate,"WORKFLOW_HEAD_CHANGED")
+            _,parent=git("show","-s","--format=%P",candidate)
+            g.require(parent.split()==[SOURCE_ANCHOR],"WORKFLOW_PARENT_CHANGED")
+            _,tree=git("rev-parse",SOURCE_ANCHOR+"^{tree}")
+            g.require(tree==SOURCE_ANCHOR_TREE,"SOURCE_ANCHOR_TREE_CHANGED")
+            _,parent=git("show","-s","--format=%P",SOURCE_ANCHOR)
+            g.require(parent.split()==[g.BASE],"SOURCE_ANCHOR_PARENT_CHANGED")
+            _,main=git("rev-parse","refs/remotes/origin/main")
+            g.require(main==g.BASE,"CHECKOUT_MAIN_DRIFT")
+            remote_env=os.environ.copy();remote_env["GIT_TERMINAL_PROMPT"]="0"
+            _,main=process.run(["git","-c","credential.helper=","-c","http.extraHeader=","ls-remote","--exit-code","--heads","https://github.com/hadimulyautama/timbangan.git","refs/heads/main"],15,env=remote_env)
+            g.require(main.splitlines()==[g.BASE+"\trefs/heads/main"],"REMOTE_MAIN_DRIFT")
+            flags=("diff","--quiet","--no-ext-diff","--no-textconv","--no-renames","--ignore-submodules=none",SOURCE_ANCHOR,candidate,"--")
+            code,_=git(*flags,".",":(exclude).github/workflows/uji.yml",check=False)
+            g.require(code==0,"WORKFLOW_CHILD_EXTRA_PATH")
+            code,_=git(*flags,".github/workflows/uji.yml",check=False)
+            g.require(code==1,"WORKFLOW_CHILD_EMPTY_DELTA")
+            _,entry=git("ls-tree",candidate,"--",".github/workflows/uji.yml")
+            parts=entry.split("\t")
+            g.require(len(parts)==2 and parts[1]==".github/workflows/uji.yml","WORKFLOW_PATH_CHANGED")
+            metadata=parts[0].split()
+            g.require(len(metadata)==3 and metadata[:2]==["100644","blob"],"WORKFLOW_MODE_CHANGED")
+            # Original frozen gate remains authoritative for the exact direct-base anchor.
+            proof=g.source(repo,SOURCE_ANCHOR)
+            proof.update(workflow_commit=candidate,workflow_parent=SOURCE_ANCHOR,workflow_blob=metadata[2],source_anchor_tree=SOURCE_ANCHOR_TREE,main_checked=g.BASE,child_scope="workflow-only")
+            return proof
         try:
-            receipt["stage"]="source_validation";receipt["source"]=g.source(repo,candidate)
+            receipt["stage"]="source_validation";receipt["source"]=guarded_source(repo,candidate)
             receipt["source"]["lifecycle_reused_run"]=48958048875
             receipt["source"]["lifecycle_reused_commit"]="8d1d0547b9cb47fa92dc89fe323e1d9476a02036"
             receipt["source"]["lifecycle_artifact_sha256"]="6efd295b478728add96786141358cb155220d0db9f9a2bd8920c8d80439dba44"
@@ -1724,13 +1756,19 @@ jobs:
         print(json.dumps({k:receipt[k]for k in("status","candidate","production")}))
         raise SystemExit(1 if failed else 0)
         PY
+      env:
+        GATE_OUT: ${{ runner.temp }}/settings-cleanup-gate
     - name: Final recorded-owned cleanup only
       if: always()
       run: python tests/private_settings/image_gate.py --repo . --out "$GATE_OUT" --cleanup-only
+      env:
+        GATE_OUT: ${{ runner.temp }}/settings-cleanup-gate
     - name: Stage bounded redacted cleanup receipts
       if: always()
       id: cleanup_artifact
       run: python tests/private_settings/image_gate.py --repo . --out "$GATE_OUT" --prepare-artifacts
+      env:
+        GATE_OUT: ${{ runner.temp }}/settings-cleanup-gate
     - uses: actions/upload-artifact@v4
       if: ${{ always() && steps.cleanup_artifact.outcome == 'success' }}
       with:
