@@ -29,3 +29,8 @@ async def katalog(request: Request, akun=Depends(butuh_akun), db=Depends(get_db)
                                  for row in kategori_untuk(admin=akun.is_admin, kelola=kelola)],
                     "skema": ({"keadaan": version["keadaan"], "revisi": version["revisi"], "head": version["head"]}
                               if akun.is_admin else None)})
+
+@router.get("/akun")
+async def akun_saya(request:Request,akun=Depends(butuh_akun)):
+    from .akun import baca
+    return await baca(request,akun)
