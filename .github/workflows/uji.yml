@@ -9,7 +9,7 @@ on:
         type: choice
         required: true
         default: semua
-        options: [semua, master-baca, antrean-baca, detail-baca, detail-truk-baca, detail-pemeriksaan-baca, detail-pengiriman-baca, rekap-baca, riwayat-kontrol, shell-kanonis]
+        options: [semua, master-baca, antrean-baca, detail-baca, detail-truk-baca, detail-pemeriksaan-baca, detail-pengiriman-baca, rekap-baca, riwayat-kontrol, shell-kanonis, pengaturan-image]
       padiflow_ref:
         description: Revisi PadiFlow pasangan yang diuji
         type: string
@@ -17,7 +17,7 @@ on:
         default: 946bc0f3c7875cc763ac632f83613bbcc7c98d40
 jobs:
   regresi:
-    if: ${{ inputs.cakupan == 'semua' }}
+    if: ${{ github.ref != 'refs/heads/codex/teraflow-settings-image-gate-20261212' && (inputs.cakupan == 'semua') }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -107,7 +107,7 @@ jobs:
           path: bukti/
 
   safari:
-    if: ${{ inputs.cakupan == 'semua' }}
+    if: ${{ github.ref != 'refs/heads/codex/teraflow-settings-image-gate-20261212' && (inputs.cakupan == 'semua') }}
     name: Operator Safari/iPhone (${{ matrix.browser }})
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -160,7 +160,7 @@ jobs:
           path: bukti/
 
   master_baca:
-    if: ${{ inputs.cakupan == 'master-baca' }}
+    if: ${{ github.ref != 'refs/heads/codex/teraflow-settings-image-gate-20261212' && (inputs.cakupan == 'master-baca') }}
     name: master-baca
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -317,7 +317,7 @@ jobs:
           if-no-files-found: error
 
   antrean_baca:
-    if: ${{ inputs.cakupan == 'antrean-baca' }}
+    if: ${{ github.ref != 'refs/heads/codex/teraflow-settings-image-gate-20261212' && (inputs.cakupan == 'antrean-baca') }}
     name: antrean-baca
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -481,7 +481,7 @@ jobs:
           if-no-files-found: error
 
   detail_baca:
-    if: ${{ inputs.cakupan == 'detail-baca' }}
+    if: ${{ github.ref != 'refs/heads/codex/teraflow-settings-image-gate-20261212' && (inputs.cakupan == 'detail-baca') }}
     name: detail-baca
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -644,7 +644,7 @@ jobs:
           if-no-files-found: error
 
   detail_truk_baca:
-    if: ${{ inputs.cakupan == 'detail-truk-baca' }}
+    if: ${{ github.ref != 'refs/heads/codex/teraflow-settings-image-gate-20261212' && (inputs.cakupan == 'detail-truk-baca') }}
     name: detail-truk-baca
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -817,7 +817,7 @@ jobs:
           if-no-files-found: error
 
   detail_pemeriksaan_baca:
-    if: ${{ inputs.cakupan == 'detail-pemeriksaan-baca' }}
+    if: ${{ github.ref != 'refs/heads/codex/teraflow-settings-image-gate-20261212' && (inputs.cakupan == 'detail-pemeriksaan-baca') }}
     name: detail-pemeriksaan-baca
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -998,7 +998,7 @@ jobs:
           if-no-files-found: error
 
   detail-pengiriman-baca:
-    if: ${{ inputs.cakupan == 'detail-pengiriman-baca' }}
+    if: ${{ github.ref != 'refs/heads/codex/teraflow-settings-image-gate-20261212' && (inputs.cakupan == 'detail-pengiriman-baca') }}
     name: detail-pengiriman-baca
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -1163,7 +1163,7 @@ jobs:
           if-no-files-found: error
 
   rekap-baca:
-    if: ${{ inputs.cakupan == 'rekap-baca' }}
+    if: ${{ github.ref != 'refs/heads/codex/teraflow-settings-image-gate-20261212' && (inputs.cakupan == 'rekap-baca') }}
     name: rekap-baca
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -1310,7 +1310,7 @@ jobs:
           if-no-files-found: error
 
   riwayat-kontrol:
-    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/codex/teraflow-history-controls-release-20261211') || inputs.cakupan == 'riwayat-kontrol' }}
+    if: ${{ github.ref != 'refs/heads/codex/teraflow-settings-image-gate-20261212' && ((github.event_name == 'push' && github.ref == 'refs/heads/codex/teraflow-history-controls-release-20261211') || inputs.cakupan == 'riwayat-kontrol') }}
     name: riwayat-kontrol
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -1439,7 +1439,7 @@ jobs:
           if-no-files-found: error
 
   shell-kanonis:
-    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/codex/teraflow-canonical-shell-20261212') || (github.event_name == 'workflow_dispatch' && inputs.cakupan == 'shell-kanonis') }}
+    if: ${{ github.ref != 'refs/heads/codex/teraflow-settings-image-gate-20261212' && ((github.event_name == 'push' && github.ref == 'refs/heads/codex/teraflow-canonical-shell-20261212') || (github.event_name == 'workflow_dispatch' && inputs.cakupan == 'shell-kanonis')) }}
     name: shell-kanonis
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -1579,3 +1579,57 @@ jobs:
             canonical-shell-evidence/webkit
             canonical-shell-evidence/chromium
           if-no-files-found: error
+
+  pengaturan-image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    - name: Install pinned gate-only parser and browser
+      run: 'python -m pip install --disable-pip-version-check PyYAML==6.0.3 playwright==1.62.0
+    
+        python -m playwright install --with-deps webkit'
+    - name: Check changed manual workflow routing only
+      env:
+        PYTHONDONTWRITEBYTECODE: '1'
+      run: python tests/private_settings/test_image_gate.py WorkflowTests ArtifactTests -v
+    - name: Build, start, smoke and rollback exact images
+      env:
+        CANDIDATE_SHA: ${{ github.sha }}
+        GATE_OUT: ${{ runner.temp }}/settings-image-gate
+      run: python tests/private_settings/image_gate.py --repo . --candidate "$CANDIDATE_SHA" --out "$GATE_OUT" --execute --budget 2400
+    - name: Remove only recorded owned fixtures
+      if: always()
+      env:
+        GATE_OUT: ${{ runner.temp }}/settings-image-gate
+      run: python tests/private_settings/image_gate.py --repo . --out "$GATE_OUT" --cleanup-only
+    - name: Stage only size-bounded redacted receipts
+      id: artifact_gate
+      if: always()
+      env:
+        GATE_OUT: ${{ runner.temp }}/settings-image-gate
+      run: python tests/private_settings/image_gate.py --repo . --out "$GATE_OUT" --prepare-artifacts
+    - uses: actions/upload-artifact@v4
+      if: ${{ always() && steps.artifact_gate.outcome == 'success' }}
+      with:
+        name: pengaturan-image-redacted-${{ github.sha }}
+        path: '${{ runner.temp }}/settings-image-gate/artifacts/receipt.json
+    
+          ${{ runner.temp }}/settings-image-gate/artifacts/cleanup-receipt.json'
+        retention-days: 1
+        if-no-files-found: warn
+        compression-level: 9
+    name: Pengaturan image only
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.cakupan == 'pengaturan-image' && github.ref == 'refs/heads/codex/teraflow-settings-image-gate-20261212'
+      && github.run_attempt == '1' }}
+    permissions:
+      contents: read
+    concurrency:
+      group: pengaturan-image-single
+      cancel-in-progress: false
