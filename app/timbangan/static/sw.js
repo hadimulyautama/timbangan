@@ -92,7 +92,7 @@ async function simpanFormServer(r, alamat) {
   // The React form uses the unchanged Native queue. Its empty application
   // shell cannot restore fields offline: keep the authorized server HTML as
   // the existing per-account recovery copy, never JSON or typed DOM values.
-  if (r.ok && ['react-barang-masuk-v1','react-pengiriman-ui-v1','react-jasa-masuk-v1','react-retur-masuk-v1'].includes(r.headers.get('X-TeraFlow-Frontend'))
+  if (r.ok && ['react-barang-masuk-v1','react-pengiriman-ui-v1','react-jasa-masuk-v1','react-retur-masuk-v1','react-retur-keluar-v1'].includes(r.headers.get('X-TeraFlow-Frontend'))
       && /^\/timbangan\/(?:timbang|jasa)\/[^/]+$/.test(alamat.pathname)) {
     var sumberNative = new URL(alamat.origin + alamat.pathname);
     sumberNative.searchParams.set('mode', 'native');

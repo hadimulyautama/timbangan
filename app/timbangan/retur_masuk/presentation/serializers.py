@@ -4,5 +4,5 @@ def project(model):
     if model['kind'] is None:model={**model,'raw':model['raw']['choices']}
     data=incoming(model)
     if model['kind'] is not None:
-        data['formulir'].update(pihak_label='Pelanggan',pihak_field='supplier_id')
+        data['formulir'].update(pihak_label='Supplier' if model['raw']['rule'].arah=='RETUR_KELUAR' else 'Pelanggan',pihak_field='supplier_id')
     return data
