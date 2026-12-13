@@ -1,4 +1,13 @@
 use crate::business::{models::antrean::*, ports::antrean::Repository, services::antrean::*};
+use crate::business::ports::antrean::RepositoryTruk;
+pub struct DaftarTruk<R>(pub R);
+impl<R: RepositoryTruk> DaftarTruk<R> {
+    pub async fn jalan(&self, lingkup: LingkupBaca, f: Filter) -> Result<HalamanTruk, Gagal> {
+        if !lingkup.sah { return Err(Gagal::Akses); }
+        validasi(&f)?;
+        self.0.halaman_truk(f).await
+    }
+}
 pub struct Daftar<R>(pub R);
 impl<R: Repository> Daftar<R> {
     pub async fn jalan(&self, lingkup: LingkupBaca, f: Filter) -> Result<Halaman, Gagal> {
@@ -12,6 +21,25 @@ impl<R: Repository> Daftar<R> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    struct NeverTruk;
+    impl RepositoryTruk for NeverTruk {
+        async fn halaman_truk(&self, _: Filter) -> Result<HalamanTruk, Gagal> { panic!("invalid truck request reached DAO") }
+    }
+    #[tokio::test]
+    async fn truk_rejects_identity_and_invalid_page_before_read() {
+        assert!(matches!(DaftarTruk(NeverTruk).jalan(LingkupBaca{sah:false},Filter{halaman:1,ukuran:20}).await,Err(Gagal::Akses)));
+        for (halaman,ukuran) in [(0,20),(-1,20),(i32::MAX as i64+1,20),(1,25),(1,0)] {
+            assert!(matches!(DaftarTruk(NeverTruk).jalan(LingkupBaca{sah:true},Filter{halaman,ukuran}).await,Err(Gagal::Filter)));
+        }
+    }
+    struct UnsupportedTruk;
+    impl RepositoryTruk for UnsupportedTruk {
+        async fn halaman_truk(&self, _: Filter) -> Result<HalamanTruk, Gagal> { Err(Gagal::TidakDidukung) }
+    }
+    #[tokio::test]
+    async fn unsupported_truck_remains_fallback_not_empty_success() {
+        assert!(matches!(DaftarTruk(UnsupportedTruk).jalan(LingkupBaca{sah:true},Filter{halaman:1,ukuran:20}).await,Err(Gagal::TidakDidukung)));
+    }
     struct Mock;
     impl Repository for Mock {
         async fn halaman(&self, f: Filter) -> Result<Halaman, Gagal> {

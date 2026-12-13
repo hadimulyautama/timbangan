@@ -32,6 +32,7 @@ pub fn configure() -> ApplicationBuilder {
         .with_routing(|router, _| {
             router.api(|route| {
                 route.get("/v1/antrean/partai", antrean);
+                route.get("/v1/antrean/truk", antrean_truk);
                 route.get("/v1/detail", detail);
                 route.get("/v2/detail", detail_v2);
                 route.get("/v3/detail", detail_v3);
@@ -58,6 +59,11 @@ async fn antrean(request: Request) -> Response {
         crate::persistence::repositories::antrean::Postgres,
     );
     crate::presentation::endpoints::antrean::daftar(request, &use_case).await
+}
+
+async fn antrean_truk(request:Request)->Response {
+    let uc=crate::business::use_cases::antrean::DaftarTruk(crate::persistence::repositories::antrean::PostgresTruk);
+    crate::presentation::endpoints::antrean::daftar_truk(request,&uc).await
 }
 
 async fn detail(request: Request) -> Response {
