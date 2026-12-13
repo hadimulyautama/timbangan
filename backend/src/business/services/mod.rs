@@ -3,3 +3,4 @@ pub mod antrean;
 pub mod akun;
 
 pub mod pengiriman_form;
+pub mod jasa_form;

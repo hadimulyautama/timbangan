@@ -19,6 +19,9 @@ def project(raw,params,now):
     if not isinstance(row,dict):raise ValueError('Missing shipping rule')
     rule=master_baca._aturan({f.name:row[f.name]for f in fields(logic.AturanJenis)})
     if rule.kode!='PENGIRIMAN'or rule.arah!=logic.KELUAR:raise ValueError('Wrong shipping rule')
+    return dict(rule=rule,**display_local(raw,params,now))
+
+def display_local(raw,params,now):
     for key in ('kendaraan_sejarah','kendaraan_master','sopir','aliases','nomor_terpakai'):
         if not isinstance(raw[key],list):raise ValueError('Wrong reader list')
     if len(raw['kendaraan_sejarah'])>200:raise ValueError('History bound changed')
@@ -49,7 +52,7 @@ def project(raw,params,now):
     if any(not isinstance(code,str)for code in raw['nomor_terpakai']):raise ValueError('Preview codes shape')
     used=set(raw['nomor_terpakai']);number=len(used)+1;prefix=params['kode_prefix']
     while f'{prefix}{number:03d}'in used:number+=1
-    return dict(rule=rule,kendaraan=vehicles,sopir=drivers,kode=f'{prefix}{number:03d}',kunci=str(uuid4()),waktu=now)
+    return dict(kendaraan=vehicles,sopir=drivers,kode=f'{prefix}{number:03d}',kunci=str(uuid4()),waktu=now)
 
 async def baca(db,akun):
     if(os.getenv('TERAFLOW_RUST_PENGIRIMAN_FORM','0')!='1'or not reader._aktif()or reader._KLIEN is None or reader._KUNCI is None or reader._PROSES is None or reader._PROSES.returncode is not None or db.get_bind().dialect.name!='postgresql'or db.in_transaction()or db.new or db.dirty or db.deleted):return None
