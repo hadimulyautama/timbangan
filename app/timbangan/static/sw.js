@@ -89,6 +89,20 @@ self.addEventListener('activate', function (e) {
 // yang diketik di DOM. Dipakai navigasi dan serah-terima worker saat deploy.
 async function simpanFormServer(r, alamat) {
   try {
+  // The React form uses the unchanged Native queue. Its empty application
+  // shell cannot restore fields offline: keep the authorized server HTML as
+  // the existing per-account recovery copy, never JSON or typed DOM values.
+  if (r.ok && r.headers.get('X-TeraFlow-Frontend') === 'react-barang-masuk-v1'
+      && /^\/timbangan\/timbang\/[^/]+$/.test(alamat.pathname)) {
+    var sumberNative = new URL(alamat.origin + alamat.pathname);
+    sumberNative.searchParams.set('mode', 'native');
+    var batasNative = new AbortController();
+    var timerNative = setTimeout(function () { batasNative.abort(); }, 5000);
+    try {
+      r = await fetch(sumberNative.href, { credentials: 'same-origin', cache: 'no-store', signal: batasNative.signal });
+    } finally { clearTimeout(timerNative); }
+  }
+
   if (r.ok && r.headers.get('content-type')?.includes('text/html')) {
     var html = await r.clone().text();
     var akun = html.match(/data-akun-id="(\d+)"/);

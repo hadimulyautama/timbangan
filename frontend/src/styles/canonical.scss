@@ -1,5 +1,5 @@
 // Canonical static assets own the frame/theme. Bootstrap components are
-// scoped to React content. The released Detail stylesheet is untouched.
+// scoped to React content; every mounted React route shares this theme.
 @import "bootstrap/scss/functions";
 $primary:#315d9b;
 $font-family-sans-serif:'IBM Plex Sans',-apple-system,system-ui,sans-serif;
@@ -64,4 +64,19 @@ $font-family-sans-serif:'IBM Plex Sans',-apple-system,system-ui,sans-serif;
  .size-picker select {width:90px;}
  .form-select {appearance:auto;background-image:none;}
  @media(max-width:767px){.tickets{grid-template-columns:1fr}.ticket{padding:16px}.page-controls{flex-wrap:wrap}.detail-metrics strong{font-size:1.1rem}}
+}
+
+// Detail owns content layout only. Its sidebar/header/theme use TeraFlowShell.
+// Scope Bootstrap table/badge rules so existing list/report styles stay intact.
+.tf-react-content.detail-page {
+ @import "bootstrap/scss/tables";
+ @import "bootstrap/scss/badge";
+ display:grid;gap:18px;max-width:none;min-width:0;
+ > h1,.detail-controls {margin:0;}
+ .detail-controls {justify-content:flex-end;}
+ .detail-controls:empty {display:none;}
+ .detail-card {margin:0;}
+ .detail-table {--bs-table-color:var(--pd-ink);--bs-table-bg:transparent;--bs-table-border-color:var(--pd-line);}
+ .badge {white-space:normal;text-align:left;}
+ .text-bg-secondary {background:var(--pd-soft)!important;color:var(--pd-muted)!important;}
 }

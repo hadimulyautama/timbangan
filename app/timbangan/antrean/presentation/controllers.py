@@ -7,6 +7,7 @@ from fastapi import Request
 from starlette.responses import HTMLResponse, JSONResponse
 from app.config import settings
 from app.timbangan.security import NAMA_COOKIE, _kunci
+from app.timbangan.business.services.legacy_session import scope
 from app.timbangan.antrean.business import use_cases
 from app.timbangan.antrean.business.services import Filter, FilterTidakSah, SesiBerubah
 
@@ -24,10 +25,6 @@ def canonical_assets(source,request=None):
     source=source.replace('content="#326e45"','content="#f1f5fa"')
     return source.replace('</head>',assets+'</head>').replace('<body>','<body class="padiflow-ui pd-timbang terik"><script>try{document.body.classList.toggle("terik",localStorage.getItem("pd.tema.timbang")!=="dark")}catch(_){}</script>')
 def shell(request=None):return HTMLResponse(canonical_assets((DIST/'index.html').read_text(),request),headers={'Cache-Control':'no-store','X-TeraFlow-Frontend':'react-antrean-v1'})
-def scope(request,actor):
-    from hmu_identitas.ruang_data import klaim_sesi
-    payload=json.dumps([actor.id,actor.role,request.cookies.get(NAMA_COOKIE,''),klaim_sesi()],sort_keys=True,separators=(',',':'))
-    return hmac.new(_kunci(),payload.encode(),hashlib.sha256).hexdigest()
 def respons(data,status=200,reader=None):
     headers={'Cache-Control':'no-store','Vary':'Cookie, X-TeraFlow-Scope'}
     if reader:headers['X-TeraFlow-Antrean-Reader']=reader
