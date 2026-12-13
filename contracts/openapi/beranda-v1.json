@@ -1,0 +1,310 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TeraFlow canonical read-only Home",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/timbangan/api/v1/beranda": {
+      "get": {
+        "operationId": "bacaBeranda",
+        "description": "Same canonical Native aggregate and optional existing Laravel Rust master reader. No writer or cross-application metadata migration.",
+        "parameters": [
+          {
+            "name": "X-TeraFlow-Scope",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized current Home model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Home"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required"
+          },
+          "403": {
+            "description": "Access revoked"
+          },
+          "409": {
+            "description": "Session changed"
+          },
+          "503": {
+            "description": "Read unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Navigation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "href": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "href",
+          "label"
+        ]
+      },
+      "Option": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "href": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "href",
+          "rule"
+        ]
+      },
+      "Card": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "enum": [
+              "masuk",
+              "jasa",
+              "partai",
+              "pengiriman",
+              "transfer",
+              "retur",
+              "bebas"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "description",
+          "options"
+        ]
+      },
+      "Tag": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "tone": {
+            "enum": [
+              "netral",
+              "aman",
+              "hati",
+              "bahaya"
+            ]
+          }
+        },
+        "required": [
+          "label",
+          "tone"
+        ]
+      },
+      "Ticket": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "href": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "party": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tag"
+            },
+            "maxItems": 2
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3
+          },
+          "code": {
+            "type": "string"
+          },
+          "emphasis": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "href",
+          "title",
+          "party",
+          "tags",
+          "lines",
+          "code",
+          "emphasis",
+          "action"
+        ]
+      },
+      "Home": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "scope": {
+            "type": "string"
+          },
+          "akun": {
+            "type": "string"
+          },
+          "nama": {
+            "type": "string"
+          },
+          "peran": {
+            "type": "string"
+          },
+          "zona": {
+            "type": "string"
+          },
+          "versi": {
+            "type": "string"
+          },
+          "perangkat": {
+            "type": "string"
+          },
+          "hari": {
+            "type": "string"
+          },
+          "contract": {
+            "const": 1
+          },
+          "navigasi": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Navigation"
+            },
+            "maxItems": 5
+          },
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Card"
+            },
+            "maxItems": 7
+          },
+          "counts": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "truk": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "partai": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "truk",
+              "partai"
+            ]
+          },
+          "waiting": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "truk": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Ticket"
+                },
+                "maxItems": 2
+              },
+              "partai": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Ticket"
+                },
+                "maxItems": 1
+              }
+            },
+            "required": [
+              "truk",
+              "partai"
+            ]
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Ticket"
+            },
+            "maxItems": 8
+          }
+        },
+        "required": [
+          "scope",
+          "akun",
+          "nama",
+          "peran",
+          "zona",
+          "versi",
+          "perangkat",
+          "hari",
+          "contract",
+          "navigasi",
+          "cards",
+          "counts",
+          "waiting",
+          "recent"
+        ]
+      }
+    }
+  }
+}

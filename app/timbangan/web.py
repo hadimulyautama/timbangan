@@ -241,6 +241,8 @@ def pasang(app: FastAPI) -> None:
     app.include_router(pengaturan_api)
     from app.timbangan.operator.presentation.endpoints import router as operator_api
     app.include_router(operator_api)
+    from app.timbangan.beranda.presentation.endpoints import router as beranda_api
+    app.include_router(beranda_api)
     app.include_router(antrean_api)
     from app.timbangan.detail.presentation.endpoints import router as detail_api,router_v2 as detail_api_v2,router_v3 as detail_api_v3
     app.include_router(detail_api)
