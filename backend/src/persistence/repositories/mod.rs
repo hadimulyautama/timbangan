@@ -7,3 +7,4 @@ pub mod rekap;
 pub mod akun;
 
 pub mod pengiriman_form;
+pub mod jasa_form;

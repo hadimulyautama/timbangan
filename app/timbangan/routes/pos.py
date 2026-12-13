@@ -367,6 +367,10 @@ async def form_jasa_masuk(
         # ditutup akan membuka borang yang pasti ditolak di akhir.
         return redirect("/", err=f"{aturan.nama} belum dibuka untuk jasa.")
 
+    from app.timbangan.jasa_masuk.presentation.controllers import siap as siap_jasa,shell as shell_jasa
+    if request.query_params.get("mode")!="native" and aturan.arah==logic.MASUK and siap_jasa():
+        return shell_jasa(request)
+
     tara, asal = (modul.tara[aturan.kode], None) if modul is not None else await service.tara_disarankan(db, supplier_id=None, aturan=aturan)
     # Daftar PELANGGAN, bukan pemasok — lihat `service.pihak_untuk`.
     sering, lainnya = await service.pihak_pilihan(db, aturan.arah, jasa=True)
