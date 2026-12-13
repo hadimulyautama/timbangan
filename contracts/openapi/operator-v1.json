@@ -1,0 +1,1043 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TeraFlow operator work-list read APIs",
+    "version": "1.0.0",
+    "description": "Tiket Aktif Truk and Riwayat share the existing server session, company/room isolation, canonical shell and database. Only read routes migrate. No new owner/provider API, write route, device command, or account/data permission is introduced. Native readers remain the full fallback."
+  },
+  "security": [
+    {
+      "session": []
+    }
+  ],
+  "paths": {
+    "/timbangan/api/v1/riwayat": {
+      "get": {
+        "operationId": "readOperatorHistory",
+        "description": "Authorized History with the Native inclusive 14-day default, explicit longer periods, combined RETUR and visible VOID records. All card/row numbers are display strings provided by the server. Paging/filter count spans all authorized results.",
+        "parameters": [
+          {
+            "name": "dari",
+            "in": "query",
+            "required": false,
+            "description": "Native ISO date input. Missing value uses today minus 13 days; if either date is invalid both dates reset to the canonical inclusive 14-day range.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sampai",
+            "in": "query",
+            "required": false,
+            "description": "Native ISO date input. Missing value uses today; invalid dates reset both bounds to the inclusive default 14-day range.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "arah",
+            "in": "query",
+            "required": false,
+            "description": "Native direction filter; RETUR combines RETUR_MASUK and RETUR_KELUAR. Empty leaves every direction eligible.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "jenis",
+            "in": "query",
+            "required": false,
+            "description": "Native commodity filter including the selected historical kind.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Native control-status filter.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tiket",
+            "in": "query",
+            "required": false,
+            "description": "Native ticket-status filter. VOID transactions remain eligible as in the canonical History contract.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cari",
+            "in": "query",
+            "required": false,
+            "description": "Native untruncated search over all authorized results before count and pagination. No new client-only name matching.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hal",
+            "in": "query",
+            "required": false,
+            "description": "Native page normalization: invalid/nonpositive input becomes 1; page above the filtered last page clamps to that last page.",
+            "schema": {
+              "type": "string",
+              "default": "1"
+            }
+          },
+          {
+            "name": "per_halaman",
+            "in": "query",
+            "required": false,
+            "description": "Native string normalization: only literal 10/20/50/100 are retained; otherwise 20.",
+            "schema": {
+              "type": "string",
+              "default": "20"
+            }
+          },
+          {
+            "name": "X-TeraFlow-Scope",
+            "in": "header",
+            "required": false,
+            "description": "Previously authorized server-session scope. A mismatch fails closed with 409; this is not a tenant/role selector.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized read-only page, normalized filters and complete canonical display fields.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "description": "Private operational data is never cached.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "(^|,\\s*)no-store($|,)"
+                }
+              },
+              "Vary": {
+                "required": true,
+                "description": "Cookie and X-TeraFlow-Scope select the authorized context.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-TeraFlow-Riwayat-Reader": {
+                "required": true,
+                "description": "Complete reader selected for this request. Mixed per-query fallback is not implied.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "laravel-rust",
+                    "native"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session missing, expired or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Product or operation access denied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Session, role, company/room scope or read context changed. Do not append or expose stale rows.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid filter/request according to the canonical endpoint boundary; documented Native normalization remains unchanged.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Read/provider unavailable. A failure is not a successful empty result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/timbangan/api/v1/antrean/truk": {
+      "get": {
+        "operationId": "readOperatorTrucks",
+        "description": "Read the next bounded page of active trucks, oldest first. Global Truk/Partai tab counts remain separate from the filtered total. Search and integrations retain canonical fallback; no matching work is moved to the browser.",
+        "parameters": [
+          {
+            "name": "halaman",
+            "in": "query",
+            "required": false,
+            "description": "Bounded page number. Canonical filter validation and last-page handling apply; invalid unsupported values may return 422.",
+            "schema": {
+              "type": "string",
+              "default": "1"
+            }
+          },
+          {
+            "name": "batas",
+            "in": "query",
+            "required": false,
+            "description": "Server LIMIT 10/20/50/100, default 20. Canonical filter validation applies; no load-all value exists.",
+            "schema": {
+              "type": "string",
+              "default": "20"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Native trimmed search over plates, historical parties, delivery metadata and ticket codes. No new maximum length/truncation is introduced.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kegiatan",
+            "in": "query",
+            "required": false,
+            "description": "Native activity filter. Empty means all activities; JASA keeps its canonical distinction and label.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-TeraFlow-Scope",
+            "in": "header",
+            "required": false,
+            "description": "Previously authorized server-session scope. A mismatch fails closed with 409; this is not a tenant/role selector.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized read-only page, normalized filters and complete canonical display fields.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "description": "Private operational data is never cached.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "(^|,\\s*)no-store($|,)"
+                }
+              },
+              "Vary": {
+                "required": true,
+                "description": "Cookie and X-TeraFlow-Scope select the authorized context.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-TeraFlow-Antrean-Reader": {
+                "required": true,
+                "description": "Complete reader selected for this request. Mixed per-query fallback is not implied.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "laravel-rust",
+                    "native"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TruckResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session missing, expired or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Product or operation access denied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Session, role, company/room scope or read context changed. Do not append or expose stale rows.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid filter/request according to the canonical endpoint boundary; documented Native normalization remains unchanged.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Read/provider unavailable. A failure is not a successful empty result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "timbangan_sesi"
+      }
+    },
+    "schemas": {
+      "Navigation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "href": {
+            "type": "string",
+            "pattern": "^/timbangan/"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "href",
+          "label"
+        ]
+      },
+      "OperatorContext": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "contract": {
+            "const": 1
+          },
+          "scope": {
+            "type": "string"
+          },
+          "nama": {
+            "type": "string"
+          },
+          "peran": {
+            "type": "string"
+          },
+          "zona": {
+            "type": "string"
+          },
+          "navigasi": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Navigation"
+            }
+          },
+          "versi": {
+            "type": "string"
+          },
+          "akun": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          }
+        },
+        "required": [
+          "contract",
+          "scope",
+          "nama",
+          "peran",
+          "zona",
+          "navigasi",
+          "versi",
+          "akun"
+        ]
+      },
+      "SchemaStatus": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "keadaan": {
+            "type": "string"
+          },
+          "revisi": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "head": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "keadaan",
+          "revisi",
+          "head"
+        ]
+      },
+      "HistoryFilters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "dari": {
+            "type": "string",
+            "format": "date"
+          },
+          "sampai": {
+            "type": "string",
+            "format": "date"
+          },
+          "arah": {
+            "type": "string"
+          },
+          "jenis": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tiket": {
+            "type": "string"
+          },
+          "cari": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "dari",
+          "sampai",
+          "arah",
+          "jenis",
+          "status",
+          "tiket",
+          "cari"
+        ]
+      },
+      "HistoryPagination": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "hal": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "per_halaman": {
+            "type": "integer",
+            "enum": [
+              10,
+              20,
+              50,
+              100
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "jumlah_halaman": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "hal",
+          "per_halaman",
+          "total",
+          "jumlah_halaman"
+        ]
+      },
+      "HistoryRow": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "kode": {
+            "type": "string"
+          },
+          "nomor_polisi": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pihak_tampil": {
+            "type": "string"
+          },
+          "jenis_tampil": {
+            "type": "string"
+          },
+          "arah_tampil": {
+            "type": "string"
+          },
+          "jasa": {
+            "type": "boolean"
+          },
+          "partai": {
+            "type": "boolean"
+          },
+          "langkah": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tanggal_tampil": {
+            "type": "string"
+          },
+          "jam_tampil": {
+            "type": "string"
+          },
+          "berat_tampil": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sementara": {
+            "type": "boolean"
+          },
+          "selisih_tampil": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "warn": {
+            "type": "boolean"
+          },
+          "status_tampil": {
+            "type": "string"
+          },
+          "status_tone": {
+            "type": "string",
+            "enum": [
+              "netral",
+              "aman"
+            ]
+          },
+          "kontrol_tampil": {
+            "type": "string"
+          },
+          "pemeriksaan_tampil": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "can_print": {
+            "type": "boolean"
+          },
+          "lanjut": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "partai",
+              "truk",
+              null
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kode",
+          "nomor_polisi",
+          "pihak_tampil",
+          "jenis_tampil",
+          "arah_tampil",
+          "jasa",
+          "partai",
+          "langkah",
+          "tanggal_tampil",
+          "jam_tampil",
+          "berat_tampil",
+          "sementara",
+          "selisih_tampil",
+          "warn",
+          "status_tampil",
+          "status_tone",
+          "kontrol_tampil",
+          "pemeriksaan_tampil",
+          "can_print",
+          "lanjut"
+        ]
+      },
+      "HistoryKind": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kode": {
+            "type": "string"
+          },
+          "nama": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kode",
+          "nama",
+          "status"
+        ]
+      },
+      "HistoryStatusChoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kode": {
+            "type": "string"
+          },
+          "nama": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kode",
+          "nama"
+        ]
+      },
+      "HistoryOlderSearch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "dari": {
+            "type": "string",
+            "format": "date"
+          },
+          "sampai": {
+            "type": "string",
+            "format": "date"
+          },
+          "dari_tampil": {
+            "type": "string"
+          },
+          "sampai_tampil": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "dari",
+          "sampai",
+          "dari_tampil",
+          "sampai_tampil"
+        ]
+      },
+      "HistoryResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "contract": {
+            "const": 1
+          },
+          "scope": {
+            "type": "string"
+          },
+          "nama": {
+            "type": "string"
+          },
+          "peran": {
+            "type": "string"
+          },
+          "zona": {
+            "type": "string"
+          },
+          "navigasi": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Navigation"
+            }
+          },
+          "versi": {
+            "type": "string"
+          },
+          "akun": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "perangkat": {
+            "type": "string"
+          },
+          "skema": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SchemaStatus"
+              }
+            ]
+          },
+          "can_csv": {
+            "type": "boolean"
+          },
+          "can_delete": {
+            "type": "boolean"
+          },
+          "filter": {
+            "$ref": "#/components/schemas/HistoryFilters"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/HistoryPagination"
+          },
+          "context": {
+            "type": "string",
+            "minLength": 1
+          },
+          "periode_tampil": {
+            "type": "string"
+          },
+          "jenis": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryKind"
+            }
+          },
+          "status_choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryStatusChoice"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryRow"
+            },
+            "maxItems": 100
+          },
+          "belum_ada": {
+            "type": "boolean"
+          },
+          "pencarian_lama": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HistoryOlderSearch"
+              }
+            ]
+          }
+        },
+        "required": [
+          "contract",
+          "scope",
+          "nama",
+          "peran",
+          "zona",
+          "navigasi",
+          "versi",
+          "akun",
+          "perangkat",
+          "skema",
+          "can_csv",
+          "can_delete",
+          "filter",
+          "pagination",
+          "context",
+          "periode_tampil",
+          "jenis",
+          "status_choices",
+          "rows",
+          "belum_ada",
+          "pencarian_lama"
+        ],
+        "description": "Server-authorized, whitelisted display DTO. Date range defaults to today plus 13 preceding days. RETUR combines both return directions; VOID history remains visible. Current page/total include every authorized match. Native write, device, correction and print handlers remain unchanged."
+      },
+      "ActivityChoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kode": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kode",
+          "label"
+        ]
+      },
+      "TruckFilter": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "q": {
+            "type": "string"
+          },
+          "kegiatan": {
+            "type": "string"
+          },
+          "batas": {
+            "type": "integer",
+            "enum": [
+              10,
+              20,
+              50,
+              100
+            ]
+          }
+        },
+        "required": [
+          "q",
+          "kegiatan",
+          "batas"
+        ]
+      },
+      "TruckTicket": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "kode": {
+            "type": "string"
+          },
+          "pihak": {
+            "type": "string"
+          },
+          "jenis_kode": {
+            "type": "string"
+          },
+          "jenis": {
+            "type": "string"
+          },
+          "arah": {
+            "type": "string"
+          },
+          "jasa": {
+            "type": "boolean"
+          },
+          "nomor_polisi": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "waktu": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "waktu_sistem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "waktu_tampil": {
+            "type": "string"
+          },
+          "kegiatan": {
+            "type": "string"
+          },
+          "lama": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "kode",
+          "pihak",
+          "jenis_kode",
+          "jenis",
+          "arah",
+          "jasa",
+          "nomor_polisi",
+          "waktu",
+          "waktu_sistem",
+          "waktu_tampil",
+          "kegiatan",
+          "lama"
+        ]
+      },
+      "TruckResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "contract": {
+            "const": 1
+          },
+          "scope": {
+            "type": "string"
+          },
+          "nama": {
+            "type": "string"
+          },
+          "peran": {
+            "type": "string"
+          },
+          "zona": {
+            "type": "string"
+          },
+          "navigasi": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Navigation"
+            }
+          },
+          "versi": {
+            "type": "string"
+          },
+          "akun": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "filter": {
+            "$ref": "#/components/schemas/TruckFilter"
+          },
+          "halaman": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "ukuran": {
+            "type": "integer",
+            "enum": [
+              10,
+              20,
+              50,
+              100
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "truk": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "partai": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pilihan_kegiatan": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityChoice"
+            }
+          },
+          "baris": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TruckTicket"
+            },
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "contract",
+          "scope",
+          "nama",
+          "peran",
+          "zona",
+          "navigasi",
+          "versi",
+          "akun",
+          "filter",
+          "halaman",
+          "ukuran",
+          "total",
+          "truk",
+          "partai",
+          "pilihan_kegiatan",
+          "baris"
+        ],
+        "description": "Open non-Partai tickets, oldest first with stable server ordering. truk/partai are global authorized active-ticket counts, never filtered counts. total follows q/kegiatan. Card labels, idle state and time text are canonical server presentation. Existing second-weigh links and every writer stay Native. Search or unsupported integration may use the complete canonical Native reader."
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ]
+      }
+    }
+  }
+}

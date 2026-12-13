@@ -42,4 +42,12 @@ it('closes drawer and restores trigger focus on Escape, and closes on pageshow',
 });
 
 it('leaves existing routes without an extra mobile back and keeps their breadcrumb',()=>{open();expect(document.querySelector('.pd-back-mobile')).toBeNull();expect(document.querySelector('.pd-desktop-back')).toHaveAttribute('href','/timbangan/');expect(document.querySelectorAll('.nav-rantai li')).toHaveLength(2);});
+it('keeps Native history body layout and leaves settings unchanged',()=>{
+ const view=render(<TeraFlowShell context={context} activePath="/timbangan/transaksi" title="Riwayat Timbang" subtitle="Sintetis"><main>Riwayat</main></TeraFlowShell>);
+ expect(document.body).toHaveClass('tf-pos');
+ view.rerender(<TeraFlowShell context={context} activePath="/timbangan/pengaturan" title="Pengaturan" subtitle="Sintetis"><main>Pengaturan</main></TeraFlowShell>);
+ expect(document.body).not.toHaveClass('tf-pos');
+ view.rerender(<TeraFlowShell context={context} activePath="/timbangan/tiket" title="Tiket Aktif" subtitle="Sintetis"><main>Tiket</main></TeraFlowShell>);
+ expect(document.body).toHaveClass('tf-pos');
+});
 it('supports the Native account parent without a second header',()=>{render(<TeraFlowShell context={context} activePath="/timbangan/pengaturan" title="Pengaturan" subtitle="Synthetic" backHref="/timbangan/pengaturan" backLabel="Pengaturan" breadcrumbItems={[{label:'Beranda',href:'/timbangan/'},{label:'Pengaturan',href:'/timbangan/pengaturan'},{label:'Akun saya'}]}><main>Akun</main></TeraFlowShell>);expect(document.querySelectorAll('header.bar')).toHaveLength(1);expect(screen.getByRole('link',{name:/^Kembali$/})).toHaveAttribute('href','/timbangan/pengaturan');expect(screen.getByRole('link',{name:'Kembali ke Pengaturan'})).toHaveAttribute('href','/timbangan/pengaturan');expect(document.querySelectorAll('.nav-rantai li')).toHaveLength(3);});
