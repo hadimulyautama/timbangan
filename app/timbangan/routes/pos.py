@@ -241,6 +241,9 @@ async def pilih_jenis(
 
     if arah == logic.KELUAR:
         return redirect("/timbang/PENGIRIMAN")
+    from app.timbangan.retur_masuk.presentation.controllers import siap as siap_retur, shell as shell_retur
+    if arah == logic.RETUR_MASUK and request.query_params.get('partai') != '1' and request.query_params.get('mode') != 'native' and siap_retur():
+        return shell_retur(request)
     from app.timbangan.barang_masuk.presentation.controllers import siap as siap_masuk, shell as shell_masuk
     if arah == logic.MASUK and request.query_params.get("partai") != "1" and request.query_params.get("mode") != "native" and siap_masuk():
         return shell_masuk(request)
@@ -277,6 +280,9 @@ async def form_timbang_pertama(
     except service.LayananError as e:
         return redirect("/", err=str(e))
 
+    from app.timbangan.retur_masuk.presentation.controllers import siap as siap_retur, shell as shell_retur
+    if aturan.arah == logic.RETUR_MASUK and request.query_params.get('mode') != 'native' and not request.query_params.get('pengiriman_pk_id') and siap_retur():
+        return shell_retur(request)
     from app.timbangan.barang_masuk.presentation.controllers import siap as siap_masuk, shell as shell_masuk
     if aturan.arah == logic.MASUK and request.query_params.get("mode") != "native" and not request.query_params.get("pengiriman_pk_id") and siap_masuk():
         return shell_masuk(request)
