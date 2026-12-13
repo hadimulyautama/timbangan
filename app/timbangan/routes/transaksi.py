@@ -141,11 +141,19 @@ async def rincian(
     # Messages after a legacy action stay on its original page. This branch
     # serves a read-only shell only; all mutations still use their old routes.
     if siap() and request.query_params.get('mode')!='native' and not any(k in request.query_params for k in ('err','ok')):
-        return shell()
+        return shell(request)
     try:
         b = await _ambil(db, transaksi_id, akun)
     except service.LayananError as e:
         return redirect("/transaksi" if akun.is_admin else "/", err=str(e))
+
+
+    from app.timbangan.barang_masuk.presentation.controllers import siap as siap_masuk
+    if (request.query_params.get('mode')!='native' and siap_masuk() and siap()
+            and request.query_params.get('ok') in ('Timbang pertama tersimpan.','Timbangan tersimpan.')
+            and b.trx.arah==logic.MASUK and not b.trx.jasa and not b.trx.partai
+            and b.trx.status_tiket=='TERBUKA' and b.trx.status_transaksi=='AKTIF'):
+        return shell(request)
 
     aturan = await service.aturan_untuk(db, b.trx.jenis_kode)
     # Tombol harus memakai jendela yang sama dengan GET/POST koreksi.

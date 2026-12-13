@@ -1,14 +1,27 @@
 from urllib.parse import urlencode
 import os
 from fastapi import Request
-from starlette.responses import FileResponse
+from starlette.responses import HTMLResponse
 from sqlalchemy.exc import SQLAlchemyError
-from app.timbangan.antrean.presentation.controllers import DIST,scope,respons
+from app.timbangan.antrean.presentation.controllers import DIST,scope,respons,canonical_assets
 from app.timbangan.antrean.business.services import SesiBerubah
 from app.timbangan.detail.business import services
 
 def siap():return os.getenv('TERAFLOW_REACT_DETAIL','1')=='1' and (DIST/'index.html').is_file()
-def shell():return FileResponse(DIST/'index.html',headers={'Cache-Control':'no-store','X-TeraFlow-Frontend':'react-detail-v1'})
+def shell(request=None):
+    # Presentation only; the existing reader, authorization and writers stay put.
+    import html
+    source=(DIST/'index.html').read_text()
+    source=source.replace('Partai kecil · TeraFlow','Detail Tiket · TeraFlow')
+    source=source.replace('<h1>Tiket Aktif</h1><p>Memuat daftar Partai kecil…</p>', '<h1>Detail Tiket</h1><p>Memuat rincian tiket…</p>')
+    params=dict(request.query_params) if request is not None else {}
+    params['mode']='native'
+    path=request.url.path if request is not None else '/timbangan/transaksi'
+    fallback=path+'?'+urlencode(params)
+    source=source.replace('<a href="/timbangan/tiket?tab=truk">Kembali ke Tiket Aktif</a>', '<a href="'+html.escape(fallback,quote=True)+'">Buka rincian lama</a>')
+    from app.timbangan.barang_masuk.presentation.controllers import siap as siap_masuk
+    if siap_masuk():source=source.replace('</head>','<meta name="teraflow-inbound-ui" content="1"></head>')
+    return HTMLResponse(canonical_assets(source,request),headers={'Cache-Control':'no-store','X-TeraFlow-Frontend':'react-detail-v1'})
 
 async def baca(request:Request,actor,ident,repo,policy,version=1):
     try:

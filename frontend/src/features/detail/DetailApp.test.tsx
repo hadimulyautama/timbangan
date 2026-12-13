@@ -72,3 +72,21 @@ it('reads completed inspection without a closing form, business recalculation or
  expect(document.querySelector('main script')).toBeNull();expect(screen.queryByRole('button',{name:'Tutup pemeriksaan'})).not.toBeInTheDocument();expect(document.querySelector('form')).toBeNull();
  expect(screen.getAllByText('9.999,87 kg').length).toBeGreaterThan(0);
 });
+
+it('uses the canonical permitted shell and Native appearance preferences for operational detail',async()=>{
+ localStorage.setItem('pd.tema.timbang','dark');localStorage.setItem('hmu.sidebar.lebar.timbangan','300');
+ const permitted={...context,navigasi:[{href:'/timbangan/',label:'Beranda'},{href:'/timbangan/tiket',label:'Tiket Aktif'},{href:'/timbangan/transaksi',label:'Riwayat Timbang'}]};
+ vi.stubGlobal('fetch',vi.fn(async(raw:string)=>response(new URL(raw,'http://uji').pathname.endsWith('/konteks')?permitted:payload)));
+ start();await screen.findByRole('heading',{name:'UJI-PARTAI'});
+ expect(document.querySelectorAll('#menu-timbang')).toHaveLength(1);
+ expect(document.querySelector('.desktop-nav,.topbar,.bottom-nav')).toBeNull();
+ expect(document.querySelector('#menu-timbang a[aria-current="page"]')).toHaveAttribute('href','/timbangan/tiket');
+ expect(document.querySelector('#menu-timbang a[href="/timbangan/laporan"]')).toBeNull();
+ expect(document.body).toHaveClass('padiflow-ui','pd-timbang');expect(document.body).not.toHaveClass('terik');
+ expect(screen.getByRole('separator',{name:'Ubah lebar sidebar'})).toHaveAttribute('aria-valuenow','300');
+ await userEvent.click(screen.getByRole('button',{name:'Buka menu'}));
+ fireEvent.keyDown(document.getElementById('menu-timbang')!,{key:'Escape'});
+ expect(screen.getByRole('button',{name:'Buka menu'})).toHaveFocus();
+ expect(screen.getByRole('link',{name:'Kembali'})).toHaveAttribute('href',payload.back_href);
+ expect(document.querySelector('form')).toBeNull();
+});

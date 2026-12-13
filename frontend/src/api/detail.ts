@@ -1,3 +1,4 @@
+import type {components as IncomingComponents} from './barang-masuk-generated';
 import type {components} from './detail-v3-generated';
 import type {components as ShippingComponents} from './detail-pengiriman-generated';
 import {ApiError} from './antrean';
@@ -15,6 +16,12 @@ export async function readDetail(id:string,back:string,signal:AbortSignal,scope:
  if(data.contract!==3)throw new ApiError(503,'Versi rincian berbeda. Muat ulang halaman.');
  if(data.scope!==scope)throw new ApiError(409,'Sesi berubah. Muat ulang rincian.');
  if(data.state==='native'){
+  if(document.querySelector<HTMLMetaElement>('meta[name="teraflow-inbound-ui"]')?.content==='1'){
+   const incoming=await fetch('/timbangan/api/v1/barang-masuk/detail/'+encodeURIComponent(id)+'?'+new URLSearchParams({kembali:back,...Object.fromEntries([...new URLSearchParams(location.search)].filter(([k])=>['ok','err'].includes(k)))}),{signal,credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','X-TeraFlow-Scope':scope}});
+   if(incoming.ok){const v:IncomingComponents['schemas']['InitialDetail']=await incoming.json();if(v.contract!==1||v.scope!==scope)throw new ApiError(409,'Sesi berubah. Muat ulang rincian.');if(v.state==='detail'&&v.ticket?.arah==='MASUK'&&v.ticket.status_tiket==='TERBUKA')return {...v,contract:3};if(v.state==='native')return {...data,native_href:v.native_href};throw new ApiError(503,'Rincian Barang Masuk belum lengkap.');}
+   if(incoming.status!==404)throw new ApiError(incoming.status,'Rincian Barang Masuk belum tersedia. Coba lagi.');
+   const problem=await incoming.json();if(problem.code==='NOT_FOUND')throw new ApiError(404,'Tiket tidak ditemukan.');
+  }
   // V3 stays compatible; only unsupported detail asks the narrow new reader.
   // An old backend during rollback has no route and keeps the whole Native page.
   let next:Response;
