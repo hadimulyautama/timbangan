@@ -879,6 +879,9 @@ async def daftar_tiket(
     akun: TimbanganAkun = Depends(butuh_akun),
     db: AsyncSession = Depends(get_db),
 ):
+    from app.timbangan.operator.presentation.controllers import siap as siap_operator, shell as shell_operator
+    if tab != "partai" and request.query_params.get("mode") != "native" and not any(k in request.query_params for k in ("ok","err")) and siap_operator():
+        return shell_operator(request,"truk")
     from app.timbangan.antrean.presentation.controllers import siap, shell
     if tab == "partai" and request.query_params.get("mode") != "native" and siap():
         return shell(request)
@@ -890,7 +893,7 @@ async def daftar_tiket(
     q = q.strip()
     jumlah_hasil = await service.hitung_antrean(db, tab, cari=q, kegiatan=kegiatan)
     ukuran = 40
-    cadangan_mandiri = tab == "partai" and request.query_params.get("mode") == "native"
+    cadangan_mandiri = request.query_params.get("mode") == "native"
     if cadangan_mandiri:
         from app.timbangan.antrean.business.services import Filter, FilterTidakSah
         try:ukuran = Filter(1, int(request.query_params.get("batas", "20"))).validasi().ukuran
@@ -902,7 +905,7 @@ async def daftar_tiket(
 
     def alamat(**ganti):
         nilai = {"tab": tab, "q": q, "kegiatan": kegiatan, "halaman": halaman, **ganti}
-        if cadangan_mandiri and nilai["tab"] == "partai":
+        if cadangan_mandiri:
             nilai.update(mode="native", batas=ukuran)
         return f"{PREFIX}/tiket?{urlencode({k: v for k, v in nilai.items() if v})}"
 
@@ -960,8 +963,10 @@ async def form_timbang_kedua(
     jam_form += timedelta(microseconds=(-jam_form.microsecond) % 1000)
     # Saat masuk dari Detail Timbang Bebas, pertahankan filter asal baca.
     # Hanya tujuan navigasi GET; formulir dan penulis tetap memakai jalur lama.
+    from app.timbangan.operator.business.navigation import kembali_truk
+    asal_truk = kembali_truk(request.query_params.get("kembali", ""))
     asal_detail_baca = None
-    if baris.trx.arah == logic.BEBAS and request.query_params.get('kembali'):
+    if not asal_truk and baris.trx.arah == logic.BEBAS and request.query_params.get('kembali'):
         from app.timbangan.detail.business.services import kembali as kembali_baca
         asal_detail_baca = kembali_baca(request.query_params['kembali'])
     return render(
@@ -971,7 +976,7 @@ async def form_timbang_kedua(
         retur_curah=await retur_supplier_curah(db, baris.trx),
         integrasi_muatan=integrasi_muatan, integrasi_error=integrasi_error,
         boleh_koreksi=service.boleh_mengubah(baris.trx, akun)[0],
-        kembali=asal_detail_baca or f"{PREFIX}/tiket",
+        kembali=asal_truk or asal_detail_baca or f"{PREFIX}/tiket",
         asal_detail_baca=asal_detail_baca,
     )
 

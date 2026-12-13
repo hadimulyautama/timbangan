@@ -6,3 +6,9 @@ class Antrean:
         if data is None:data=await dao.native(f)
         names=await dao.katalog()
         return data,reader,names
+
+
+class Truk:
+    async def daftar(self,actor,f,kegiatan=''):
+        f.validasi()
+        return await dao.daftar_truk(actor,f,kegiatan)
