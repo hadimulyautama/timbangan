@@ -5,3 +5,5 @@ pub mod detail;
 pub mod rekap;
 
 pub mod akun;
+
+pub mod pengiriman_form;

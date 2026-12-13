@@ -267,6 +267,9 @@ async def form_timbang_pertama(
     akun: TimbanganAkun = Depends(butuh_akun),
     db: AsyncSession = Depends(get_db),
 ):
+    from app.timbangan.pengiriman_ui.presentation.controllers import siap as siap_keluar, shell as shell_keluar
+    if jenis_kode.upper()=='PENGIRIMAN' and request.query_params.get('mode')!='native' and not request.query_params.get('pengiriman_pk_id') and siap_keluar():
+        return shell_keluar(request)
     from app.timbangan import master_baca
     modul = await master_baca.baca(db, akun)
     try:
