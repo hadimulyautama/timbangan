@@ -10,17 +10,17 @@ from ..business import use_cases
 def siap():
     return os.getenv('TERAFLOW_REACT_BARANG_MASUK_UI','0') == '1' and (DIST/'index.html').is_file()
 
-def shell(request):
+def shell(request,*,title='Barang Masuk',marker='react-barang-masuk-v1'):
     source=(DIST/'index.html').read_text()
-    source=source.replace('Partai kecil · TeraFlow','Barang Masuk · TeraFlow')
-    source=source.replace('<h1>Tiket Aktif</h1><p>Memuat daftar Partai kecil…</p>','<h1>Barang Masuk</h1><p>Menyiapkan halaman…</p>')
+    source=source.replace('Partai kecil · TeraFlow',html.escape(title)+' · TeraFlow')
+    source=source.replace('<h1>Tiket Aktif</h1><p>Memuat daftar Partai kecil…</p>','<h1>'+html.escape(title)+'</h1><p>Menyiapkan halaman…</p>')
     params=dict(request.query_params);params['mode']='native'
     fallback=request.url.path+'?'+urlencode(params)
     source=source.replace('<a href="/timbangan/tiket?tab=truk">Kembali ke Tiket Aktif</a>','<a href="'+html.escape(fallback,quote=True)+'">Buka tampilan lama</a>')
     from app.timbangan.web import VERSI
     css=''.join('<link rel="stylesheet" href="/timbangan/static/'+name+'.css?v='+str(VERSI)+'">' for name in ('formulir','panduan','timbang-pertama-desain'))
     source=canonical_assets(source,request).replace('</head>',css+'</head>')
-    return HTMLResponse(source,headers={'Cache-Control':'private, no-store','X-TeraFlow-Frontend':'react-barang-masuk-v1'})
+    return HTMLResponse(source,headers={'Cache-Control':'private, no-store','X-TeraFlow-Frontend':marker})
 
 async def baca(request,akun,db,kind=None):
     try:

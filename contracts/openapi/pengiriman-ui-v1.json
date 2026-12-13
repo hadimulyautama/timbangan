@@ -1,0 +1,319 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TeraFlow Pengiriman UI",
+    "version": "1.0.0",
+    "description": "Read-only UI adapter; POST, idempotency, numbering and offline queue stay Native."
+  },
+  "paths": {
+    "/timbangan/api/v1/pengiriman-ui/formulir": {
+      "get": {
+        "operationId": "readShippingForm",
+        "responses": {
+          "200": {
+            "description": "Authorized first-weigh display model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Answer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "409": {
+            "description": "Session changed"
+          },
+          "503": {
+            "description": "Display read unavailable"
+          }
+        }
+      }
+    },
+    "/timbangan/api/v1/pengiriman-ui/periksa-isian": {
+      "post": {
+        "operationId": "checkShippingDisplayInput",
+        "description": "Nonwriting advice using canonical backend rules. Not Save, numbering or receipt.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "berat_kg": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "nomor_polisi": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Server advice only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Advisory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session/access/input error"
+          },
+          "403": {
+            "description": "Session/access/input error"
+          },
+          "409": {
+            "description": "Session/access/input error"
+          },
+          "422": {
+            "description": "Session/access/input error"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Answer": {
+        "type": "object",
+        "properties": {
+          "perangkat": {
+            "type": "string"
+          },
+          "formulir": {
+            "$ref": "#/components/schemas/Form"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "akun": {
+            "type": "string"
+          },
+          "versi": {
+            "type": "string"
+          },
+          "nama": {
+            "type": "string"
+          },
+          "peran": {
+            "type": "string"
+          },
+          "zona": {
+            "type": "string"
+          },
+          "contract": {
+            "type": "integer",
+            "const": 1
+          },
+          "navigasi": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "href": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "href",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "perangkat",
+          "scope",
+          "akun",
+          "versi",
+          "nama",
+          "peran",
+          "zona",
+          "contract",
+          "navigasi",
+          "formulir"
+        ],
+        "additionalProperties": false
+      },
+      "Form": {
+        "type": "object",
+        "properties": {
+          "jenis_kode": {
+            "type": "string",
+            "const": "PENGIRIMAN"
+          },
+          "nama": {
+            "type": "string"
+          },
+          "arah": {
+            "type": "string",
+            "const": "KELUAR"
+          },
+          "ringkasan": {
+            "type": "string"
+          },
+          "kode_perkiraan": {
+            "type": "string"
+          },
+          "kunci": {
+            "type": "string"
+          },
+          "waktu": {
+            "type": "string"
+          },
+          "kapasitas": {
+            "type": "string"
+          },
+          "kendaraan": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "nomor_polisi": {
+                  "type": "string"
+                },
+                "sopir_terakhir": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "nomor_polisi",
+                "sopir_terakhir"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "sopir": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "nama": {
+                  "type": "string"
+                },
+                "alias": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "nama",
+                "alias"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "batas_teks": {
+            "type": "object",
+            "properties": {
+              "nomor_polisi": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "nama_sopir": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "nomor_polisi",
+              "nama_sopir"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "jenis_kode",
+          "nama",
+          "arah",
+          "ringkasan",
+          "kode_perkiraan",
+          "kunci",
+          "waktu",
+          "kapasitas",
+          "kendaraan",
+          "sopir",
+          "batas_teks"
+        ],
+        "additionalProperties": false
+      },
+      "Advisory": {
+        "type": "object",
+        "properties": {
+          "contract": {
+            "type": "integer",
+            "const": 1
+          },
+          "scope": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "warnings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "normalized": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "contract",
+          "scope",
+          "errors",
+          "warnings",
+          "normalized"
+        ],
+        "additionalProperties": false
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
