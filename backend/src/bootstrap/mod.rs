@@ -41,6 +41,7 @@ pub fn configure() -> ApplicationBuilder {
                 route.get("/v1/pengaturan/akun", akun_saya);
                 route.get("/v1/pengiriman-form", pengiriman_form);
                 route.get("/v1/jasa-form", jasa_form);
+                route.get("/v1/retur-form", retur_form);
                 route.get("/riwayat", riwayat::index);
                 route.get("/v1/acuan", acuan::index);
                 route.get("/v1/acuan/readiness", acuan::kesiapan);
@@ -112,4 +113,9 @@ async fn pengiriman_form(request:Request)->Response{
 async fn jasa_form(request:Request)->Response{
  let uc=crate::business::use_cases::jasa_form::Baca(crate::persistence::repositories::jasa_form::Postgres);
  crate::presentation::endpoints::jasa_form::baca(request,&uc).await
+}
+
+async fn retur_form(request:Request)->Response{
+ let uc=crate::business::use_cases::retur_form::Baca(crate::persistence::repositories::retur_form::Postgres);
+ crate::presentation::endpoints::retur_form::baca(request,&uc).await
 }
