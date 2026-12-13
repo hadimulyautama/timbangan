@@ -23,6 +23,16 @@ class Filter:
             raise FilterTidakSah("Ukuran atau halaman tidak sah.")
         return self
 
+@dataclass(frozen=True)
+class TrukFilter(Filter):
+    """Native Truck search has no 200-character limit; Partai keeps its own."""
+    def validasi(self):
+        if (type(self.halaman) is not int or not 1 <= self.halaman <= 2**31-1
+            or type(self.ukuran) is not int or self.ukuran not in (10,20,50,100)
+            or not isinstance(self.cari,str)):
+            raise FilterTidakSah("Ukuran atau halaman tidak sah.")
+        return self
+
 class Repository(Protocol):
     async def daftar(self, actor, f:Filter)->tuple[dict,str,dict]: ...
 
