@@ -249,6 +249,9 @@ async def pilih_jenis(
     from app.timbangan.barang_masuk.presentation.controllers import siap as siap_masuk, shell as shell_masuk
     if arah == logic.MASUK and request.query_params.get("partai") != "1" and request.query_params.get("mode") != "native" and siap_masuk():
         return shell_masuk(request)
+    from app.timbangan.jasa_timbang.presentation.controllers import siap as siap_bebas, shell as shell_bebas
+    if arah == logic.BEBAS and request.query_params.get('partai') != '1' and request.query_params.get('mode') != 'native' and siap_bebas():
+        return shell_bebas(request)
     from app.timbangan import master_baca
     modul = await master_baca.baca(db, akun)
     jenis = modul.daftar(arah=arah) if modul is not None else await service.daftar_jenis(db, arah=arah)
@@ -290,6 +293,10 @@ async def form_timbang_pertama(
     from app.timbangan.barang_masuk.presentation.controllers import siap as siap_masuk, shell as shell_masuk
     if aturan.arah == logic.MASUK and request.query_params.get("mode") != "native" and not request.query_params.get("pengiriman_pk_id") and siap_masuk():
         return shell_masuk(request)
+
+    from app.timbangan.jasa_timbang.presentation.controllers import siap as siap_bebas, shell as shell_bebas
+    if aturan.arah == logic.BEBAS and request.query_params.get('mode') != 'native' and not request.query_params.get('pengiriman_pk_id') and siap_bebas():
+        return shell_bebas(request)
 
     if aturan.arah == logic.KELUAR and aturan.kode != "PENGIRIMAN":
         return redirect("/timbang/PENGIRIMAN")
