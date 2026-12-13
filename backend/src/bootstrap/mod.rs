@@ -37,6 +37,7 @@ pub fn configure() -> ApplicationBuilder {
                 route.get("/v3/detail", detail_v3);
                 route.get("/v1/detail-pengiriman", detail_pengiriman);
                 route.get("/v1/rekap", rekap);
+                route.get("/v1/pengaturan/akun", akun_saya);
                 route.get("/riwayat", riwayat::index);
                 route.get("/v1/acuan", acuan::index);
                 route.get("/v1/acuan/readiness", acuan::kesiapan);
@@ -88,4 +89,9 @@ async fn detail_pengiriman(request:Request)->Response{
 async fn rekap(request:Request)->Response {
     let uc=crate::business::use_cases::rekap::Rekap(crate::persistence::repositories::rekap::Postgres);
     crate::presentation::endpoints::rekap::baca(request,&uc).await
+}
+
+async fn akun_saya(request:Request)->Response{
+ let uc=crate::business::use_cases::akun::Baca(crate::persistence::repositories::akun::Postgres);
+ crate::presentation::endpoints::akun::baca(request,&uc).await
 }
