@@ -44,6 +44,7 @@ pub fn configure() -> ApplicationBuilder {
                 route.get("/v1/retur-form", retur_form);
                 route.get("/v1/jasa-timbang-form", jasa_timbang);
                 route.get("/v1/partai-form", partai_form);
+                route.get("/v1/transfer-ui-form", transfer_form);
                 route.get("/v1/retur-keluar-form", retur_keluar_form);
                 route.get("/riwayat", riwayat::index);
                 route.get("/v1/acuan", acuan::index);
@@ -136,4 +137,9 @@ async fn jasa_timbang(request:Request)->Response{
 async fn partai_form(request:Request)->Response{
  let uc=crate::business::use_cases::partai_form::Baca(crate::persistence::repositories::partai_form::Postgres);
  crate::presentation::endpoints::partai_form::baca(request,&uc).await
+}
+
+async fn transfer_form(request:Request)->Response{
+ let uc=crate::business::use_cases::transfer_form::Baca(crate::persistence::repositories::transfer_form::Postgres);
+ crate::presentation::endpoints::transfer_form::baca(request,&uc).await
 }
