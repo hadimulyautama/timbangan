@@ -1,0 +1,360 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TeraFlow Partai Form UI",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/timbangan/api/v1/partai-form/baru/{kind}": {
+      "get": {
+        "description": "Authenticated same-origin read. Current linked session rechecked after reading. New official numbers/weights/writes remain Native; raw strings retained by the existing offline queue.",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kembali",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server-owned form or safe navigation target, plus canonical authenticated Context fields.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Answer"
+                }
+              }
+            },
+            "headers": {
+              "X-TeraFlow-Form-Reader": {
+                "description": "Actual server read path; explicit Native fallback when Rust is unavailable.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "native",
+                    "laravel-rust-master/native-policy",
+                    "laravel-rust-partai/native-policy"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "JSON session required"
+          },
+          "403": {
+            "description": "JSON forbidden"
+          },
+          "409": {
+            "description": "Session changed; don't discard local draft"
+          },
+          "422": {
+            "description": "Invalid commodity or ticket identity"
+          },
+          "503": {
+            "description": "Read unavailable; no implicit write"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/timbangan/api/v1/partai-form/lanjut/{ident}": {
+      "get": {
+        "description": "Authenticated same-origin read. Current linked session rechecked after reading. New official numbers/weights/writes remain Native; raw strings retained by the existing offline queue.",
+        "parameters": [
+          {
+            "name": "ident",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          },
+          {
+            "name": "kembali",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server-owned form or safe navigation target, plus canonical authenticated Context fields.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Answer"
+                }
+              }
+            },
+            "headers": {
+              "X-TeraFlow-Form-Reader": {
+                "description": "Actual server read path; explicit Native fallback when Rust is unavailable.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "native",
+                    "laravel-rust-master/native-policy",
+                    "laravel-rust-partai/native-policy"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "JSON session required"
+          },
+          "403": {
+            "description": "JSON forbidden"
+          },
+          "409": {
+            "description": "Session changed; don't discard local draft"
+          },
+          "422": {
+            "description": "Invalid commodity or ticket identity"
+          },
+          "503": {
+            "description": "Read unavailable; no implicit write"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Choice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "nama",
+          "kelompok"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "nama": {
+            "type": "string"
+          },
+          "kelompok": {
+            "type": "string"
+          }
+        }
+      },
+      "Step": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "urutan",
+          "berat",
+          "waktu",
+          "hapus_action"
+        ],
+        "properties": {
+          "urutan": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "berat": {
+            "type": "string"
+          },
+          "waktu": {
+            "type": "string"
+          },
+          "hapus_action": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "Ticket": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kode",
+          "pihak",
+          "total",
+          "jumlah_karung",
+          "detail_href",
+          "langkah"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "kode": {
+            "type": "string"
+          },
+          "pihak": {
+            "type": "string"
+          },
+          "total": {
+            "type": "string"
+          },
+          "jumlah_karung": {
+            "type": "string"
+          },
+          "detail_href": {
+            "type": "string"
+          },
+          "langkah": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            }
+          }
+        }
+      },
+      "Form": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "jenis_kode",
+          "nama",
+          "kunci",
+          "pihak_label",
+          "pihak",
+          "action",
+          "back_href",
+          "ticket"
+        ],
+        "properties": {
+          "jenis_kode": {
+            "type": "string"
+          },
+          "nama": {
+            "type": "string"
+          },
+          "kunci": {
+            "type": "string"
+          },
+          "pihak_label": {
+            "type": "string"
+          },
+          "pihak": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            }
+          },
+          "action": {
+            "type": "string"
+          },
+          "back_href": {
+            "type": "string"
+          },
+          "ticket": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ticket"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Answer": {
+        "type": "object",
+        "properties": {
+          "contract": {
+            "const": 1
+          },
+          "scope": {
+            "type": "string"
+          },
+          "nama": {
+            "type": "string"
+          },
+          "peran": {
+            "type": "string"
+          },
+          "zona": {
+            "type": "string"
+          },
+          "navigasi": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Navigation"
+            }
+          },
+          "versi": {
+            "type": "string"
+          },
+          "akun": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "formulir": {
+            "$ref": "#/components/schemas/Form"
+          },
+          "redirect": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "contract",
+          "scope",
+          "nama",
+          "peran",
+          "zona",
+          "navigasi",
+          "versi",
+          "akun"
+        ],
+        "additionalProperties": false
+      },
+      "Navigation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "href": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "href",
+          "label"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "timbangan_sesi"
+      }
+    }
+  }
+}

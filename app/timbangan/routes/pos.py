@@ -611,6 +611,9 @@ async def form_partai_baru(
         aturan = modul.aturan(jenis_kode.upper()) if modul is not None else await service.aturan_untuk(db, jenis_kode.upper())
     except service.LayananError as e:
         return redirect("/", err=str(e))
+    from app.timbangan.partai_form.presentation.controllers import siap as siap_partai, shell as shell_partai
+    if aturan.arah==logic.MASUK and request.query_params.get('mode')!='native' and siap_partai():
+        return shell_partai(request)
     sering, lainnya = await service.pihak_pilihan(db, aturan.arah)
     return master_baca.tandai(render(
         request, "partai.html",
@@ -699,6 +702,9 @@ async def layar_partai(
         return redirect("/tiket", err="Tiket tidak ditemukan.")
     if not baris.trx.partai or baris.trx.selesai:
         return redirect(f"/transaksi/{transaksi_id}")
+    from app.timbangan.partai_form.presentation.controllers import siap as siap_partai, shell as shell_partai
+    if baris.trx.arah==logic.MASUK and request.query_params.get('mode')!='native' and siap_partai():
+        return shell_partai(request)
     return render(
         request, "partai.html",
         kunci=str(uuid4()),

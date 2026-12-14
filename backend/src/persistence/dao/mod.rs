@@ -12,3 +12,5 @@ pub mod jasa_form;
 pub mod retur_form;
 
 pub mod jasa_timbang;
+
+pub mod partai_form;
