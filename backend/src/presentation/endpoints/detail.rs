@@ -15,3 +15,7 @@ pub async fn baca_v3<R: Repository>(request: Request, use_case: &Detail<R>) -> R
 pub async fn baca_pengiriman<R:Repository>(request:Request,use_case:&Detail<R>)->Response{
     crate::presentation::controllers::detail::baca_pengiriman(request,use_case).await
 }
+
+pub async fn baca_transfer<R:crate::business::ports::detail::TransferRepository>(request:Request,uc:&crate::business::use_cases::detail::DetailTransfer<R>)->Response{
+ crate::presentation::controllers::detail::baca_transfer(request,uc).await
+}

@@ -20,3 +20,10 @@ class Pengiriman:
         from .pengiriman_dao import baca
         return await baca(ident,actor)
     async def metadata(self):return await dao.metadata()
+
+class Transfer:
+    async def baca(self,ident):
+        from .transfer_dao import baca
+        return await baca(ident,self.actor)
+    def __init__(self,actor):self.actor=actor
+    async def metadata(self):return await dao.metadata()

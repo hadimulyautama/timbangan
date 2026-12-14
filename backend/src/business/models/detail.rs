@@ -15,3 +15,7 @@ pub enum Gagal {
     Pilihan,
     Pembacaan,
 }
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PilihanTransfer { pub id:i32, pub actor:crate::business::models::jasa_form::Actor }

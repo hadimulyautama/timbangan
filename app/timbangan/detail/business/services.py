@@ -9,7 +9,7 @@ class Repository(Protocol):
 class Policy(Protocol):
     def permits(self,ticket,actor,lock): ...
 
-def kembali(value: str, ident: int | None = None) -> str:
+def kembali(value: str, ident: int | None = None, *, allow_home=False) -> str:
     default='/timbangan/transaksi'
     try:
         u=urlsplit(value)
@@ -21,6 +21,7 @@ def kembali(value: str, ident: int | None = None) -> str:
         if u.path=='/timbangan/tiket':
             from app.timbangan.antrean.business.services import tujuan_kembali
             return tujuan_kembali(value)
+        if u.path=='/timbangan/' and allow_home and not u.query and not u.fragment:return u.path
         if u.path not in ('/timbangan/transaksi','/timbangan/laporan','/timbangan/monitoring'):return default
         # Preserve the canonical list's filters and position without accepting
         # a different destination or HTML. Existing list validates every value.
@@ -43,3 +44,9 @@ async def baca(repo:Repository,actor,ident:int,scope:str,expected:str|None,polic
         if policy is None:raise PermissionError('Policy diperlukan.')
         permits=policy.permits(raw['ticket'],actor,lock)
     return raw,reader,permits
+
+from dataclasses import dataclass
+from app.timbangan.antrean.business.services import Actor
+@dataclass(frozen=True)
+class TransferActor(Actor):
+    token_version:int

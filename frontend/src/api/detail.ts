@@ -1,9 +1,11 @@
+import type {components as TransferComponents} from './detail-transfer-generated';
 import type {components as IncomingComponents} from './barang-masuk-generated';
 import type {components} from './detail-v3-generated';
 import type {components as ShippingComponents} from './detail-pengiriman-generated';
 import {ApiError} from './antrean';
-export type Detail=components['schemas']['Detail']|ShippingComponents['schemas']['Detail'];
-export type Ticket=components['schemas']['Ticket']|ShippingComponents['schemas']['Ticket'];
+export type Detail=components['schemas']['Detail']|ShippingComponents['schemas']['Detail']|Omit<TransferComponents['schemas']['Detail'],'contract'>&{contract:3};
+export type Ticket=components['schemas']['Ticket']|ShippingComponents['schemas']['Ticket']|TransferComponents['schemas']['Ticket'];
+export function isTransfer(t:Ticket):t is TransferComponents['schemas']['Ticket']{return 'transfer' in t&&typeof t.transfer==='object'&&t.transfer!==null;}
 export function nativeAddress(){const u=new URL(location.href);u.searchParams.set('mode','native');return u.pathname+u.search;}
 export async function readDetail(id:string,back:string,signal:AbortSignal,scope:string):Promise<Detail>{
  const q=new URLSearchParams({id,kembali:back});
@@ -16,6 +18,19 @@ export async function readDetail(id:string,back:string,signal:AbortSignal,scope:
  if(data.contract!==3)throw new ApiError(503,'Versi rincian berbeda. Muat ulang halaman.');
  if(data.scope!==scope)throw new ApiError(409,'Sesi berubah. Muat ulang rincian.');
  if(data.state==='native'){
+  if(document.querySelector<HTMLMetaElement>('meta[name="teraflow-detail-transfer"]')?.content==='1'){
+   const transferQuery=new URLSearchParams(q);if(!new URLSearchParams(location.search).has('kembali'))transferQuery.delete('kembali');
+   const transfer=await fetch('/timbangan/api/v1/detail-transfer?'+transferQuery,{signal,credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','X-TeraFlow-Scope':scope}});
+   if(transfer.status!==404){
+    if(!transfer.ok)throw new ApiError(transfer.status,'Rincian Transfer Internal belum tersedia. Coba lagi.');
+    if(!transfer.headers.get('content-type')?.includes('application/json'))throw new ApiError(503,'Respons transfer belum tersedia.');
+    const v:TransferComponents['schemas']['Detail']=await transfer.json();
+    if(v.contract!==1)throw new ApiError(503,'Versi rincian transfer berbeda.');
+    if(v.scope!==scope)throw new ApiError(409,'Sesi berubah. Muat ulang rincian.');
+    if(v.state==='detail'&&v.ticket?.arah==='TRANSFER'&&v.ticket.transfer)return {...v,contract:3};
+    if(v.state!=='native')throw new ApiError(503,'Rincian transfer belum lengkap.');
+   }else{const problem=await transfer.json();if(problem.code==='NOT_FOUND')throw new ApiError(404,'Tiket tidak ditemukan.');}
+  }
   if(document.querySelector<HTMLMetaElement>('meta[name="teraflow-inbound-ui"]')?.content==='1'){
    const incoming=await fetch('/timbangan/api/v1/barang-masuk/detail/'+encodeURIComponent(id)+'?'+new URLSearchParams({kembali:back,...Object.fromEntries([...new URLSearchParams(location.search)].filter(([k])=>['ok','err'].includes(k)))}),{signal,credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','X-TeraFlow-Scope':scope}});
    if(incoming.ok){const v:IncomingComponents['schemas']['InitialDetail']=await incoming.json();if(v.contract!==1||v.scope!==scope)throw new ApiError(409,'Sesi berubah. Muat ulang rincian.');if(v.state==='detail'&&v.ticket?.arah==='MASUK'&&v.ticket.status_tiket==='TERBUKA')return {...v,contract:3};if(v.state==='native')return {...data,native_href:v.native_href};throw new ApiError(503,'Rincian Barang Masuk belum lengkap.');}

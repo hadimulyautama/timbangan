@@ -21,19 +21,20 @@ def shell(request=None):
     source=source.replace('<a href="/timbangan/tiket?tab=truk">Kembali ke Tiket Aktif</a>', '<a href="'+html.escape(fallback,quote=True)+'">Buka rincian lama</a>')
     from app.timbangan.barang_masuk.presentation.controllers import siap as siap_masuk
     if siap_masuk():source=source.replace('</head>','<meta name="teraflow-inbound-ui" content="1"></head>')
+    if siap_transfer():source=source.replace('</head>','<meta name="teraflow-detail-transfer" content="1"></head>')
     return HTMLResponse(canonical_assets(source,request),headers={'Cache-Control':'no-store','X-TeraFlow-Frontend':'react-detail-v1'})
 
-async def baca(request:Request,actor,ident,repo,policy,version=1):
+async def baca(request:Request,actor,ident,repo,policy,version=1,contract=None,allow_home=False):
     try:
         try:ident=int(ident)
         except (ValueError,TypeError):return respons({'code':'INVALID_ID','message':'Nomor tiket tidak sah.'},422)
         stamp=scope(request,actor)
         raw,reader,permits=await services.baca(repo,actor,ident,stamp,request.headers.get('x-teraflow-scope'),policy)
         if raw['state']=='missing':return respons({'code':'NOT_FOUND','message':'Tiket tidak ditemukan.'},404)
-        back=services.kembali(request.query_params.get('kembali',''),ident if version==3 else None)
+        back=services.kembali(request.query_params.get('kembali','/timbangan/' if allow_home else ''),ident if version==3 else None,allow_home=allow_home)
         from urllib.parse import urlencode
         native=f'/timbangan/transaksi/{ident}?'+urlencode({'mode':'native','kembali':back})
-        data={'contract':version,'scope':stamp,**raw,'native_href':native,'back_href':back,'actions':[]}
+        data={'contract':contract if contract is not None else version,'scope':stamp,**raw,'native_href':native,'back_href':back,'actions':[]}
         if raw['state']=='detail':
             t=data['ticket']
             if version==3:
@@ -85,3 +86,23 @@ async def baca_pengiriman(request, a, id, repo, provider, identity, policy):
             data['lock_reason']=permits['reason']
         response=respons(data,reader=reader);response.headers['X-TeraFlow-Detail-Reader']=reader;return response
     except (SQLAlchemyError,ValueError,TypeError,KeyError,StatusTakTersedia):return respons({'code':'READ_UNAVAILABLE','message':'Rincian belum dapat dibaca. Coba lagi.'},503)
+
+def siap_transfer():return os.getenv('TERAFLOW_REACT_DETAIL_TRANSFER','0')=='1' and siap()
+
+async def baca_transfer(request,a,ident):
+    from app.timbangan.detail.persistence.repositories import Transfer
+    from app.timbangan.detail.legacy import CanonicalPolicy
+    response=await baca(request,a,ident,Transfer(a),CanonicalPolicy(),version=3,contract=1,allow_home=True)
+    if response.status_code==200:
+        import json
+        from app.config import settings
+        from urllib.parse import urlsplit
+        data=json.loads(response.body)
+        if data.get('ticket') is not None:
+            origin=urlsplit(settings.produksi_web_url)
+            data['ticket']['transfer']['padi_href']=settings.produksi_web_url.rstrip('/')+'/pekerjaan' if origin.scheme in ('http','https') and origin.hostname and not origin.username and not origin.password and not origin.query and not origin.fragment else None
+            data['ticket']['transfer']['audit_href']='/timbangan/audit' if a.role=='SUPERADMIN' else None
+        result=respons(data,reader=response.headers.get('X-TeraFlow-Detail-Reader','native'))
+        result.headers['X-TeraFlow-Detail-Reader']=response.headers.get('X-TeraFlow-Detail-Reader','native')
+        return result
+    return response

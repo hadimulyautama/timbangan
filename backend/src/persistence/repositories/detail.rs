@@ -34,3 +34,10 @@ impl Repository for PostgresPengiriman{
         crate::persistence::dao::detail::baca_pengiriman(id).await.map_err(|_|Gagal::Pembacaan)
     }
 }
+
+pub struct PostgresTransfer;
+impl crate::business::ports::detail::TransferRepository for PostgresTransfer{
+ async fn baca_transfer(&self,p:PilihanTransfer,room:crate::business::models::jasa_form::RuangTerverifikasi)->Result<Rincian,Gagal>{
+  crate::persistence::dao::detail::baca_transfer(p,room).await.map_err(|_|Gagal::Pembacaan)
+ }
+}

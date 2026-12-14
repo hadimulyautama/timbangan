@@ -31,3 +31,10 @@ async def baca_pengiriman(request:Request,id:str='',akun=Depends(butuh_akun)):
     from app.timbangan.detail.persistence.pengiriman_api import baca_terkonfigurasi
     from .status_identity import dari_sesi
     return await controllers.baca_pengiriman(request,actor(akun),id,Pengiriman(),baca_terkonfigurasi,dari_sesi(request,akun),CanonicalPolicy())
+
+router_transfer=APIRouter(prefix='/timbangan/api/v1/detail-transfer',tags=['Detail Transfer v1'])
+@router_transfer.get('')
+async def baca_transfer(request:Request,id:str='',akun=Depends(butuh_akun)):
+    from app.timbangan.detail.business.services import TransferActor
+    a=actor(akun)
+    return await controllers.baca_transfer(request,TransferActor(**vars(a),token_version=akun.token_version),id)
