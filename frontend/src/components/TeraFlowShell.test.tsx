@@ -51,3 +51,8 @@ it('keeps Native history body layout and leaves settings unchanged',()=>{
  expect(document.body).toHaveClass('tf-pos');
 });
 it('supports the Native account parent without a second header',()=>{render(<TeraFlowShell context={context} activePath="/timbangan/pengaturan" title="Pengaturan" subtitle="Synthetic" backHref="/timbangan/pengaturan" backLabel="Pengaturan" breadcrumbItems={[{label:'Beranda',href:'/timbangan/'},{label:'Pengaturan',href:'/timbangan/pengaturan'},{label:'Akun saya'}]}><main>Akun</main></TeraFlowShell>);expect(document.querySelectorAll('header.bar')).toHaveLength(1);expect(screen.getByRole('link',{name:/^Kembali$/})).toHaveAttribute('href','/timbangan/pengaturan');expect(screen.getByRole('link',{name:'Kembali ke Pengaturan'})).toHaveAttribute('href','/timbangan/pengaturan');expect(document.querySelectorAll('.nav-rantai li')).toHaveLength(3);});
+
+it('uses the canonical detail frame without the POS-only content spacing',()=>{
+ render(<TeraFlowShell context={context} activePath="/timbangan/transaksi" pageKind="detail" title="Detail tiket Transfer Internal" subtitle="TRF-SYN" backHref="/timbangan/"><main className="isi">Detail sintetis</main></TeraFlowShell>);
+ expect(document.body).not.toHaveClass('tf-pos');expect(document.querySelector('.bingkai')).toHaveClass('dk-bingkai');expect(document.querySelectorAll('#menu-timbang')).toHaveLength(1);expect(screen.getByRole('link',{name:'Kembali ke Beranda'})).toHaveAttribute('href','/timbangan/');
+});

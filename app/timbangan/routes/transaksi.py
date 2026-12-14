@@ -137,7 +137,7 @@ async def rincian(
     akun: TimbanganAkun = Depends(butuh_akun),
     db: AsyncSession = Depends(get_db),
 ):
-    from app.timbangan.detail.presentation.controllers import siap, shell
+    from app.timbangan.detail.presentation.controllers import siap, shell, siap_transfer
     # Messages after a legacy action stay on its original page. This branch
     # serves a read-only shell only; all mutations still use their old routes.
     if siap() and request.query_params.get('mode')!='native' and not any(k in request.query_params for k in ('err','ok')):
@@ -153,6 +153,13 @@ async def rincian(
             and request.query_params.get('ok') in ('Timbang pertama tersimpan.','Timbangan tersimpan.')
             and b.trx.arah==logic.MASUK and not b.trx.jasa and not b.trx.partai
             and b.trx.status_tiket=='TERBUKA' and b.trx.status_transaksi=='AKTIF'):
+        return shell(request)
+
+    if (request.query_params.get('mode')!='native' and siap_transfer()
+            and request.query_params.get('ok') in ('Timbang pertama tersimpan.','Timbangan tersimpan.')
+            and not request.query_params.get('err')
+            and b.trx.arah==logic.TRANSFER and not b.trx.jasa and not b.trx.partai
+            and b.trx.pengiriman_pk_id is None and b.trx.status_tiket=='TERBUKA' and b.trx.status_transaksi=='AKTIF'):
         return shell(request)
 
     aturan = await service.aturan_untuk(db, b.trx.jenis_kode)

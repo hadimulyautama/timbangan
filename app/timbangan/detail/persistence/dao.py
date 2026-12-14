@@ -72,14 +72,16 @@ async def native(ident,version=1):
         if version==3:ticket['pemeriksaan']={k:scalar(getattr(pemeriksaan,k)) for k in PEMERIKSAAN} if pemeriksaan is not None else None
         return {'state':'detail','ticket':ticket}
 
-def codec(j,ident,version=1):
+def codec(j,ident,version=1,*,transfer=False):
     if not isinstance(j,dict) or set(j)!= {'state','ticket'} or j['state'] not in ('missing','native','detail'):raise ValueError('Kontrak rincian berbeda')
     if j['state']!='detail':
         if j['ticket'] is not None:raise ValueError('Fallback membawa data')
         return j
     t=j['ticket']
     if not isinstance(t,dict) or set(t)!=set(SCALARS+WEIGHTS+('pihak','muatan','langkah','cetak')+(('pemeriksaan',) if version==3 else ())) or type(t['id']) is not int or t['id']!=ident or t['cara_timbang'] not in (('PARTAI','DUA_KALI','SEKALI') if version>=2 else ('PARTAI',)):raise ValueError('Tiket berbeda')
-    if t['cara_timbang']!='PARTAI' and t['arah']!='BEBAS':raise ValueError('Truk di luar cakupan')
+    if transfer:
+        if t['arah']!='TRANSFER' or t['cara_timbang']!='DUA_KALI' or t['jasa'] or t.get('pemeriksaan') is not None:raise ValueError('Transfer di luar cakupan')
+    elif t['cara_timbang']!='PARTAI' and t['arah']!='BEBAS':raise ValueError('Truk di luar cakupan')
     for k in ('jumlah_karung','jumlah_revisi'):
         if type(t[k]) is not int:raise ValueError('Jumlah berbeda')
     for k in ('jasa','terkunci'):
