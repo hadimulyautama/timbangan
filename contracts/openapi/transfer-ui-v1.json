@@ -1,0 +1,495 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TeraFlow Transfer Internal UI v1",
+    "version": "1.0.0",
+    "description": "Read-only UI adapter; POST, idempotency, numbering and offline queue stay Native."
+  },
+  "paths": {
+    "/timbangan/api/v1/transfer-ui/pilihan": {
+      "get": {
+        "operationId": "pilihanTransferInternal",
+        "responses": {
+          "200": {
+            "description": "Authorized canonical display model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Answer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session expired"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "409": {
+            "description": "Session changed"
+          },
+          "422": {
+            "description": "Commodity outside authorized free weighing"
+          },
+          "503": {
+            "description": "Read unavailable"
+          }
+        }
+      }
+    },
+    "/timbangan/api/v1/transfer-ui/formulir/{kind}": {
+      "get": {
+        "operationId": "formulirTransferInternal",
+        "responses": {
+          "200": {
+            "description": "Authorized canonical display model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Answer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session expired"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "409": {
+            "description": "Session changed"
+          },
+          "422": {
+            "description": "Commodity outside authorized free weighing"
+          },
+          "503": {
+            "description": "Read unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/timbangan/api/v1/transfer-ui/periksa-isian": {
+      "post": {
+        "operationId": "periksaTransferInternal",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Isian"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Read-only Native policy advisory"
+          },
+          "401": {
+            "description": "Session expired"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "409": {
+            "description": "Session changed"
+          },
+          "422": {
+            "description": "Invalid form input"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Form": {
+        "type": "object",
+        "properties": {
+          "jenis_kode": {
+            "type": "string"
+          },
+          "nama": {
+            "type": "string"
+          },
+          "arah": {
+            "type": "string",
+            "enum": [
+              "TRANSFER"
+            ]
+          },
+          "ringkasan": {
+            "type": "string"
+          },
+          "kode_perkiraan": {
+            "type": "string"
+          },
+          "kunci": {
+            "type": "string"
+          },
+          "waktu": {
+            "type": "string"
+          },
+          "tara_isian": {
+            "type": "string"
+          },
+          "kapasitas": {
+            "type": "string"
+          },
+          "muatan_curah": {
+            "type": "boolean"
+          },
+          "pihak": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "nama": {
+                  "type": "string"
+                },
+                "kelompok": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "nama",
+                "kelompok"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "kendaraan": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "nomor_polisi": {
+                  "type": "string"
+                },
+                "sopir_terakhir": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "nomor_polisi",
+                "sopir_terakhir"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "sopir": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "nama": {
+                  "type": "string"
+                },
+                "alias": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "nama",
+                "alias"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "batas_teks": {
+            "type": "object",
+            "properties": {
+              "nomor_polisi": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "nama_sopir": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "nomor_polisi",
+              "nama_sopir"
+            ],
+            "additionalProperties": false
+          },
+          "transfer": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "asal",
+              "tujuan",
+              "nopol_wajib",
+              "tidak_lengkap"
+            ],
+            "properties": {
+              "asal": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "nilai",
+                    "nama"
+                  ],
+                  "properties": {
+                    "nilai": {
+                      "type": "string"
+                    },
+                    "nama": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "tujuan": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "nilai",
+                    "nama"
+                  ],
+                  "properties": {
+                    "nilai": {
+                      "type": "string"
+                    },
+                    "nama": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "nopol_wajib": {
+                "type": "boolean"
+              },
+              "tidak_lengkap": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "required": [
+          "jenis_kode",
+          "nama",
+          "arah",
+          "ringkasan",
+          "kode_perkiraan",
+          "kunci",
+          "waktu",
+          "tara_isian",
+          "kapasitas",
+          "muatan_curah",
+          "pihak",
+          "kendaraan",
+          "sopir",
+          "batas_teks",
+          "transfer"
+        ],
+        "additionalProperties": false
+      },
+      "Answer": {
+        "type": "object",
+        "properties": {
+          "perangkat": {
+            "type": "string"
+          },
+          "formulir": {
+            "$ref": "#/components/schemas/Form"
+          },
+          "pilihan": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kode": {
+                  "type": "string"
+                },
+                "nama": {
+                  "type": "string"
+                },
+                "ringkasan": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kode",
+                "nama",
+                "ringkasan"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "scope": {
+            "type": "string"
+          },
+          "akun": {
+            "type": "string"
+          },
+          "versi": {
+            "type": "string"
+          },
+          "nama": {
+            "type": "string"
+          },
+          "peran": {
+            "type": "string"
+          },
+          "zona": {
+            "type": "string"
+          },
+          "contract": {
+            "type": "integer",
+            "const": 1
+          },
+          "navigasi": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "href": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "href",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "perangkat",
+          "scope",
+          "akun",
+          "versi",
+          "nama",
+          "peran",
+          "zona",
+          "contract",
+          "navigasi"
+        ],
+        "additionalProperties": false
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "Advisory": {
+        "type": "object",
+        "properties": {
+          "contract": {
+            "type": "integer",
+            "const": 1
+          },
+          "scope": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "warnings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "normalized": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "contract",
+          "scope",
+          "errors",
+          "warnings",
+          "normalized"
+        ],
+        "additionalProperties": false
+      },
+      "Isian": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jenis_kode": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "berat_kg": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "tara_per_karung_kg": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "berat_acuan_kg": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "jumlah_karung": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "nomor_polisi": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "transfer_asal": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "transfer_tujuan": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      }
+    }
+  }
+}
