@@ -626,6 +626,7 @@ async def form_partai_baru(
     return master_baca.tandai(render(
         request, "partai.html",
         b=None, aturan=aturan,
+        partai_curah=aturan.arah == logic.KELUAR and service.samping_curah(aturan),
         # PERKIRAAN, bukan nomor yang sudah jadi milik layar ini.
         # Nomor sungguhannya diterbitkan server saat menyimpan —
         # lihat `service.alokasi_nomor`. Dua layar yang terbuka
@@ -674,7 +675,8 @@ async def buat_partai(
     ip = request.client.host if request.client else None
     try:
         if aksi == "selesai":
-            service.periksa_jumlah_karung([service.InputMuatan(jenis_kode=jenis_kode, jumlah_karung=_karung(jumlah_karung))], wajib=True)
+            service.periksa_jumlah_karung([service.InputMuatan(jenis_kode=jenis_kode, jumlah_karung=_karung(jumlah_karung))],
+                                         wajib=not (aturan.arah == logic.KELUAR and service.samping_curah(aturan)))
         trx = await service.simpan_timbang_pertama(db, akun=akun, data=data, ip=ip, komit=not kiriman.aktif(request))
         if berat[1:]:
             trx = await service.tambah_penimbangan(
@@ -713,11 +715,13 @@ async def layar_partai(
     from app.timbangan.partai_form.presentation.controllers import siap as siap_partai, shell as shell_partai
     if baris.trx.arah==logic.MASUK and request.query_params.get('mode')!='native' and siap_partai():
         return shell_partai(request)
+    aturan = service.aturan_dari_snapshot(baris.trx) or await service.aturan_untuk(db, baris.trx.jenis_kode)
     return render(
         request, "partai.html",
         kunci=str(uuid4()),
         b=baris,
-        aturan=service.aturan_dari_snapshot(baris.trx) or await service.aturan_untuk(db, baris.trx.jenis_kode),
+        aturan=aturan,
+        partai_curah=aturan.arah == logic.KELUAR and service.samping_curah(aturan),
         kembali=tujuan_kembali(request.query_params.get("kembali","")),
     )
 
@@ -743,7 +747,9 @@ async def lanjut_partai(
     berat = _daftar_berat(berat_kg)
     try:
         if aksi == "selesai":
-            service.periksa_jumlah_karung([service.InputMuatan(jenis_kode=baris.trx.jenis_kode, jumlah_karung=_karung(jumlah_karung))], wajib=True)
+            aturan = service.aturan_dari_snapshot(baris.trx) or await service.aturan_untuk(db, baris.trx.jenis_kode)
+            service.periksa_jumlah_karung([service.InputMuatan(jenis_kode=baris.trx.jenis_kode, jumlah_karung=_karung(jumlah_karung))],
+                                         wajib=not (aturan.arah == logic.KELUAR and service.samping_curah(aturan)))
         if aksi != "selesai" and jumlah_karung.strip():
             await service._pasang_muatan(db, baris.trx,
                 service.muatan_partai_dengan_karung(baris.trx, _karung(jumlah_karung)))

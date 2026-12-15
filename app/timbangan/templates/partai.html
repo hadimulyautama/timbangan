@@ -122,10 +122,12 @@
     <div class="bantu" id="berat-bantu">Angka apa adanya, tanpa dibulatkan. Gunakan koma untuk desimal, misalnya 12,345 kg. Kolom kosong diabaikan.</div>
   </div>
 
+  {% if not partai_curah %}
   {{ isian('jumlah_karung', 'Jumlah karung total',
            trx.muatan[0].jumlah_karung if trx and trx.muatan else '', 'karung', 'text',
            'Total seluruh karung pada tiket ini. Wajib diisi saat timbang selesai.',
            true, false, 'inputmode="numeric" data-jumlah-karung') }}
+  {% endif %}
 
   <div style="display:flex;flex-direction:column;gap:8px;margin-top:6px">
     <button type="submit" name="aksi" value="sementara" formnovalidate class="tbl halus blok"
