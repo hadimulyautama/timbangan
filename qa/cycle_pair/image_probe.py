@@ -11,6 +11,7 @@ a=json.loads(os.environ['PAIR_IMAGE_ARGS']);kind=os.environ['PAIR_IMAGE_APP']
 async def main():
  from app import database
  async with database.SessionLocal()as db:
+  assert(await db.execute(text('SHOW TimeZone'))).scalar_one()==os.environ['APP_TIMEZONE']
   expected={'alembic_version':'0136_siklus_timbang','alembic_version_timbangan':'0052_siklus_pengiriman'}
   for table,head in expected.items():assert(await db.execute(text('SELECT version_num FROM '+table))).scalar_one()==head
  if kind=='padiflow':

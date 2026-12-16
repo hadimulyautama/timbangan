@@ -16,6 +16,9 @@ async def db(command):
  finally:await c.close()
 assert os.environ.get('GITHUB_ACTIONS')=='true'
 asyncio.run(db('CREATE DATABASE '+name))
+# PF pytest fixture uses a fresh engine without app connect_args. Match the
+# real app's session timezone so opaque timestamp frames are comparable.
+asyncio.run(db("ALTER DATABASE "+name+" SET timezone TO 'Asia/Jakarta'"))
 env={k:v for k,v in os.environ.items()if k in('PATH','HOME','LANG','LD_LIBRARY_PATH')}
 url=f'postgresql+asyncpg://fixture:synthetic-only@127.0.0.1:5432/{name}'
 pfpy=PF/'.venv/bin/python';tfpy=TF/'.venv/bin/python'

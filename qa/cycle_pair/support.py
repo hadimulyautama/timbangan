@@ -28,6 +28,8 @@ def fields(s):return dict(re.findall(r'<input[^>]*name="([^"]+)"[^>]*value="([^"
 
 async def paired(pg,g,monkeypatch,bags=320):
  rec,pf,h,m=await world(pg,g,monkeypatch,bags=bags)
+ async with pg()as db:
+  assert (await db.execute(text('SHOW TimeZone'))).scalar_one()==os.environ['APP_TIMEZONE'],'Fixture connection profile differs from actual app/image'
  # Shared shipment with one recipient, preserving the same shipment ID for
  # both physical cycles in the second scenario.
  async with pg()as db:
