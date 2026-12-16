@@ -51,8 +51,8 @@ jobs:
           mkdir cycle-evidence
       - name: Build exact app images locally only
         run: |
-          docker buildx build --load --provenance=mode=max --metadata-file cycle-evidence/tf-build.json --tag cycle-tf:exact --build-arg RAILWAY_GIT_COMMIT_SHA=52886a1ab50f61de98ad7024cc8a2be6d965112e tf > cycle-evidence/tf-build.log 2>&1
-          docker buildx build --load --provenance=mode=max --metadata-file cycle-evidence/pf-build.json --tag cycle-pf:exact --build-arg RAILWAY_GIT_COMMIT_SHA=561bf3d308347639edc6e91982a82420a0d763c1 pf > cycle-evidence/pf-build.log 2>&1
+          docker buildx build --load --provenance=false --metadata-file cycle-evidence/tf-build.json --tag cycle-tf:exact --build-arg RAILWAY_GIT_COMMIT_SHA=52886a1ab50f61de98ad7024cc8a2be6d965112e tf > cycle-evidence/tf-build.log 2>&1
+          docker buildx build --load --provenance=false --metadata-file cycle-evidence/pf-build.json --tag cycle-pf:exact --build-arg RAILWAY_GIT_COMMIT_SHA=561bf3d308347639edc6e91982a82420a0d763c1 pf > cycle-evidence/pf-build.log 2>&1
           docker image inspect cycle-tf:exact cycle-pf:exact > cycle-evidence/images.json
       - name: Separate fixture interpreters and official Chromium
         run: |
