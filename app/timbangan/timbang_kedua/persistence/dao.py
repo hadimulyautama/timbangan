@@ -4,7 +4,7 @@ from decimal import Decimal
 from app.timbangan.models import TimbanganTransaksi,TimbanganMuatan
 from app.timbangan.service import BarisTransaksi
 from ..business.services import supported
-FIELDS=('id','kode','arah','jenis_kode','cara_timbang','jasa','status_tiket','status_transaksi','nomor_polisi','nama_sopir','timbang1_kg','timbang2_kg','timbang1_waktu','catatan','terkunci','created_at','aturan_snapshot')
+FIELDS=('id','kode','arah','jenis_kode','cara_timbang','jasa','supplier_id','pelanggan_id','status_tiket','status_transaksi','nomor_polisi','nama_sopir','timbang1_kg','timbang2_kg','timbang1_waktu','catatan','terkunci','created_at','aturan_snapshot')
 MUATAN=('urutan','jenis_kode','jumlah_karung','tara_per_karung_kg','tara_standar_id','berat_acuan_kg','nomor_acuan','catatan')
 
 def decode(raw,ident):
@@ -17,6 +17,8 @@ def decode(raw,ident):
     data={k:t[k] for k in FIELDS}
     for k in ('jasa','terkunci'):
         if type(data[k])is not bool:raise ValueError('Penanda berbeda')
+    for k in ('supplier_id','pelanggan_id'):
+        if data[k] is not None and (type(data[k]) is not int or data[k]<=0):raise ValueError('Identitas pihak berbeda')
     for k in ('timbang1_kg','timbang2_kg'):
         v=data[k]
         if v is not None:
@@ -24,7 +26,7 @@ def decode(raw,ident):
             data[k]=float(Decimal(v))
     for k in ('timbang1_waktu','created_at'):
         if data[k] is not None:data[k]=datetime.fromisoformat(data[k])
-    for k in set(FIELDS)-{'id','jasa','terkunci','timbang1_kg','timbang2_kg','timbang1_waktu','created_at'}:
+    for k in set(FIELDS)-{'id','jasa','supplier_id','pelanggan_id','terkunci','timbang1_kg','timbang2_kg','timbang1_waktu','created_at'}:
         if data[k] is not None and not isinstance(data[k],str):raise ValueError('Teks berbeda')
     if t['pihak'] is not None and not isinstance(t['pihak'],str):raise ValueError('Pihak berbeda')
     rows=t['muatan']

@@ -69,6 +69,7 @@ export interface components {
                 nomor_acuan: string;
                 catatan: string;
             };
+            jasa: boolean;
         };
         Answer: {
             /** @constant */
