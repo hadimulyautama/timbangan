@@ -1,0 +1,29 @@
+from urllib.parse import urlencode
+from app.timbangan import service,format as fmt
+from app.timbangan.web import PREFIX,ringkas_aturan
+
+def supported(t):
+    return (t.arah=='MASUK' and not t.jasa and t.cara_timbang=='DUA_KALI'
+            and t.status_tiket=='TERBUKA' and t.status_transaksi=='AKTIF'
+            and t.pengiriman_pk_id is None and t.pengiriman_snapshot is None and t.lintasan_transfer is None)
+
+def input_number(v):
+    if v is None:return ''
+    s=str(v)
+    return (s.rstrip('0').rstrip('.') if '.' in s else s).replace('.',',')
+
+def project(ctx,back):
+    t=ctx['b'].trx;m=t.muatan[0] if t.muatan else None;rule=ctx['aturan']
+    curah=service.samping_curah(rule)
+    return dict(id=t.id,kode=t.kode,nama=rule.nama,pihak=ctx['b'].pihak_tampil,
+        nomor_polisi=t.nomor_polisi or t.kode,nama_sopir=t.nama_sopir or '—',
+        first_weight=fmt.kg(t.timbang1_kg),first_time=fmt.tgl_jam(t.timbang1_waktu),
+        action=f'{PREFIX}/tiket/{t.id}',preview=f'{PREFIX}/tiket/{t.id}/pratinjau',
+        kunci=ctx['kunci'],back_href=back,guide=ringkas_aturan(rule),curah=curah,
+        tara_hint=(f"Nilai tersimpan · sampling historis #{ctx['asal_tara_id']}" if ctx['asal_tara_id'] else 'Nilai tara tersimpan pada tiket' if m else 'Tara umum aturan komoditas'),
+        waktu_label=ctx['sekarang'].strftime('%d/%m/%Y %H:%M'),
+        values=dict(berat_kg=input_number(t.timbang2_kg),waktu=ctx['sekarang'].strftime('%Y-%m-%dT%H:%M:%S.%f')[:-3],
+            jumlah_karung=str(m.jumlah_karung) if m and m.jumlah_karung else '',tara_per_karung_kg='%.4f'%ctx['tara'],
+            berat_acuan_kg=str(round(m.berat_acuan_kg)) if m and m.berat_acuan_kg else '',nomor_acuan=m.nomor_acuan or '' if m else '',catatan=t.catatan or ''),
+        koreksi_href=f'{PREFIX}/transaksi/{t.id}/koreksi' if ctx['boleh_koreksi'] else None,
+        batal_action=f'{PREFIX}/transaksi/{t.id}/batal',tutup_action=f'{PREFIX}/tiket/{t.id}/tutup')

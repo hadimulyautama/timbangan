@@ -877,45 +877,12 @@ async def form_timbang_kedua(
     if baris.trx.partai:
         return redirect(f"/partai/{transaksi_id}")
 
-    aturan = service.aturan_dari_snapshot(baris.trx) or await service.aturan_untuk(db, baris.trx.jenis_kode)
-    # Nilai tersimpan, termasuk nol dan empat desimal, menang atas saran.
-    # Tiket lama tidak membaca sampling/master hari ini untuk mengganti tara.
-    tara, _ = await service.tara_disarankan(db, supplier_id=None, aturan=aturan)
-    asal_id = None
-    if baris.trx.muatan:
-        tara = float(baris.trx.muatan[0].tara_per_karung_kg)
-        asal_id = baris.trx.muatan[0].tara_standar_id
-    integrasi_muatan = None
-    integrasi_error = None
-    if baris.trx.arah == logic.KELUAR:
-        try:
-            from app.timbangan import klien_produksi
-            integrasi_muatan = await pengiriman.baca(db, transaksi_id)
-        except (klien_produksi.ProduksiTakTersedia, pengiriman.MuatanTidakSah, service.LayananError) as e:
-            integrasi_error = str(e)
-    jam_form = sekarang()
-    # Perangkat/API dapat mencatat detik. Nilai menit akan tampak SEBELUM
-    # timbang pertama pada menit yang sama. HTML menerima milidetik; bulatkan
-    # ke atas kurang dari 1 ms agar pemotongan presisi juga tidak memundurkan.
-    jam_form += timedelta(microseconds=(-jam_form.microsecond) % 1000)
-    # Saat masuk dari Detail Timbang Bebas, pertahankan filter asal baca.
-    # Hanya tujuan navigasi GET; formulir dan penulis tetap memakai jalur lama.
-    from app.timbangan.operator.business.navigation import kembali_truk
-    asal_truk = kembali_truk(request.query_params.get("kembali", ""))
-    asal_detail_baca = None
-    if not asal_truk and baris.trx.arah == logic.BEBAS and request.query_params.get('kembali'):
-        from app.timbangan.detail.business.services import kembali as kembali_baca
-        asal_detail_baca = kembali_baca(request.query_params['kembali'])
-    return render(
-        request, "timbang2.html", muatan_curah=service.samping_curah(aturan),
-        kunci=str(uuid4()), b=baris, aturan=aturan, sekarang=jam_form,
-        tara=tara, asal_tara_id=asal_id,
-        retur_curah=await retur_supplier_curah(db, baris.trx),
-        integrasi_muatan=integrasi_muatan, integrasi_error=integrasi_error,
-        boleh_koreksi=service.boleh_mengubah(baris.trx, akun)[0],
-        kembali=asal_truk or asal_detail_baca or f"{PREFIX}/tiket",
-        asal_detail_baca=asal_detail_baca,
-    )
+    from app.timbangan.timbang_kedua.presentation.controllers import siap, shell
+    from app.timbangan.timbang_kedua.business.services import supported
+    if request.query_params.get('mode') != 'native' and siap() and supported(baris.trx):
+        return shell(request)
+    from app.timbangan.timbang_kedua.business.native_context import build
+    return render(request, "timbang2.html", **await build(request,akun,db,baris))
 
 
 def _muatan_form_kedua(trx, *, jumlah_karung, tara_per_karung_kg,
@@ -940,6 +907,7 @@ def _muatan_form_kedua(trx, *, jumlah_karung, tara_per_karung_kg,
 @router.post("/tiket/{transaksi_id}/pratinjau")
 async def pratinjau_timbang_kedua(
     transaksi_id: int,
+    request: Request,
     berat_kg: str = Form(""),
     jumlah_karung: str = Form(""),
     tara_per_karung_kg: str = Form(""),
@@ -954,16 +922,26 @@ async def pratinjau_timbang_kedua(
     isian kosong mempertahankan muatan tersimpan. Tidak membuka pemeriksaan,
     menulis receipt/audit, menyinkronkan stok, atau memverifikasi Produksi.
     """
-    def jawab(data, status=200):
+    # Optional React scope binding; legacy callers retain the same contract.
+    from app.timbangan.business.services.legacy_session import actor,scope
+    supplied = request.headers.get('x-teraflow-scope')
+    stamp = scope(request,actor(akun)) if supplied is not None else None
+    if supplied is not None and supplied != stamp:
+        return JSONResponse({'tersedia':False,'pesan':'Sesi berubah. Periksa sesi sebelum melanjutkan.'},status_code=409,headers={'Cache-Control':'no-store'})
+    async def jawab(data, status=200):
+        if supplied is not None:
+            fresh = await butuh_akun(request)
+            if scope(request,actor(fresh)) != stamp:
+                return JSONResponse({'tersedia':False,'pesan':'Sesi berubah. Periksa sesi sebelum melanjutkan.'},status_code=409,headers={'Cache-Control':'no-store'})
         return JSONResponse(data, status_code=status,
                             headers={"Cache-Control": "no-store"})
     b = await service.ambil_transaksi(db, transaksi_id)
     if b is None:
-        return jawab({"tersedia": False, "pesan": "Tiket tidak ditemukan."}, 404)
+        return await jawab({"tersedia": False, "pesan": "Tiket tidak ditemukan."}, 404)
     t = b.trx
     if (t.status_tiket != "TERBUKA" or t.status_transaksi != "AKTIF"
             or t.partai or t.cara_timbang == CARA_SEKALI):
-        return jawab({"tersedia": False, "pesan": "Tiket ini tidak menunggu timbang kedua."}, 409)
+        return await jawab({"tersedia": False, "pesan": "Tiket ini tidak menunggu timbang kedua."}, 409)
     try:
         kedua = _angka(berat_kg)
         if kedua <= 0:
@@ -996,10 +974,10 @@ async def pratinjau_timbang_kedua(
             kapasitas_kg=(await service.setelan.semua(db))["kapasitas_jembatan_kg"],
         )
     except (service.LayananError, logic.ValidasiError, pengiriman.MuatanTidakSah) as e:
-        return jawab({"tersedia": False, "pesan": str(e)}, 422)
+        return await jawab({"tersedia": False, "pesan": str(e)}, 422)
     except klien_produksi.ProduksiTakTersedia as e:
-        return jawab({"tersedia": False, "pesan": f"Muatan dari Produksi belum bisa dibaca: {e}"}, 422)
-    return jawab({"tersedia": True, "nilai": {
+        return await jawab({"tersedia": False, "pesan": f"Muatan dari Produksi belum bisa dibaca: {e}"}, 422)
+    return await jawab({"tersedia": True, "nilai": {
         "Netto timbangan": fmt.kg(hasil.netto_timbangan_kg),
         "Potongan tara": fmt.kg(hasil.total_tara_kg),
         "Berat barang": fmt.kg(hasil.berat_barang_kg),

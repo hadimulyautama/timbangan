@@ -1,0 +1,21 @@
+-- Stored form fields only, one ticket and at most its first displayed cargo row.
+SELECT (t.arah='MASUK' AND NOT t.jasa AND t.cara_timbang='DUA_KALI' AND t.status_tiket='TERBUKA' AND t.status_transaksi='AKTIF' AND t.pengiriman_pk_id IS NULL AND t.pengiriman_snapshot IS NULL AND t.lintasan_transfer IS NULL) AS supported,CASE WHEN t.arah='MASUK' AND NOT t.jasa AND t.cara_timbang='DUA_KALI' AND t.status_tiket='TERBUKA' AND t.status_transaksi='AKTIF' AND t.pengiriman_pk_id IS NULL AND t.pengiriman_snapshot IS NULL AND t.lintasan_transfer IS NULL THEN jsonb_build_object(
+'id',t.id,
+'kode',t.kode,
+'arah',t.arah,
+'jenis_kode',t.jenis_kode,
+'cara_timbang',t.cara_timbang,
+'jasa',t.jasa,
+'status_tiket',t.status_tiket,
+'status_transaksi',t.status_transaksi,
+'nomor_polisi',t.nomor_polisi,
+'nama_sopir',t.nama_sopir,
+'timbang1_kg',t.timbang1_kg::text,
+'timbang2_kg',t.timbang2_kg::text,
+'timbang1_waktu',t.timbang1_waktu::text,
+'catatan',t.catatan,
+'terkunci',t.terkunci,
+'created_at',t.created_at::text,
+'aturan_snapshot',t.aturan_snapshot,
+'pihak',COALESCE((SELECT s.nama_supplier FROM suppliers s WHERE s.id=t.supplier_id),(SELECT p.nama_pelanggan FROM pelanggan p WHERE p.id=t.pelanggan_id),t.pihak_nama,'—'),
+'muatan',COALESCE((SELECT jsonb_agg(x.payload ORDER BY x.urutan) FROM (SELECT c.urutan,jsonb_build_object('urutan',c.urutan,'jenis_kode',c.jenis_kode,'jumlah_karung',c.jumlah_karung,'tara_per_karung_kg',c.tara_per_karung_kg::text,'tara_standar_id',c.tara_standar_id,'berat_acuan_kg',c.berat_acuan_kg::text,'nomor_acuan',c.nomor_acuan,'catatan',c.catatan) AS payload FROM timbangan_muatan c WHERE c.transaksi_id=t.id ORDER BY c.urutan LIMIT 1) x),'[]'::jsonb))::text ELSE NULL END AS ticket FROM timbangan_transaksi t WHERE t.id=$1;
