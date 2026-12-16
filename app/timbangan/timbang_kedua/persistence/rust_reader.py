@@ -23,6 +23,6 @@ async def read(actor,ident):
                 body.extend(chunk)
                 if len(body)>262144:return None
         state,baris=decode(json.loads(body),ident)
-        if state=='native':return None
+        if state=='native' or (baris is not None and baris.trx.jasa and os.getenv('TERAFLOW_RUST_TIMBANG_KEDUA_JASA','0')!='1'):return None
         return (baris,)
     except(httpx.HTTPError,ValueError,TypeError,KeyError,OverflowError,InvalidOperation):return None

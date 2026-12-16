@@ -139,7 +139,8 @@
           "tutup_action",
           "curah",
           "koreksi_href",
-          "values"
+          "values",
+          "jasa"
         ],
         "properties": {
           "kode": {
@@ -243,6 +244,9 @@
                 "type": "string"
               }
             }
+          },
+          "jasa": {
+            "type": "boolean"
           }
         }
       },

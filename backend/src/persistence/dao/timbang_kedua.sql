@@ -1,11 +1,13 @@
 -- Stored form fields only, one ticket and at most its first displayed cargo row.
-SELECT (t.arah='MASUK' AND NOT t.jasa AND t.cara_timbang='DUA_KALI' AND t.status_tiket='TERBUKA' AND t.status_transaksi='AKTIF' AND t.pengiriman_pk_id IS NULL AND t.pengiriman_snapshot IS NULL AND t.lintasan_transfer IS NULL) AS supported,CASE WHEN t.arah='MASUK' AND NOT t.jasa AND t.cara_timbang='DUA_KALI' AND t.status_tiket='TERBUKA' AND t.status_transaksi='AKTIF' AND t.pengiriman_pk_id IS NULL AND t.pengiriman_snapshot IS NULL AND t.lintasan_transfer IS NULL THEN jsonb_build_object(
+SELECT (t.arah='MASUK' AND (NOT t.jasa OR (t.pelanggan_id IS NOT NULL AND t.supplier_id IS NULL)) AND t.cara_timbang='DUA_KALI' AND t.status_tiket='TERBUKA' AND t.status_transaksi='AKTIF' AND t.pengiriman_pk_id IS NULL AND t.pengiriman_snapshot IS NULL AND t.lintasan_transfer IS NULL) AS supported,CASE WHEN t.arah='MASUK' AND (NOT t.jasa OR (t.pelanggan_id IS NOT NULL AND t.supplier_id IS NULL)) AND t.cara_timbang='DUA_KALI' AND t.status_tiket='TERBUKA' AND t.status_transaksi='AKTIF' AND t.pengiriman_pk_id IS NULL AND t.pengiriman_snapshot IS NULL AND t.lintasan_transfer IS NULL THEN jsonb_build_object(
 'id',t.id,
 'kode',t.kode,
 'arah',t.arah,
 'jenis_kode',t.jenis_kode,
 'cara_timbang',t.cara_timbang,
 'jasa',t.jasa,
+'supplier_id',t.supplier_id,
+'pelanggan_id',t.pelanggan_id,
 'status_tiket',t.status_tiket,
 'status_transaksi',t.status_transaksi,
 'nomor_polisi',t.nomor_polisi,
