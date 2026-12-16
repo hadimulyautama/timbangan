@@ -1,0 +1,82 @@
+name: Cycle pair UI and image only
+on:
+  push:
+    branches: [codex/teraflow-cycle-ui-image-gate-20261216]
+permissions:
+  contents: read
+concurrency:
+  group: cycle-pair-exact-20261216
+  cancel-in-progress: false
+jobs:
+  cycle_pair:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: synthetic-only
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U fixture -d postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: harness
+      - uses: actions/checkout@v4
+        with:
+          repository: hadimulyautama/timbangan
+          ref: 52886a1ab50f61de98ad7024cc8a2be6d965112e
+          fetch-depth: 2
+          path: tf
+      - uses: actions/checkout@v4
+        with:
+          repository: hadimulyautama/penggilingan-beras
+          ref: 561bf3d308347639edc6e91982a82420a0d763c1
+          fetch-depth: 2
+          path: pf
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11.18'
+      - uses: docker/setup-buildx-action@v3
+      - name: Exact tree and source boundary before build
+        run: |
+          test "$(git -C tf rev-parse HEAD^{tree})" = d74512c0099bcaa120384b1d57efbf38ace13ec2
+          test "$(git -C pf rev-parse HEAD^{tree})" = 6a38255d324e93d347ecce3c1f1e8648e2d31735
+          test ! -f tf/.env
+          test ! -f pf/.env
+          mkdir cycle-evidence
+      - name: Build exact app images locally only
+        run: |
+          docker buildx build --load --provenance=mode=max --metadata-file cycle-evidence/tf-build.json --tag cycle-tf:exact --build-arg RAILWAY_GIT_COMMIT_SHA=52886a1ab50f61de98ad7024cc8a2be6d965112e tf > cycle-evidence/tf-build.log 2>&1
+          docker buildx build --load --provenance=mode=max --metadata-file cycle-evidence/pf-build.json --tag cycle-pf:exact --build-arg RAILWAY_GIT_COMMIT_SHA=561bf3d308347639edc6e91982a82420a0d763c1 pf > cycle-evidence/pf-build.log 2>&1
+          docker image inspect cycle-tf:exact cycle-pf:exact > cycle-evidence/images.json
+      - name: Separate fixture interpreters and official Chromium
+        run: |
+          python -m venv tf/.venv
+          tf/.venv/bin/pip install -r tf/requirements-dev.txt
+          python -m venv pf/.venv
+          pf/.venv/bin/pip install -r pf/requirements-dev.txt playwright==1.62.0
+          pf/.venv/bin/python -m playwright install --with-deps chromium > cycle-evidence/browser-install.log 2>&1
+      - name: Only UI390 UI1280 and schema-aware image rollback
+        run: pf/.venv/bin/python harness/qa/cycle_pair/run.py
+      - name: Assert owned image containers absent
+        if: always()
+        run: |
+          for name in cycle-owned-390-padiflow cycle-owned-390-teraflow cycle-owned-1280-padiflow cycle-owned-1280-teraflow; do
+            if docker container inspect "$name" >/dev/null 2>&1; then docker rm --force "$name"; fi
+            ! docker container inspect "$name" >/dev/null 2>&1
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cycle-pair-${{ github.sha }}
+          path: |
+            cycle-evidence/*.json
+            cycle-evidence/*.xml
+            cycle-evidence/*.log
+            cycle-evidence/*.png
+          if-no-files-found: error
