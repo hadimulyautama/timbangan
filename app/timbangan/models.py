@@ -24,6 +24,8 @@ from datetime import date, datetime
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
+    ForeignKeyConstraint,
     Date,
     DateTime,
     ForeignKey,
@@ -909,3 +911,30 @@ class TimbanganPekerjaanCetak(Base):
     metode: Mapped[str | None] = mapped_column(String(30))
     cetak_id: Mapped[int | None] = mapped_column(ForeignKey('timbangan_cetak.id'))
     waktu: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class TimbanganSiklusPengiriman(Base):
+    """One immutable PadiFlow physical load cycle -> one canonical ticket."""
+    __tablename__ = 'timbangan_siklus_pengiriman'
+    __table_args__ = (CheckConstraint('company_id > 0',name='ck_timbangan_siklus_company'),)
+    company_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    siklus_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    transaksi_id: Mapped[int | None] = mapped_column(ForeignKey('timbangan_transaksi.id'), unique=True)
+    sidik_awal: Mapped[str] = mapped_column(String(64), nullable=False)
+    identitas_sumber: Mapped[dict] = mapped_column(JSON, nullable=False)
+    akun_id: Mapped[int] = mapped_column(ForeignKey('timbangan_akun.id'), nullable=False)
+
+
+class TimbanganKoreksiSiklus(Base, TimestampMixin):
+    """Durable local correction receipt and verification outbox. No stock."""
+    __tablename__ = 'timbangan_koreksi_siklus'
+    __table_args__ = (ForeignKeyConstraint(['company_id','siklus_id'],['timbangan_siklus_pengiriman.company_id','timbangan_siklus_pengiriman.siklus_id'],name='fk_timbangan_koreksi_siklus_binding'),CheckConstraint("status IN ('preparing','pending','confirmed')",name='ck_timbangan_koreksi_siklus_status'))
+    kunci: Mapped[str] = mapped_column(String(36), primary_key=True)
+    company_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    siklus_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    transaksi_id: Mapped[int] = mapped_column(ForeignKey('timbangan_transaksi.id'), nullable=False, index=True)
+    akun_id: Mapped[int] = mapped_column(ForeignKey('timbangan_akun.id'), nullable=False)
+    sidik: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    permintaan: Mapped[dict] = mapped_column(JSON, nullable=False)
+    jawaban: Mapped[dict] = mapped_column(JSON, nullable=False)

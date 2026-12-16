@@ -1038,6 +1038,8 @@ class InputTimbang:
     transfer_tujuan: str = ""
     pengiriman_pk_id: int | None = None
     produksi_lihat: str | None = None
+    siklus_pengiriman_id: str | None = None
+    segel_siklus: str | None = None
 
 
 def periksa_jumlah_karung(muatan, *, wajib: bool = False) -> int:
@@ -1922,7 +1924,15 @@ async def pastikan_waktu_wajar(
     )
 
 
-async def simpan_timbang_pertama(
+async def simpan_timbang_pertama(db, *, akun, data, ip=None, komit=True):
+    from app.timbangan import siklus_pengiriman as cycle
+    regular=data.arah==logic.KELUAR and data.jenis_kode=='PENGIRIMAN' and not data.pengiriman_pk_id
+    if data.siklus_pengiriman_id or (cycle.aktif() and regular):
+        return await cycle.first(db,akun=akun,data=data,ip=ip,komit=komit)
+    return await _simpan_timbang_pertama_native(db,akun=akun,data=data,ip=ip,komit=komit)
+
+
+async def _simpan_timbang_pertama_native(
     db: AsyncSession, *, akun: TimbanganAkun, data: InputTimbang, ip: str | None = None, komit: bool = True
 ) -> TimbanganTransaksi:
     """Timbang pertama → tiket terbuka (atau langsung selesai bila SEKALI).
@@ -2449,7 +2459,19 @@ async def selesaikan_partai(
     return trx
 
 
-async def simpan_timbang_kedua(
+async def simpan_timbang_kedua(db, *, akun, kode, **kw):
+    from app.timbangan import siklus_pengiriman as cycle
+    t=await ambil_kode(db,kode)
+    if kw.get('selesaikan') is False and kw.get('pengiriman_snapshot')is None:
+        return await _simpan_timbang_kedua_native(db,akun=akun,kode=kode,**kw)
+    if t and cycle.aktif() and t.arah==logic.KELUAR and t.jenis_kode=='PENGIRIMAN' and not await cycle.binding(db,t.id):
+        raise LayananError('Tiket legacy belum mempunyai identitas siklus terbukti; jangan membuat pengganti atau menebak tautannya.')
+    if t and await cycle.binding(db,t.id):
+        raise LayananError('Tiket siklus tertaut wajib diselesaikan melalui sumber siklus dan receipt Native.')
+    return await _simpan_timbang_kedua_native(db,akun=akun,kode=kode,**kw)
+
+
+async def _simpan_timbang_kedua_native(
     db: AsyncSession,
     *,
     akun: TimbanganAkun,
@@ -2678,6 +2700,8 @@ async def ubah_jenis(
     melainkan karena mengubah arah mengubah seluruh hasil kontrol sebuah
     transaksi yang sudah tersimpan — itu keputusan yang harus punya nama.
     """
+    from app.timbangan import siklus_pengiriman as cycle
+    if await cycle.binding(db,trx.id):raise LayananError('Siklus tertaut: jenis, arah dan hasil fisik tidak dipindahkan melalui koreksi jenis.')
     if not akun.is_admin:
         raise LayananError(
             "Hanya Admin yang boleh mengubah jenis atau arah barang."
@@ -2817,7 +2841,18 @@ async def ubah_jenis(
     return f"{aturan_lama.nama} → {aturan_baru.nama}"
 
 
-async def koreksi_transaksi(
+async def koreksi_transaksi(db, *, akun, trx, perubahan, versi=None, muatan=None, alasan=None, ip=None, pengiriman_snapshot=None):
+    from app.timbangan import siklus_pengiriman as cycle
+    if cycle.aktif() and trx.arah==logic.KELUAR and trx.jenis_kode=='PENGIRIMAN' and pengiriman_snapshot is not None and not await cycle.binding(db,trx.id):
+        raise LayananError('Koreksi tidak membuat binding baru untuk tiket legacy; identitas sumber harus dibuktikan terpisah.')
+    if await cycle.binding(db,trx.id):
+        protected={'timbang1_kg','timbang2_kg','tara_lain_kg','supplier_id','pelanggan_id','pihak_nama'}
+        if pengiriman_snapshot is not None or muatan is not None or protected.intersection(perubahan):
+            raise LayananError('Siklus tertaut: pakai pratinjau, versi dan kunci koreksi acuan; hasil fisik dilindungi.')
+    return await _koreksi_transaksi_native(db,akun=akun,trx=trx,perubahan=perubahan,versi=versi,muatan=muatan,alasan=alasan,ip=ip,pengiriman_snapshot=pengiriman_snapshot)
+
+
+async def _koreksi_transaksi_native(
     db: AsyncSession,
     *,
     akun: TimbanganAkun,
@@ -2828,6 +2863,8 @@ async def koreksi_transaksi(
     alasan: str | None = None,
     ip: str | None = None,
     pengiriman_snapshot: dict | None = None,
+    komit: bool = True,
+    acuan_saja: bool = False,
 ) -> TimbanganTransaksi:
     """Koreksi input yang salah — dengan jejak sebelum & sesudah.
 
@@ -2978,7 +3015,10 @@ async def koreksi_transaksi(
         if (snapshot_baru['kiriman_id'] != lama['kiriman_id'] or
             (not lama['kiriman_id'] and snapshot_baru['kode_perintah'] != lama['kode_perintah'])):
             raise LayananError("Rincian berasal dari perjalanan lain. Tautan tiket tidak boleh dipindahkan melalui koreksi.")
-        muatan = pengiriman.input_muatan(snapshot_baru) if snapshot_baru != lama else None
+        if snapshot_baru != lama:
+            from app.timbangan.siklus_pengiriman import reference_rows
+            muatan = reference_rows(trx,snapshot_baru) if acuan_saja else pengiriman.input_muatan(snapshot_baru)
+        else:muatan=None
         if muatan is not None:
             periksa_muatan(muatan)
             periksa_jumlah_karung(muatan, wajib=trx.selesai and
@@ -3026,6 +3066,7 @@ async def koreksi_transaksi(
         ]
 
     if not sebelum:
+        if komit:await db.commit()
         return trx
 
     # ── Hitung ulang, untuk SETIAP cara timbang ──
@@ -3061,7 +3102,8 @@ async def koreksi_transaksi(
         perangkat=trx.perangkat_kode, ip=ip,
     )
     await _sinkronkan_proses_bersama(db, trx)
-    await db.commit()
+    if komit:await db.commit()
+    else:await db.flush()
     await db.refresh(trx)
     return trx
 

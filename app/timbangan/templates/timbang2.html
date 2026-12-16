@@ -28,6 +28,7 @@
 <div class="fw-page tk-page">
   <div class="tk-heading"><h1>Timbang kedua</h1><button type="button" class="tbl halus" data-tk-guide hidden><span aria-hidden="true">ⓘ</span> Panduan</button></div>
   {{ konteks_formulir() }}
+  {% if cycle_binding %}<section class="kartu" aria-label="Binding siklus PadiFlow"><p>{{ cycle_binding_status }}</p><p>Tiket kanonis #{{ trx.id }} · siklus {{ cycle_binding.siklus_id }}. Simpan sementara tetap tersedia; penyelesaian memerlukan binding Admin serta pratinjau acuan normatif yang segar.</p></section>{% endif %}
   {% if trx.pengiriman_pk_id %}{% set plan=trx.lintasan_transfer.get('_pengiriman_pk',{}) %}<section class="kartu"><h2>Perjalanan PK #{{ trx.pengiriman_pk_id }}</h2><p>{{ trx.lintasan_transfer.asal.nama }} → {{ trx.lintasan_transfer.tujuan.nama }}</p><ul>{% for item in plan.get('items',[]) %}<li>{{ item.lot }} · {{ item.berat_kg }} kg</li>{% endfor %}</ul><p>Muatan asal <strong>{{ plan.get('total','—') }} kg</strong>. Selesai timbang akan menyelesaikan perjalanan otomatis bila selisih kurang dari 0,5%. Mulai 0,5% diperiksa Admin. Tidak perlu konfirmasi operator tujuan.</p></section>{% endif %}
 
   <div class="fw-identity kartu">
@@ -53,6 +54,7 @@
       class="fw-form" data-fw-stage="second" data-fw-preview="{{ PREFIX }}/tiket/{{ trx.id }}/pratinjau">
 
   <input type="hidden" name="kunci" value="{{ kunci }}">
+  {% if cycle_binding %}<input type="hidden" name="cycle_proof" value="">{% endif %}
   <div class="fw-columns"><div class="fw-main">
   <section class="fw-weight">
   {{ berat('berat_kg',

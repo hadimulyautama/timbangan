@@ -279,8 +279,24 @@ async def form_timbang_pertama(
     akun: TimbanganAkun = Depends(butuh_akun),
     db: AsyncSession = Depends(get_db),
 ):
+    from app.timbangan import siklus_pengiriman as cycle
+    cycle_proof=None
+    cycle_owner=None
+    cycle_id=request.query_params.get('siklus_pengiriman_id','')
+    if jenis_kode.upper()=='PENGIRIMAN' and (cycle.aktif() or cycle_id):
+        try:
+            if cycle_id:
+                from app.timbangan.models import TimbanganSiklusPengiriman
+                existing=await db.get(TimbanganSiklusPengiriman,(cycle.company(),cycle.uuid(cycle_id)))
+                if existing and existing.transaksi_id:return redirect(f'/tiket/{existing.transaksi_id}')
+            cycle_proof=await cycle.first_proof(db,akun,cycle_id)
+            from app.models import Pelanggan
+            owner_id=cycle.open_seal(cycle_proof)['envelope']['pelanggan_id']
+            owner=await db.get(Pelanggan,owner_id)if owner_id else None
+            cycle_owner=owner.nama_pelanggan if owner else 'Mengikuti perintah PadiFlow; dikonfirmasi bersama catatan barang dimuat'
+        except (service.LayananError,klien_produksi.ProduksiTakTersedia) as e:return redirect('/tiket',err=str(e))
     from app.timbangan.pengiriman_ui.presentation.controllers import siap as siap_keluar, shell as shell_keluar
-    if jenis_kode.upper()=='PENGIRIMAN' and request.query_params.get('mode')!='native' and not request.query_params.get('pengiriman_pk_id') and siap_keluar():
+    if jenis_kode.upper()=='PENGIRIMAN' and request.query_params.get('mode')!='native' and not request.query_params.get('pengiriman_pk_id') and not cycle_proof and siap_keluar():
         return shell_keluar(request)
     from app.timbangan import master_baca
     modul = await master_baca.baca(db, akun)
@@ -328,7 +344,7 @@ async def form_timbang_pertama(
     sering, lainnya = await service.pihak_pilihan(db, aturan.arah)
     return master_baca.tandai(render(
         request, "timbang1.html", muatan_curah=service.samping_curah(aturan),
-        aturan=aturan, lokasi_transfer=lokasi_transfer, muatan_pk=muatan_pk,
+        aturan=aturan, lokasi_transfer=lokasi_transfer, muatan_pk=muatan_pk, siklus_pengiriman_id=cycle_id,segel_siklus=cycle_proof,pemilik_siklus=cycle_owner,
         # PERKIRAAN, bukan nomor yang sudah jadi milik layar ini.
         # Nomor sungguhannya diterbitkan server saat menyimpan —
         # lihat `service.alokasi_nomor`. Dua layar yang terbuka
@@ -504,6 +520,8 @@ async def simpan_timbang_pertama(
     request: Request,
     kunci: str = Form(""),
     berat_kg: str = Form(...),
+    siklus_pengiriman_id: str = Form(""),
+    segel_siklus: str = Form(""),
     cara_timbang: str = Form(CARA_DUA_KALI),
     supplier_id: str = Form(""),
     pihak_nama: str = Form(""),
@@ -555,6 +573,7 @@ async def simpan_timbang_pertama(
         transfer_asal=transfer_asal, transfer_tujuan=transfer_tujuan,
         pengiriman_pk_id=int(pengiriman_pk_id) if pengiriman_pk_id.isdigit() else None,
         produksi_lihat=request.cookies.get("produksi_lihat"),
+        siklus_pengiriman_id=siklus_pengiriman_id or None,segel_siklus=segel_siklus or None,
         nomor_polisi=nomor_polisi.strip() or None,
         nama_sopir=nama_sopir.strip() or None,
         tara_lain_kg=_angka(tara_lain_kg),
@@ -879,7 +898,8 @@ async def form_timbang_kedua(
 
     from app.timbangan.timbang_kedua.presentation.controllers import siap, shell
     from app.timbangan.timbang_kedua.business.services import supported
-    if request.query_params.get('mode') != 'native' and siap() and supported(baris.trx):
+    from app.timbangan import siklus_pengiriman as cycle
+    if not await cycle.binding(db,transaksi_id) and request.query_params.get('mode') != 'native' and siap() and supported(baris.trx):
         return shell(request)
     from app.timbangan.timbang_kedua.business.native_context import build
     return render(request, "timbang2.html", **await build(request,akun,db,baris))
@@ -942,6 +962,7 @@ async def pratinjau_timbang_kedua(
     if (t.status_tiket != "TERBUKA" or t.status_transaksi != "AKTIF"
             or t.partai or t.cara_timbang == CARA_SEKALI):
         return await jawab({"tersedia": False, "pesan": "Tiket ini tidak menunggu timbang kedua."}, 409)
+    cycle_proof=None
     try:
         kedua = _angka(berat_kg)
         if kedua <= 0:
@@ -951,7 +972,10 @@ async def pratinjau_timbang_kedua(
         wajib_karung = not await retur_supplier_curah(db, t)
         lama = t.muatan[0] if t.muatan else None
         if t.arah == logic.KELUAR:
-            data = await pengiriman.baca(db, transaksi_id)
+            from app.timbangan import siklus_pengiriman as cycle
+            if await cycle.binding(db,transaksi_id):
+                data,cycle_proof=await cycle.second_preview(db,akun=akun,trx=t,berat_kg=kedua)
+            else:data = await pengiriman.baca(db, transaksi_id)
             muatan = service._baris_logic(pengiriman.input_muatan(data))
             wajib_karung = pengiriman.perlu_jumlah_karung(data)
         elif t.arah in (logic.RETUR_MASUK, logic.RETUR_KELUAR):
@@ -984,7 +1008,7 @@ async def pratinjau_timbang_kedua(
         **({"Berat acuan": fmt.kg(hasil.berat_acuan_kg),
             "Selisih dari dokumen": ("+" if hasil.selisih_kg > 0 else "") + fmt.kg(hasil.selisih_kg)}
            if hasil.berat_acuan_kg > 0 else {}),
-    }, "pembanding": hasil.berat_acuan_kg > 0})
+    }, "pembanding": hasil.berat_acuan_kg > 0, "cycle_proof":cycle_proof})
 
 
 @router.post("/tiket/{transaksi_id}")
@@ -1006,6 +1030,15 @@ async def simpan_timbang_kedua(
     baris = await service.ambil_transaksi(db, transaksi_id)
     if baris is None:
         return redirect("/tiket", err="Tiket tidak ditemukan.")
+
+    from app.timbangan import siklus_pengiriman as cycle
+    if await cycle.binding(db,transaksi_id) and aksi!='sementara':
+        try:
+            fields=await request.form()
+            result=await cycle.finish(db,akun=akun,trx=baris.trx,kunci=str(fields.get('kunci','')),berat_kg=_angka(berat_kg),waktu_operator=_waktu_operator(waktu),catatan=catatan.strip()or None,proof=str(fields.get('cycle_proof','')))
+            return redirect(f'/transaksi/{transaksi_id}',ok=result['pesan'])
+        except (service.LayananError,logic.ValidasiError,klien_produksi.ProduksiTakTersedia) as e:
+            await db.rollback();return redirect(f'/tiket/{transaksi_id}',err=str(e))
 
     # Jumlah karung & berat nota sering baru diketahui setelah bongkar —
     # karena itu boleh diisi di tahap kedua, bukan hanya di tahap pertama.
@@ -1037,7 +1070,7 @@ async def simpan_timbang_kedua(
             berat_acuan_kg=berat_acuan_kg, nomor_acuan=nomor_acuan)
 
     try:
-        trx = await service.simpan_timbang_kedua(
+        trx = await (service._simpan_timbang_kedua_native if aksi=="sementara" else service.simpan_timbang_kedua)(
             db, akun=akun, kode=baris.trx.kode,
             berat_kg=_angka(berat_kg),
             waktu_operator=_waktu_operator(waktu),

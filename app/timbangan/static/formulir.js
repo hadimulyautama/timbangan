@@ -71,6 +71,7 @@
   var form = page.querySelector('[data-fw-preview]');
   if (!form) return;
   var panel = form.querySelector('[data-fw-hasil]');
+  var cycleProof=form.querySelector('[name=cycle_proof]');
   var timer, request, urutan = 0, isianTerakhir = null;
   var menekan = false, gambarTertunda, batasTekanan;
   function tulis(isi, id) {
@@ -129,6 +130,7 @@
       var hasil = await r.json();
       if (id !== urutan) return;
       if (!r.ok || !hasil.tersedia) { pesan(hasil.pesan || 'Pratinjau belum tersedia. Isian tetap tersimpan di layar.'); return; }
+      if(cycleProof)cycleProof.value=hasil.cycle_proof||'';
       var isi = isiPesan('Pratinjau · belum tersimpan atau diverifikasi Produksi.');
       Object.keys(hasil.nilai).forEach(function (label) {
         var row = document.createElement('div');
@@ -149,12 +151,14 @@
     } finally { clearTimeout(batas); }
   }
   function jadwalkan(e) {
-    var isian = new URLSearchParams(new FormData(form)).toString();
+    var body=new FormData(form);body.delete('cycle_proof');
+    var isian = new URLSearchParams(body).toString();
     // Input sudah menjadwalkan nilai ini. Change saat blur tidak boleh
     // menghapus hasil/memulai ulang request yang sama tepat saat klik simpan.
     var paksa = e && !['input', 'change'].includes(e.type);
     if (!paksa && isian === isianTerakhir) return;
     isianTerakhir = isian;
+    if(cycleProof)cycleProof.value='';
     clearTimeout(timer); ++urutan;
     if (request) request.abort();
     if (form.elements.berat_kg.value.trim()) pesan('Memperbarui pratinjau…');
