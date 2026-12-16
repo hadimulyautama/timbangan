@@ -33,7 +33,7 @@ async def main():
  from starlette.requests import Request
  engine=create_async_engine(url,pool_size=2,max_overflow=0);Session=async_sessionmaker(engine,expire_on_commit=False);database.SessionLocal=Session
  initialized=False;rust=None;reader=None;server=None;task=None;browser=None
- receipt=dict(synthetic=True,production=False,mode='local-sql' if local else 'official-rust-browser',checks=CHECKS,cleanup=False)
+ receipt=dict(synthetic=True,production=False,mode='local-sql' if local else 'official-rust-browser',browser_profile='tests/timbangan/profil_browser.py; reduced_motion=reduce',checks=CHECKS,cleanup=False)
  try:
   async with engine.begin()as c:
    assert (await c.execute(text("SELECT count(*) FROM information_schema.tables WHERE table_schema='public'"))).scalar()==0,'Fixture database must be empty'
@@ -79,6 +79,8 @@ async def main():
   from fastapi import FastAPI
   from app.timbangan.web import pasang
   from playwright.async_api import async_playwright
+  sys.path.insert(0,str(ROOT/'tests/timbangan'))
+  from profil_browser import konteks
   rust_port=port();env={**os.environ,'DATABASE_URL':url,'TERAFLOW_RUST_SECRET':SECRET,'TERAFLOW_RUST_INSTANCE':'jasa-fixture','APP_ENV':'production','APP_DEBUG':'false','APP_URL':f'http://127.0.0.1:{rust_port}','APP_KEY':'base64:'+base64.b64encode(hashlib.sha256(b'synthetic-jasa-key').digest()).decode(),'TOKIO_WORKER_THREADS':'2'}
   rust_log=(ROOT/'evidence/rust-fixture.log').open('wb')
   rust=await asyncio.create_subprocess_exec(os.environ['TF_JASA_BINARY'],'serve','--host','127.0.0.1','--port',str(rust_port),env=env,stdout=rust_log,stderr=rust_log)
@@ -113,7 +115,7 @@ async def main():
    async with async_playwright()as pw:
     browser=await pw.chromium.launch()
     for index,width in enumerate((390,1280)):
-     ident=ids[index];name=f'Pemilik sintetis {index+1}';ctx=await browser.new_context(viewport=dict(width=width,height=900));await ctx.add_cookies([dict(name=k,value=v,url=origin)for k,v in http.cookies.items()]);page=await ctx.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+     ident=ids[index];name=f'Pemilik sintetis {index+1}';ctx=await browser.new_context(**konteks(pw,width,900));await ctx.add_cookies([dict(name=k,value=v,url=origin)for k,v in http.cookies.items()]);page=await ctx.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
      try:
       await page.goto(origin+'/timbangan/tiket?tab=truk&kegiatan=JASA')
       link=page.locator(f'#ticket-{ident}')
