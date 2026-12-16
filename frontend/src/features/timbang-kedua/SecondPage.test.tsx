@@ -31,3 +31,28 @@ it('blocks Save if Native queue initialization fails and offers same-route recov
 it('does not expose previous-tenant form or initialize its queue',async()=>{
  vi.mocked(fetch).mockImplementation(async(url)=>response(String(url).endsWith('/konteks')?{...context,scope:'other-tenant'}:{...context,formulir:model,redirect:null}));start();await screen.findByText('Sesi berubah. Muat ulang formulir.');expect(screen.queryByText('Pemasok sintetis')).toBeNull();expect(attachLegacyQueue).not.toHaveBeenCalled();
 });
+
+it.each(['Selesaikan penimbangan','Simpan sementara'])('refreshes preview after Native rejection and correction for %s',async(action)=>{
+ const previewBodies:string[]=[];
+ vi.mocked(fetch).mockImplementation(async(url,options)=>{
+  if(String(url).endsWith('/pratinjau')){
+   const body=String(options?.body);previewBodies.push(body);
+   return response({tersedia:true,nilai:{'Berat barang':body.includes('berat_kg=5100')?'HASIL KOREKSI':'HASIL AWAL'},pembanding:false});
+  }
+  return response(String(url).endsWith('/konteks')?context:{...context,formulir:model,redirect:null});
+ });
+ // Native makes the form inert until a server rejection returns it for correction.
+ vi.mocked(attachLegacyQueue).mockImplementation(async f=>{f.addEventListener('submit',e=>{e.preventDefault();f.inert=true;});});
+ start();const save=await screen.findByRole('button',{name:action});await waitFor(()=>expect(save).toBeEnabled());
+ const f=save.closest('form')!,weight=f.querySelector<HTMLInputElement>('[name=berat_kg]')!;
+ fireEvent.input(weight,{target:{value:'5000'}});await screen.findByText('HASIL AWAL');
+ fireEvent.submit(f,{submitter:save});expect(f.inert).toBe(true);
+ // Even programmatic field/connection events must not reopen a pending submission.
+ fireEvent.input(weight,{target:{value:'5050'}});fireEvent(window,new Event('online'));
+ await new Promise(r=>setTimeout(r,500));expect(previewBodies).toHaveLength(1);
+ f.inert=false;
+ fireEvent.input(weight,{target:{value:'5100'}});
+ await screen.findByText('HASIL KOREKSI');
+ expect(previewBodies).toHaveLength(2);expect(previewBodies[1]).toContain('berat_kg=5100');
+ expect(new FormData(f).get('kunci')).toBe(model.kunci);expect(screen.queryByText('HASIL AWAL')).toBeNull();
+});
