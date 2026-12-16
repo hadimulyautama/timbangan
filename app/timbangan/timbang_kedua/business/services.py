@@ -4,9 +4,13 @@ from app.timbangan import service,format as fmt
 from app.timbangan.web import PREFIX,ringkas_aturan
 
 def supported(t):
-    return (t.arah=='MASUK' and t.cara_timbang=='DUA_KALI'
-            and (not t.jasa or (os.getenv('TERAFLOW_REACT_TIMBANG_KEDUA_JASA','0')=='1'
-                and t.pelanggan_id is not None and t.supplier_id is None))
+    inbound=(t.arah=='MASUK' and (not t.jasa or (
+        os.getenv('TERAFLOW_REACT_TIMBANG_KEDUA_JASA','0')=='1'
+        and t.pelanggan_id is not None and t.supplier_id is None)))
+    bebas=(t.arah=='BEBAS' and t.jenis_kode=='BEBAS' and not t.jasa
+        and t.supplier_id is None
+        and os.getenv('TERAFLOW_REACT_TIMBANG_KEDUA_BEBAS','0')=='1')
+    return ((inbound or bebas) and t.cara_timbang=='DUA_KALI'
             and t.status_tiket=='TERBUKA' and t.status_transaksi=='AKTIF'
             and t.pengiriman_pk_id is None and t.pengiriman_snapshot is None and t.lintasan_transfer is None)
 
@@ -18,7 +22,7 @@ def input_number(v):
 def project(ctx,back):
     t=ctx['b'].trx;m=t.muatan[0] if t.muatan else None;rule=ctx['aturan']
     curah=service.samping_curah(rule)
-    return dict(id=t.id,kode=t.kode,nama=rule.nama,pihak=ctx['b'].pihak_tampil,jasa=bool(t.jasa),
+    return dict(id=t.id,kode=t.kode,nama=rule.nama,pihak=ctx['b'].pihak_tampil,jasa=bool(t.jasa),arah=t.arah,
         nomor_polisi=t.nomor_polisi or t.kode,nama_sopir=t.nama_sopir or '—',
         first_weight=fmt.kg(t.timbang1_kg),first_time=fmt.tgl_jam(t.timbang1_waktu),
         action=f'{PREFIX}/tiket/{t.id}',preview=f'{PREFIX}/tiket/{t.id}/pratinjau',

@@ -24,5 +24,5 @@ async def form(request,akun,db,ident,version):
     ctx=await build(request,current,db,b)
     fresh=await butuh_akun(request)
     if scope(request,actor(fresh))!=stamp:raise SesiBerubah('Sesi berubah. Periksa sesi sebelum melanjutkan.')
-    data['formulir']=project(ctx,back)
+    data['formulir']=project(ctx,ctx['kembali'] if b.trx.arah=='BEBAS' else back)
     return data,reader

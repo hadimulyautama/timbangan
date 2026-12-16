@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "TeraFlow regular inbound second weighing UI",
+    "title": "TeraFlow bounded second weighing UI",
     "version": "1.0.0",
     "description": "Read-only stored form projection and canonical server preview. Save, numbering, device, offline replay and transaction writer stay Native."
   },
@@ -140,7 +140,8 @@
           "curah",
           "koreksi_href",
           "values",
-          "jasa"
+          "jasa",
+          "arah"
         ],
         "properties": {
           "kode": {
@@ -247,6 +248,13 @@
           },
           "jasa": {
             "type": "boolean"
+          },
+          "arah": {
+            "type": "string",
+            "enum": [
+              "MASUK",
+              "BEBAS"
+            ]
           }
         }
       },

@@ -70,6 +70,8 @@ export interface components {
                 catatan: string;
             };
             jasa: boolean;
+            /** @enum {string} */
+            arah: "MASUK" | "BEBAS";
         };
         Answer: {
             /** @constant */

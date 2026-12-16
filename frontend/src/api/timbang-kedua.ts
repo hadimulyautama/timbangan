@@ -14,7 +14,7 @@ export async function readSecond(ident:string,signal:AbortSignal):Promise<Second
  if(d.contract!==1||!d.scope||!d.akun||!Array.isArray(d.navigasi))throw new ApiError(503,'Data sesi belum lengkap.');
  const safe=(s:unknown)=>typeof s==='string'&&s.startsWith('/timbangan/')&&!/[\\\r\n]/.test(s)&&!s.includes('..');
  if(d.redirect){if(!safe(d.redirect))throw new ApiError(503,'Tujuan formulir tidak sesuai.');}
- else{const f=d.formulir;if(!f||typeof f.jasa!=='boolean'||String(f.id)!==ident||f.action!=='/timbangan/tiket/'+ident||f.preview!==f.action+'/pratinjau'||f.batal_action!=='/timbangan/transaksi/'+ident+'/batal'||f.tutup_action!==f.action+'/tutup'||!safe(f.back_href)||f.koreksi_href!==null&&f.koreksi_href!=='/timbangan/transaksi/'+ident+'/koreksi'||!/^[-0-9A-Za-z]+$/.test(f.kunci)||!f.values||Object.values(f.values).some(x=>typeof x!=='string'))throw new ApiError(503,'Formulir tidak sesuai.');}
+ else{const f=d.formulir;if(!f||typeof f.jasa!=='boolean'||!['MASUK','BEBAS'].includes(f.arah)||f.arah==='BEBAS'&&f.jasa||String(f.id)!==ident||f.action!=='/timbangan/tiket/'+ident||f.preview!==f.action+'/pratinjau'||f.batal_action!=='/timbangan/transaksi/'+ident+'/batal'||f.tutup_action!==f.action+'/tutup'||!safe(f.back_href)||f.koreksi_href!==null&&f.koreksi_href!=='/timbangan/transaksi/'+ident+'/koreksi'||!/^[-0-9A-Za-z]+$/.test(f.kunci)||!f.values||Object.values(f.values).some(x=>typeof x!=='string'))throw new ApiError(503,'Formulir tidak sesuai.');}
  const current=await read<Context>('konteks',signal);if(current.scope!==d.scope)throw new ApiError(409,'Sesi berubah. Muat ulang formulir.');
  return d;
 }
