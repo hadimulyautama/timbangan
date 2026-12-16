@@ -38,6 +38,7 @@ pub fn configure() -> ApplicationBuilder {
                 route.get("/v3/detail", detail_v3);
                 route.get("/v1/detail-pengiriman", detail_pengiriman);
                 route.get("/v1/detail-transfer", detail_transfer);
+                route.get("/v1/timbang-kedua", timbang_kedua);
                 route.get("/v1/rekap", rekap);
                 route.get("/v1/pengaturan/akun", akun_saya);
                 route.get("/v1/pengiriman-form", pengiriman_form);
@@ -149,3 +150,5 @@ async fn detail_transfer(request:Request)->Response{
  let uc=crate::business::use_cases::detail::DetailTransfer(crate::persistence::repositories::detail::PostgresTransfer);
  crate::presentation::endpoints::detail::baca_transfer(request,&uc).await
 }
+
+async fn timbang_kedua(request:Request)->Response{let uc=crate::business::use_cases::timbang_kedua::Form(crate::persistence::repositories::timbang_kedua::Postgres);crate::presentation::endpoints::timbang_kedua::read(request,&uc).await}

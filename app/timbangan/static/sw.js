@@ -95,8 +95,11 @@ async function simpanFormServer(r, alamat) {
   if (r.ok && ['react-barang-masuk-v1','react-pengiriman-ui-v1','react-jasa-masuk-v1','react-retur-masuk-v1','react-retur-keluar-v1','react-jasa-timbang-v1','react-transfer-ui-v1'].includes(r.headers.get('X-TeraFlow-Frontend'))
       && /^\/timbangan\/(?:timbang|jasa)\/[^/]+$/.test(alamat.pathname)
       || r.ok && r.headers.get('X-TeraFlow-Frontend') === 'react-partai-form-v1'
-      && /^\/timbangan\/partai\/[^/]+(?:\/baru)?$/.test(alamat.pathname)) {
+      && /^\/timbangan\/partai\/[^/]+(?:\/baru)?$/.test(alamat.pathname)
+      || r.ok && r.headers.get('X-TeraFlow-Frontend') === 'react-timbang-kedua-v1'
+      && /^\/timbangan\/tiket\/[1-9][0-9]*$/.test(alamat.pathname)) {
     var sumberNative = new URL(alamat.origin + alamat.pathname);
+    if (r.headers.get('X-TeraFlow-Frontend') === 'react-timbang-kedua-v1') sumberNative.search = alamat.search;
     sumberNative.searchParams.set('mode', 'native');
     var batasNative = new AbortController();
     var timerNative = setTimeout(function () { batasNative.abort(); }, 5000);

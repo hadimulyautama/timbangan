@@ -1,0 +1,343 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TeraFlow regular inbound second weighing UI",
+    "version": "1.0.0",
+    "description": "Read-only stored form projection and canonical server preview. Save, numbering, device, offline replay and transaction writer stay Native."
+  },
+  "paths": {
+    "/timbangan/api/v1/timbang-kedua/{ident}": {
+      "get": {
+        "operationId": "formTimbangKedua",
+        "parameters": [
+          {
+            "name": "ident",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized canonical form or safe Native redirect",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Answer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session expired"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "404": {
+            "description": "Feature disabled"
+          },
+          "409": {
+            "description": "Session changed"
+          },
+          "422": {
+            "description": "Unavailable"
+          },
+          "503": {
+            "description": "Read unavailable"
+          }
+        }
+      }
+    },
+    "/timbangan/tiket/{ident}/pratinjau": {
+      "post": {
+        "operationId": "previewTimbangKedua",
+        "parameters": [
+          {
+            "name": "ident",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "X-TeraFlow-Scope",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "berat_kg": {
+                    "type": "string"
+                  },
+                  "jumlah_karung": {
+                    "type": "string"
+                  },
+                  "tara_per_karung_kg": {
+                    "type": "string"
+                  },
+                  "berat_acuan_kg": {
+                    "type": "string"
+                  },
+                  "nomor_acuan": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Server-calculated display strings; never saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Form": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kode",
+          "nama",
+          "pihak",
+          "nomor_polisi",
+          "nama_sopir",
+          "first_weight",
+          "first_time",
+          "kunci",
+          "guide",
+          "tara_hint",
+          "waktu_label",
+          "id",
+          "action",
+          "preview",
+          "back_href",
+          "batal_action",
+          "tutup_action",
+          "curah",
+          "koreksi_href",
+          "values"
+        ],
+        "properties": {
+          "kode": {
+            "type": "string"
+          },
+          "nama": {
+            "type": "string"
+          },
+          "pihak": {
+            "type": "string"
+          },
+          "nomor_polisi": {
+            "type": "string"
+          },
+          "nama_sopir": {
+            "type": "string"
+          },
+          "first_weight": {
+            "type": "string"
+          },
+          "first_time": {
+            "type": "string"
+          },
+          "kunci": {
+            "type": "string"
+          },
+          "guide": {
+            "type": "string"
+          },
+          "tara_hint": {
+            "type": "string"
+          },
+          "waktu_label": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "action": {
+            "type": "string",
+            "pattern": "^/timbangan/"
+          },
+          "preview": {
+            "type": "string",
+            "pattern": "^/timbangan/"
+          },
+          "back_href": {
+            "type": "string",
+            "pattern": "^/timbangan/"
+          },
+          "batal_action": {
+            "type": "string",
+            "pattern": "^/timbangan/"
+          },
+          "tutup_action": {
+            "type": "string",
+            "pattern": "^/timbangan/"
+          },
+          "curah": {
+            "type": "boolean"
+          },
+          "koreksi_href": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "values": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "berat_kg",
+              "waktu",
+              "jumlah_karung",
+              "tara_per_karung_kg",
+              "berat_acuan_kg",
+              "nomor_acuan",
+              "catatan"
+            ],
+            "properties": {
+              "berat_kg": {
+                "type": "string"
+              },
+              "waktu": {
+                "type": "string"
+              },
+              "jumlah_karung": {
+                "type": "string"
+              },
+              "tara_per_karung_kg": {
+                "type": "string"
+              },
+              "berat_acuan_kg": {
+                "type": "string"
+              },
+              "nomor_acuan": {
+                "type": "string"
+              },
+              "catatan": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "Answer": {
+        "type": "object",
+        "required": [
+          "contract",
+          "scope",
+          "akun",
+          "versi",
+          "nama",
+          "peran",
+          "navigasi",
+          "formulir",
+          "redirect"
+        ],
+        "properties": {
+          "contract": {
+            "const": 1
+          },
+          "scope": {
+            "type": "string"
+          },
+          "akun": {
+            "type": "string"
+          },
+          "versi": {
+            "type": "string"
+          },
+          "nama": {
+            "type": "string"
+          },
+          "peran": {
+            "type": "string"
+          },
+          "navigasi": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "href",
+                "label"
+              ],
+              "properties": {
+                "href": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "formulir": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Form"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "redirect": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^/timbangan/"
+          }
+        }
+      },
+      "Preview": {
+        "type": "object",
+        "required": [
+          "tersedia"
+        ],
+        "properties": {
+          "tersedia": {
+            "type": "boolean"
+          },
+          "pesan": {
+            "type": "string"
+          },
+          "nilai": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "pembanding": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}
