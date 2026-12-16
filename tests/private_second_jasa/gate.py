@@ -17,7 +17,7 @@ async def main():
  url=os.environ['TF_JASA_TEST_URL'];u=urlsplit(url)
  assert u.scheme=='postgresql+asyncpg' and u.hostname=='127.0.0.1' and u.path=='/tf_second_jasa_owned' and u.username=='fixture' and not u.query and not u.fragment
  local=os.getenv('TF_JASA_SQL_ONLY')=='1'
- os.environ.update(DATABASE_URL=url,HMU_COMPANY_ID='101',HMU_RUANG_DATA=ROOM,PRODUKSI_API_URL='',PRODUKSI_API_TOKEN='',TERAFLOW_REACT_OPERATOR='1',TERAFLOW_REACT_TIMBANG_KEDUA='1',TERAFLOW_REACT_TIMBANG_KEDUA_JASA='1',TERAFLOW_RUST_TIMBANG_KEDUA='1',TERAFLOW_RUST_TIMBANG_KEDUA_JASA='1',TERAFLOW_RUST_RIWAYAT='1')
+ os.environ.update(DATABASE_URL=url,HMU_COMPANY_ID='101',HMU_RUANG_DATA=ROOM,PRODUKSI_API_URL='',PRODUKSI_API_TOKEN='',TERAFLOW_REACT_OPERATOR='1',TERAFLOW_REACT_TIMBANG_KEDUA='1',TERAFLOW_REACT_TIMBANG_KEDUA_JASA='1',TERAFLOW_RUST_TIMBANG_KEDUA='1',TERAFLOW_RUST_TIMBANG_KEDUA_JASA='1',TERAFLOW_RUST_RIWAYAT='1',TIMBANGAN_SECRET_KEY='synthetic-jasa-session-only',SECRET_KEY='synthetic-jasa-session-only')
  from sqlalchemy.ext.asyncio import create_async_engine,async_sessionmaker
  from sqlalchemy import text,select,func
  from app import database,models
@@ -38,6 +38,9 @@ async def main():
   async with engine.begin()as c:
    assert (await c.execute(text("SELECT count(*) FROM information_schema.tables WHERE table_schema='public'"))).scalar()==0,'Fixture database must be empty'
    await c.run_sync(Base.metadata.create_all)
+   await c.execute(text('CREATE TABLE alembic_version_timbangan(version_num varchar(64) PRIMARY KEY)'))
+   from app.timbangan.skema import _head_dari_berkas
+   await c.execute(text('INSERT INTO alembic_version_timbangan VALUES (:v)'),dict(v=_head_dari_berkas()))
    await c.execute(text('CREATE TABLE setelan_pabrik(kunci varchar(120) PRIMARY KEY,nilai text NOT NULL)'))
    await c.execute(text("INSERT INTO setelan_pabrik VALUES ('ruang_data_perusahaan',:v)"),dict(v=json.dumps(dict(company_id=101,ruang_id=ROOM))))
   initialized=True
@@ -124,8 +127,10 @@ async def main():
        await ctx.set_offline(True);await f.locator('button[value=selesai]').click();await page.wait_for_function('async()=>{const q=await window.timbanganLuring.antrean();return q.length===1&&q[0].status==="menunggu";}')
        async with Session()as db:assert (await db.get(TimbanganTransaksi,ident)).timbang2_kg is None
        await ctx.set_offline(False)
+       await page.wait_for_function('async()=>{const q=await window.timbanganLuring.antrean();return q.length===1&&q[0].status==="terkirim";}')
+       await page.locator('[data-status-draf]').get_by_role('link',name='Buka hasil',exact=True).click()
       else:await f.locator('button[value=selesai]').click()
-      await page.wait_for_url(f'**/timbangan/transaksi/{ident}*');assert await page.get_by_text(name,exact=True).count()>=1
+      await page.wait_for_url(f'**/timbangan/transaksi/{ident}*');assert name in await page.locator('main').inner_text()
       async with Session()as db:
        t=await db.get(TimbanganTransaksi,ident);assert t.jasa and t.pelanggan_id==index+1 and t.supplier_id is None and t.status_tiket=='SELESAI' and t.berat_barang_kg==9950
        assert await db.scalar(select(func.count()).select_from(TimbanganKiriman).where(TimbanganKiriman.kunci==key))==1

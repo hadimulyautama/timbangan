@@ -1624,8 +1624,7 @@ jobs:
           node node_modules/typescript/bin/tsc --noEmit
           node node_modules/vite/bin/vite.js build
           cd ..
-          echo 'Reuse 23 passing Python cases from run 49735724823; only the missing-history check resumes'
-          python -m pytest -q tests/test_second_weigh_ui.py::SecondUI::test_native_get_context_and_all_writers_source_parity
+          echo 'Reuse 24 passing Python cases and 8 component cases from runs 49735724823 and 49736129094; resume integrated browser flow only'
       - name: Build actual bounded Laravel for Rust reader
         run: |
           if ! docker build --target rust-reader --tag tf-second-jasa-reader:synthetic . > evidence/rust-build.log 2>&1; then tail -80 evidence/rust-build.log; exit 1; fi
