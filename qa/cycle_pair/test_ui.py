@@ -45,6 +45,7 @@ async def test_ui_image_pair(pg,gudang,monkeypatch,width):
     await op.goto(pfurl+f'/barang-keluar/{rec.rec.id}/siklus-timbang')
     await expect(op.locator('[data-siklus-bind]')).to_have_count(0)
     await op.get_by_role('button',name='Mulai siklus timbang',exact=True).click()
+    await expect(op.locator('[data-siklus-tujuan]')).to_have_attribute('href',re.compile(r'siklus_pengiriman_id='))
     await expect(op.locator('[data-siklus-tujuan]')).to_be_visible()
     target=await op.locator('[data-siklus-tujuan]').get_attribute('href');cid=target.split('siklus_pengiriman_id=')[1]
     await tp.goto(target)
@@ -95,6 +96,15 @@ async def test_ui_image_pair(pg,gudang,monkeypatch,width):
      op_account=pf_security.baca_token(pf.cookies.get(pf_security.NAMA_COOKIE))[0]
      (OUT/'image-input.json').write_text(json.dumps(dict(tid=tid,cid=cid,rid=rec.rec.id,account=account,operator_account=op_account,key=no_op['cycle_key'])))
     (OUT/f'{width}-receipt.json').write_text(json.dumps(dict(width=width,outcome='PASS',synthetic=True,production=False,one_history_row=True,one_correction_audit=True,measurement_invariant=True,normative_reference=[8000,10000],image_heads=None,pins=json.loads(Path(__file__).with_name('pins.json').read_text())),indent=2)+'\n')
+   except Exception:
+    diagnostic={}
+    for label,page in [('operator',op),('admin',admin),('native',tp)]:
+     try:
+      diagnostic[label]=dict(url=page.url,text=(await page.locator('body').inner_text())[-16000:])
+      await page.screenshot(path=str(OUT/f'{width}-failure-{label}.png'),full_page=True)
+     except Exception as exc:diagnostic[label]=dict(observation_error=type(exc).__name__)
+    (OUT/f'{width}-failure.json').write_text(json.dumps(diagnostic,indent=2)+'\n')
+    raise
    finally:
     for c in contexts:await c.close()
     await browser.close()
