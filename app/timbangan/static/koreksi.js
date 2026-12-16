@@ -8,8 +8,10 @@
   page.dataset.cfTerpasang = '1';
   var form = page.querySelector('[data-correction-form]');
   var forms = Array.from(page.querySelectorAll('form'));
+  var cycleProof=form.querySelector('[name=cycle_proof]');
+  if(form.dataset.cycleContract){form.querySelectorAll('[name=timbang1_kg],[name=timbang2_kg],[name=jumlah_karung],[name=tara_per_karung_kg]').forEach(function(e){e.readOnly=true;});}
   var amanKeluar = false, sibuk = false, tujuanBatal = null;
-  function cap(f) { return JSON.stringify(Array.from(f.querySelectorAll('input,select,textarea')).map(function (e) { return [e.name, e.type === 'checkbox' ? e.checked : e.value]; })); }
+  function cap(f) { return JSON.stringify(Array.from(f.querySelectorAll('input,select,textarea')).filter(function(e){return e.name!=='cycle_proof';}).map(function (e) { return [e.name, e.type === 'checkbox' ? e.checked : e.value]; })); }
   var awal = forms.map(cap);
   function kotor() { return forms.some(function (f, i) { return cap(f) !== awal[i]; }); }
   page.querySelectorAll('.grup').forEach(function (g, i) {
@@ -98,12 +100,14 @@
       if (!/application\/json/i.test(r.headers.get('content-type') || '')) throw new Error('Pratinjau belum tersedia; periksa sesi atau koneksi.');
       var d = await r.json(); if (id !== urutan) return;
       if (!r.ok || !d.tersedia) { pesan(d.pesan || 'Pratinjau belum tersedia.'); return; }
+      if(cycleProof)cycleProof.value=d.cycle_proof||'';
       tampil(d);
     } catch (e) { if (id === urutan) pesan('Pratinjau belum terkonfirmasi. Isian tetap ada; periksa sesi atau koneksi.'); }
     finally { clearTimeout(batas); }
   }
   function jadwalkan(e) {
     if (e && e.target && e.target.name === 'alasan') return;
+    if(cycleProof)cycleProof.value='';
     clearTimeout(timer); ++urutan; if (request) request.abort(); pesan('Memperbarui pratinjau…'); timer = setTimeout(tinjau, 400);
   }
   form.addEventListener('input', jadwalkan); form.addEventListener('change', jadwalkan);

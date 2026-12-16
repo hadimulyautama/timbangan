@@ -137,10 +137,12 @@ async def rincian(
     akun: TimbanganAkun = Depends(butuh_akun),
     db: AsyncSession = Depends(get_db),
 ):
+    from app.timbangan import siklus_pengiriman as cycle
+    cycle_binding=await cycle.binding(db,transaksi_id)
     from app.timbangan.detail.presentation.controllers import siap, shell, siap_transfer
     # Messages after a legacy action stay on its original page. This branch
     # serves a read-only shell only; all mutations still use their old routes.
-    if siap() and request.query_params.get('mode')!='native' and not any(k in request.query_params for k in ('err','ok')):
+    if not cycle_binding and siap() and request.query_params.get('mode')!='native' and not any(k in request.query_params for k in ('err','ok')):
         return shell(request)
     try:
         b = await _ambil(db, transaksi_id, akun)
@@ -174,7 +176,7 @@ async def rincian(
     )).scalars())
 
     pemeriksaan = await service.pemeriksaan_transaksi(db, b.trx.id)
-    keluar = await rincian_keluar.baca(db, b.trx, pemeriksaan, cetak) if b.trx.arah == logic.KELUAR and not b.trx.partai else None
+    keluar = await rincian_keluar.baca(db, b.trx, pemeriksaan, cetak,sumber_terikat=bool(cycle_binding)) if b.trx.arah == logic.KELUAR and not b.trx.partai else None
     retur = await rincian_retur.baca(db, b.trx, akun, pemeriksaan, cetak,
         lihat=request.cookies.get('produksi_lihat')) if b.trx.arah == logic.RETUR_MASUK and not b.trx.partai else None
     masuk = await rincian_masuk.baca(db, b.trx, akun, pemeriksaan, cetak,
@@ -184,7 +186,7 @@ async def rincian(
         b.trx.arah == logic.RETUR_KELUAR and b.trx.jenis_kode == 'RETUR_SUPPLIER') else None
     response = render(
         request, "rincian_transfer.html" if transfer else "rincian_masuk.html" if masuk else "rincian_retur.html" if retur else "rincian_keluar.html" if keluar else "rincian.html",
-        layar="rincian", retur_supplier=retur_supplier, keluar=keluar, retur=retur, masuk=masuk, transfer=transfer, produksi_url=settings.produksi_web_url,
+        layar="rincian",cycle_binding_status=await cycle.binding_status(db,akun,b.trx)if cycle_binding else None,cycle_binding=cycle_binding,cycle_state=await cycle.state(db,b.trx) if cycle_binding else None, retur_supplier=retur_supplier, keluar=keluar, retur=retur, masuk=masuk, transfer=transfer, produksi_url=settings.produksi_web_url,
         b=b, aturan=aturan,
         pemeriksaan=pemeriksaan,
         cetak=cetak,
@@ -192,13 +194,13 @@ async def rincian(
         boleh_batal=service.boleh_membatalkan(akun, b.trx),
         tautan_produksi=(
             f"{settings.produksi_web_url}/barang-keluar?buka=verifikasi_keluar&tiket={b.trx.id}"
-            if b.trx.arah == logic.KELUAR and b.trx.status_tiket == "SELESAI"
+            if not cycle_binding and b.trx.arah == logic.KELUAR and b.trx.status_tiket == "SELESAI"
             and b.trx.status_transaksi != "VOID" else None
         ),
         kategori_hasil=KATEGORI_HASIL,
         kembali=_kembali_riwayat(request) or f"{PREFIX}/",
     )
-    if retur or masuk or retur_supplier:
+    if retur or masuk or retur_supplier or cycle_binding:
         response.headers['Cache-Control'] = 'private, no-store'
     return response
 
@@ -229,8 +231,13 @@ async def form_koreksi(
         batas_tautan = ("Tiket tertaut PadiFlow. Identitas yang sudah disalin dilindungi; nama sopir dan catatan mengikuti izin lama. Bobot dan kemasan retur tertaut dilindungi lebih ketat.")
     except DBAPIError:
         batas_tautan = "Tautan PadiFlow belum dapat dipastikan. Server tetap memeriksa pembatasannya saat menyimpan."
+    from app.timbangan import siklus_pengiriman as cycle
+    from app.timbangan.models import TimbanganKoreksiSiklus
+    cycle_binding=await cycle.binding(db,b.trx.id)
+    current=await cycle.state(db,b.trx) if cycle_binding else None
+    pending=[current] if current and current.status=='pending' else []
     return render(
-        request, "koreksi.html",
+        request, "koreksi.html", cycle_binding=cycle_binding,cycle_key=str(__import__('uuid').uuid4()),cycle_pending=pending,
         versi=service.versi_tiket(b.trx), batas_tautan=batas_tautan,
         lokasi_transfer=await lintasan_transfer.pilihan(db,b.trx.lintasan_transfer) if b.trx.arah == logic.TRANSFER else None,
         sopir_pilihan=await sopir.daftar_pilihan(db),
@@ -261,11 +268,18 @@ async def pratinjau_koreksi(
         perubahan,muatan,ringkasan=borang_koreksi.baca(b.trx,data)
         lokasi, ringkasan_lokasi = await lintasan_transfer.perubahan(db,b.trx,data)
         perubahan.update(lokasi); ringkasan.extend(ringkasan_lokasi)
+        cycle_proof=None
+        from app.timbangan import siklus_pengiriman as cycle
+        cycle_binding=await cycle.binding(db,b.trx.id)
         if data.get('perbarui_muatan') == '1':
-            sumber = await pengiriman.baca(db, transaksi_id)
+            if cycle.aktif() and b.trx.arah==logic.KELUAR and b.trx.jenis_kode=='PENGIRIMAN' and not cycle_binding:raise service.LayananError('Tiket legacy belum mempunyai binding sumber terbukti; koreksi tidak membuat binding baru.')
+            if cycle_binding:
+                if perubahan or muatan is not None:raise service.LayananError('Koreksi acuan tidak mengubah hasil ukur atau pemilik.')
+                sumber,cycle_proof=await cycle.preview(db,akun=akun,trx=b.trx,versi=str(data.get('versi','')))
+            else:sumber = await pengiriman.baca(db, transaksi_id)
             if not b.trx.pengiriman_snapshot or sumber['kiriman_id'] != b.trx.pengiriman_snapshot['kiriman_id']:
                 raise service.LayananError('Rincian bukan dari kiriman yang tersimpan pada tiket.')
-            muatan = pengiriman.input_muatan(sumber)
+            muatan = cycle.reference_rows(b.trx,sumber) if cycle_binding else pengiriman.input_muatan(sumber)
             if sumber != b.trx.pengiriman_snapshot:
                 ringkasan.append({'field':'pengiriman_snapshot','label':'Cuplikan muatan PadiFlow',
                     'lama':pengiriman.ringkasan(b.trx.pengiriman_snapshot),'baru':pengiriman.ringkasan(sumber) + ' · data sumber terbaru'})
@@ -291,7 +305,7 @@ async def pratinjau_koreksi(
             if hasil.berat_acuan_kg>0 and hasil.status!="TANPA_KONTROL":
                 nilai["Berat dokumen"]=borang_koreksi.tampil(hasil.berat_acuan_kg,"berat_acuan_kg")
                 nilai["Selisih"]=("+" if hasil.selisih_kg>0 else "")+borang_koreksi.tampil(hasil.selisih_kg,"timbang1_kg")
-        return jawab({"tersedia":True,"perubahan":ringkasan,"nilai":nilai,"terbuka":hasil is None})
+        return jawab({"tersedia":True,"perubahan":ringkasan,"nilai":nilai,"terbuka":hasil is None,"cycle_proof":cycle_proof})
     except (lintasan_transfer.LintasanTidakSah,service.LayananError,logic.ValidasiError,pengiriman.MuatanTidakSah,klien_produksi.ProduksiTakTersedia) as e:
         return jawab({"tersedia":False,"pesan":str(e)},409 if "sudah diubah orang lain" in str(e) else 422)
 
@@ -303,6 +317,8 @@ async def simpan_koreksi(
     alasan: str = Form(...),
     versi: str = Form(""),
     perbarui_muatan: str = Form(""),
+    cycle_key: str = Form(""),
+    cycle_proof: str = Form(""),
     asli_timbang1_kg: str = Form(""),
     asli_timbang2_kg: str = Form(""),
     asli_nomor_polisi: str = Form(""),
@@ -342,6 +358,11 @@ async def simpan_koreksi(
         perubahan, muatan, _ = borang_koreksi.baca(b.trx, data_form)
         lokasi, _ = await lintasan_transfer.perubahan(db,b.trx,data_form)
         perubahan.update(lokasi)
+        from app.timbangan import siklus_pengiriman as cycle
+        if perbarui_muatan=='1' and await cycle.binding(db,transaksi_id):
+            if perubahan or muatan is not None:raise service.LayananError('Koreksi acuan tidak mengubah hasil ukur atau pemilik.')
+            result=await cycle.correct(db,akun=akun,trx=b.trx,versi=versi,alasan=alasan.strip(),kunci=cycle_key,proof=cycle_proof)
+            return redirect(f'/transaksi/{transaksi_id}',ok=result['pesan'])
         service.pastikan_versi(b.trx,versi.strip() or None)
         await borang_koreksi.periksa_bacaan_terbuka(db,b.trx,perubahan)
         sumber = await pengiriman.baca(db, transaksi_id) if perbarui_muatan == '1' else None
@@ -354,6 +375,7 @@ async def simpan_koreksi(
             ip=request.client.host if request.client else None,
         )
     except (lintasan_transfer.LintasanTidakSah, service.LayananError, logic.ValidasiError, pengiriman.MuatanTidakSah, klien_produksi.ProduksiTakTersedia) as e:
+        await db.rollback()
         return redirect(f"/transaksi/{transaksi_id}/koreksi", err=str(e))
     except DBAPIError as e:
         # R-T-01: galat basis data bukan layar hitam.
@@ -822,3 +844,16 @@ async def berkas_pekerjaan_cetak(transaksi_id:int,kunci:str,akun:TimbanganAkun=D
         return Response(j.konten,media_type='application/pdf',headers={'Cache-Control':'private, no-store','Content-Disposition':f'inline; filename="{nama}"'})
     except service.LayananError as e:
         return JSONResponse({'error':str(e)},status_code=409)
+
+
+@router.post('/transaksi/{transaksi_id}/koreksi/sinkronisasi')
+async def ulang_verifikasi_siklus(transaksi_id:int,request:Request,cycle_key:str=Form(...),akun:TimbanganAkun=Depends(butuh_akun),db:AsyncSession=Depends(get_db)):
+    from app.timbangan import siklus_pengiriman as cycle
+    from app.timbangan.models import TimbanganKoreksiSiklus
+    try:
+        receipt=await db.get(TimbanganKoreksiSiklus,cycle_key)
+        if not receipt or receipt.transaksi_id!=transaksi_id:raise service.LayananError('Receipt bukan untuk tiket ini.')
+        result=await cycle.deliver(db,akun=akun,kunci=cycle_key)
+        return redirect(f'/transaksi/{transaksi_id}',ok=result['pesan'])
+    except (service.LayananError,klien_produksi.ProduksiTakTersedia)as e:
+        await db.rollback();return redirect(f'/transaksi/{transaksi_id}/koreksi',err=str(e))

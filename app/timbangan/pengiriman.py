@@ -1,7 +1,7 @@
 """Kontrak muatan PadiFlow, tanpa stok dan tanpa rumus timbang tandingan.
 
 Identitas sumber disimpan terstruktur dalam satu cuplikan per perjalanan.
-Nama dan bobot pelanggan adalah catatan muat, bukan hasil jembatan terpisah.
+Nama dan acuan bobot normatif pelanggan berasal dari catatan barang dimuat; bukan pembacaan jembatan.
 Cuplikan hanya ditulis ketika timbang diselesaikan, bersama transaksi/audit.
 """
 from copy import deepcopy
@@ -36,6 +36,13 @@ def cuplikan(data):
         raise MuatanTidakSah('Struktur pelanggan atau muatan PadiFlow tidak sah.')
     hasil = {k:deepcopy(data.get(k)) for k in
              ('kiriman_id','kode_perintah','nomor_polisi','pelanggan','sidik_sumber')}
+    if 'siklus_id'in data or'versi_sumber'in data:
+        from uuid import UUID
+        try:
+            cid=data['siklus_id']
+            if str(UUID(cid))!=cid or type(data['versi_sumber'])is not int or data['versi_sumber']<0:raise ValueError()
+        except (KeyError,ValueError,TypeError,AttributeError):raise MuatanTidakSah('Identitas/versi siklus sumber belum sah.')from None
+        hasil.update(siklus_id=cid,versi_sumber=data['versi_sumber'])
     hasil['versi'] = 1
     hasil['penerima'] = [{k:p.get(k) for k in
                          ('perintah_id','kode_perintah','pelanggan_id','pelanggan')}
@@ -67,8 +74,14 @@ def cuplikan(data):
                 raise MuatanTidakSah('Hubungan pelanggan dan item kiriman bersama tidak konsisten.')
         if row['outgoing_item_id'] is not None:ids.add(row['outgoing_item_id'])
         hasil['muatan'].append(row)
-    if bersama and ({r['perintah_id'] for r in hasil['muatan']} != {p['perintah_id'] for p in hasil['penerima']}):
-        raise MuatanTidakSah('Seluruh pelanggan kiriman harus mempunyai muatan aktual yang dapat diperiksa.')
+    if bersama:
+        recipient_ids=[p['perintah_id']for p in hasil['penerima']]
+        if len(recipient_ids)!=len(set(recipient_ids))or any(type(p.get(k))is not int or p[k]<=0 for p in hasil['penerima']for k in('perintah_id','pelanggan_id')):
+            raise MuatanTidakSah('Identitas seluruh penerima kiriman tidak sah.')
+        # A canonical cycle allocates a subset of one shared shipment. Keep
+        # every legitimate recipient, including those carried in another cycle.
+        if 'siklus_id'not in hasil and {r['perintah_id']for r in hasil['muatan']}!=set(recipient_ids):
+            raise MuatanTidakSah('Seluruh pelanggan kiriman harus mempunyai muatan aktual yang dapat diperiksa.')
     if bersama and (not hasil['sidik_sumber'] or not hasil['penerima']):
         raise MuatanTidakSah('Sidik sumber kiriman bersama belum tersedia. Perbarui PadiFlow.')
     if sum(Decimal(r['berat_kg']) for r in hasil['muatan'])<=0:
@@ -116,6 +129,10 @@ def kelompok(data):
         k = (b.get('pelanggan_id'), b.get('pelanggan') or data.get('pelanggan') or 'Penerima pada catatan lama')
         p = hasil.setdefault(k, dict(pelanggan_id=k[0],pelanggan=k[1],baris=[],subtotal=Decimal(0)))
         p['baris'].append(b);p['subtotal']+=Decimal(str(b['berat_kg']))
+    if data.get('siklus_id'):
+        for p in data.get('penerima',[]):
+            k=(p['pelanggan_id'],p['pelanggan'])
+            hasil.setdefault(k,dict(pelanggan_id=k[0],pelanggan=k[1],baris=[],subtotal=Decimal(0)))
     return list(hasil.values())
 
 

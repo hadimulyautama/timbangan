@@ -59,11 +59,11 @@ def tahap_pengiriman(trx, produksi):
     else:berikut='Admin memeriksa verifikasi pengiriman di PadiFlow. Selesai timbang saja bukan bukti pengiriman terverifikasi.'
     return dict(timbang=timbang,verifikasi=produksi['label'],berikut=berikut)
 
-async def baca(db, trx, pemeriksaan, cetak):
+async def baca(db, trx, pemeriksaan, cetak, *, sumber_terikat=False):
     data = trx.pengiriman_snapshot
     sumber = 'snapshot' if data else 'historis'
     pesan = None
-    if not data and trx.status_tiket == 'TERBUKA' and trx.status_transaksi != 'VOID':
+    if not sumber_terikat and not data and trx.status_tiket == 'TERBUKA' and trx.status_transaksi != 'VOID':
         try:
             data = await pengiriman.baca(db, trx.id)
             sumber = 'langsung'
@@ -82,7 +82,7 @@ async def baca(db, trx, pemeriksaan, cetak):
     acuan = trx.berat_acuan_kg
     if trx.status_kontrol == 'TANPA_KONTROL' and not acuan:
         acuan = None
-    produksi=await status_produksi(db,trx.id)
+    produksi=dict(kode='siklus',label='Status siklus mengikuti konfirmasi PadiFlow',perintah=[]) if sumber_terikat else await status_produksi(db,trx.id)
     return dict(tahap_pengiriman=tahap_pengiriman(trx,produksi),data=data, sumber=sumber, pesan=pesan, kelompok=kelompok, acuan=acuan,
                 total_acuan=sum((p['subtotal'] for p in kelompok), Decimal(0)) if data else None,
                 tara_karung=tara_karung, orang=orang,

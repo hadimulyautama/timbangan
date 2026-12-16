@@ -45,6 +45,7 @@
   {# Kunci kiriman, BUKAN nomor tiket. Nomornya diterbitkan server saat
      menyimpan; yang ditampilkan di bawah cuma perkiraan. #}
   <input type="hidden" name="kunci" value="{{ kunci }}">
+  {% if segel_siklus %}<input type="hidden" name="siklus_pengiriman_id" value="{{ siklus_pengiriman_id }}"><input type="hidden" name="segel_siklus" value="{{ segel_siklus }}">{% endif %}
 
   <div class="fw-columns"><div class="fw-main">
   <section class="fw-weight">
@@ -66,7 +67,7 @@
   <section class="fw-section"><h2>{{ 'Armada' if aturan.arah == KELUAR else 'Pihak & kendaraan' }}</h2>
   {# ── Pihak ── #}
   {% if aturan.arah == KELUAR %}
-
+    {% if segel_siklus %}<p>Pemilik barang · <strong>{{ pemilik_siklus }}</strong></p>{% endif %}
   {% elif transfer %}
     <input type="hidden" name="lintasan_format" value="1">
     {# Draf sebelum pilihan master masih membawa teks ini. Tetap disalin

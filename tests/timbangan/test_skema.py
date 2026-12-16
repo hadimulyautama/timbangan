@@ -51,6 +51,7 @@ MIGRASI = (
     AKAR / "migrations" / "versions" / "0048_lintasan_transfer.py",
     AKAR / "migrations" / "versions" / "0049_pekerjaan_cetak.py",
     AKAR / "migrations" / "versions" / "0051_pengiriman_pk.py",
+    AKAR / "migrations" / "versions" / "0052_siklus_pengiriman.py",
 )
 
 # Daftar di atas DITULIS TANGAN, dan karena itu ia basi tiap kali ada migrasi
@@ -146,7 +147,7 @@ def test_migrasi_membuat_semua_tabel_model(kolom_migrasi):
         "tambahkan, kalau tidak uji ini menjaga skema yang sudah usang")
     assert sorted(kolom_migrasi) == tabel_model()
     # Pekerjaan cetak terikat konteks menambah satu tabel pada 0049.
-    assert len(kolom_migrasi) == 19
+    assert len(kolom_migrasi) == 21
 
 
 @pytest.mark.parametrize("nama", tabel_model())

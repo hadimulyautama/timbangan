@@ -17,10 +17,16 @@ async def build(request,akun,db,baris):
         asal_id = baris.trx.muatan[0].tara_standar_id
     integrasi_muatan = None
     integrasi_error = None
+    from app.timbangan import siklus_pengiriman as cycle
+    cycle_binding=await cycle.binding(db,transaksi_id)
+    cycle_binding_status=await cycle.binding_status(db,akun,baris.trx)if cycle_binding else None
     if baris.trx.arah == logic.KELUAR:
         try:
             from app.timbangan import klien_produksi
-            integrasi_muatan = await pengiriman.baca(db, transaksi_id)
+            if cycle_binding:
+                who=await cycle.actor(db,akun,shared=True);await db.commit()
+                integrasi_muatan=cycle.source(cycle.envelope(await cycle.read_source(cycle_binding.siklus_id,who)),cycle_binding)
+            else:integrasi_muatan = await pengiriman.baca(db, transaksi_id)
         except (klien_produksi.ProduksiTakTersedia, pengiriman.MuatanTidakSah, service.LayananError) as e:
             integrasi_error = str(e)
     jam_form = sekarang()
@@ -40,7 +46,7 @@ async def build(request,akun,db,baris):
         kunci=str(uuid4()), b=baris, aturan=aturan, sekarang=jam_form,
         tara=tara, asal_tara_id=asal_id,
         retur_curah=await retur_supplier_curah(db, baris.trx),
-        integrasi_muatan=integrasi_muatan, integrasi_error=integrasi_error,
+        integrasi_muatan=integrasi_muatan, integrasi_error=integrasi_error,cycle_binding=cycle_binding,cycle_binding_status=cycle_binding_status,
         boleh_koreksi=service.boleh_mengubah(baris.trx, akun)[0],
         kembali=asal_truk or asal_detail_baca or f"{PREFIX}/tiket",
         asal_detail_baca=asal_detail_baca,
