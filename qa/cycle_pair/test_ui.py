@@ -27,36 +27,6 @@ async def load_all(page,origin,rid):
  response=await saved.value;assert response.status==200
  return(await response.json())['siklus']
 
-async def image_gate(pg,state,tid,cid,rec,body,width):
- """Actual Dockerfile image entrypoint + app routes; no altered product files.
- Docker runs on the disposable official runner only, with synthetic env.
- ASGI probe avoids launching unrelated background/provider workers.
- """
- rec0,pf,h,m,native,profile,proc,server,task,log=state
- before=await numbers(pg,tid)
- async with pg()as db:
-  account=(await db.execute(text('SELECT akun_id FROM timbangan_akun WHERE id=:id'),dict(id=profile))).scalar_one()
- # Native image retries an already-committed intent after flags are off.
- from app.web import security as pf_security
- operator_account=pf_security.baca_token(pf.cookies.get(pf_security.NAMA_COOKIE))[0]
- args=dict(tid=tid,cid=cid,rid=rec.rec.id,account=account,operator_account=operator_account,key=body['cycle_key'])
- probe=Path(__file__).with_name('image_probe.py')
- env={k:v for k,v in os.environ.items()if k in('DATABASE_URL','UJI_PG_URL','HMU_COMPANY_ID','HMU_RUANG_DATA','SECRET_KEY','APP_TIMEZONE')}
- env.update(PADIFLOW_SIKLUS_OPERATOR_V2='0',TERAFLOW_SIKLUS_PENGIRIMAN_V2='0',TIMBANGAN_SECRET_KEY='synthetic-pair-native-only',PRODUKSI_API_URL=f'http://127.0.0.1:{server.config.port}',PRODUKSI_API_TOKEN='synthetic-cycle-authority',PERAN_PROSES='web',PAIR_IMAGE_ARGS=json.dumps(args))
- for app,image in [('padiflow','cycle-pf:exact'),('teraflow','cycle-tf:exact')]:
-  command=['docker','run','--rm','--network','host','--name',f'cycle-owned-{width}-{app}']
-  for k,v in env.items():command+=['--env',k+'='+v]
-  command+=['--env','PAIR_IMAGE_APP='+app,'--volume',str(probe)+':/probe.py:ro',image,'python','/probe.py']
-  child=await asyncio.create_subprocess_exec(*command,stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.PIPE)
-  out,err=await child.communicate();assert child.returncode==0,(out+err).decode()[-4000:]
-  assert 'IMAGE_PROBE_PASS' in out.decode()
-  (OUT/f'{width}-{app}-image.log').write_bytes(out+err)
- assert(await numbers(pg,tid))==before
- async with pg()as db:
-  heads=[(await db.execute(text('SELECT version_num FROM '+t))).scalar_one()for t in('alembic_version','alembic_version_timbangan')]
- assert heads==['0136_siklus_timbang','0052_siklus_pengiriman']
- return heads
-
 @pytest.mark.parametrize('width',[390,1280])
 async def test_ui_image_pair(pg,gudang,monkeypatch,width):
  monkeypatch.setenv('PADIFLOW_SIKLUS_OPERATOR_V2','1')
@@ -104,20 +74,27 @@ async def test_ui_image_pair(pg,gudang,monkeypatch,width):
     await expect(tp.get_by_text('Hasil timbang lokal tersimpan. Verifikasi PadiFlow tertunda.',exact=True)).to_be_visible();await snap(tp,'ack-pending',width)
     changed=await numbers(pg,tid);assert changed['berat_acuan_kg']==10000 and changed['selisih_kg']==14 and changed['correction_audits']==1
     for k in('id','kode','kunci_kiriman','timbang1_kg','timbang2_kg','total_tara_kg','berat_barang_kg','history_rows'):assert changed[k]==old[k],k
-    # Rollback image probe only once: Native retry must work with flags off.
-    if width==1280:
-     monkeypatch.setenv('PADIFLOW_SIKLUS_OPERATOR_V2','0');(CONTROL/'flags-off').write_text('1')
-     heads=await image_gate(pg,state,tid,cid,rec,proof_body,width)
-     monkeypatch.setenv('PADIFLOW_SIKLUS_OPERATOR_V2','1');(CONTROL/'flags-off').unlink()
-    else:heads=None
     await tp.reload()
-    if width==390:await tp.get_by_role('button',name='Coba verifikasi lagi',exact=True).click();await tp.wait_for_url('**/timbangan/transaksi/*?ok=*')
+    await tp.get_by_role('button',name='Coba verifikasi lagi',exact=True).click();await tp.wait_for_url('**/timbangan/transaksi/*?ok=*')
     await expect(tp.get_by_text('PadiFlow mengonfirmasi acuan yang tersimpan.',exact=False)).to_be_visible();await snap(tp,'ack-confirmed',width)
     assert(await numbers(pg,tid))==changed and await _stok(pg,gudang)==0
     await tp.goto(tfurl+'/timbangan/transaksi?mode=native');await expect(tp.locator('main')).to_contain_text(changed['kode']);await snap(tp,'history-one-ticket',width)
     await tp.go_back();await expect(tp.locator('main')).to_contain_text(changed['kode']);assert(await numbers(pg,tid))['history_rows']==1
     assert not errors,errors
-    (OUT/f'{width}-receipt.json').write_text(json.dumps(dict(width=width,outcome='PASS',synthetic=True,production=False,one_history_row=True,one_correction_audit=True,measurement_invariant=True,normative_reference=[8000,10000],image_heads=heads,pins=json.loads(Path(__file__).with_name('pins.json').read_text())),indent=2)+'\n')
+    if width==1280:
+     # Existing same-ticket no-op creates only a durable pending retry for
+     # the subsequent exact-image flag-off probe; no second correction audit.
+     from support import tf_correction
+     path,no_op=await tf_correction(native,tid)
+     (CONTROL/'lose-ack').write_text('once')
+     pending=await native.post(path,data=no_op);assert 'tertunda' in pending.text
+     assert(await numbers(pg,tid))==changed
+     async with pg()as db:
+      account=(await db.execute(text('SELECT akun_id FROM timbangan_akun WHERE id=:id'),dict(id=profile))).scalar_one()
+     from app.web import security as pf_security
+     op_account=pf_security.baca_token(pf.cookies.get(pf_security.NAMA_COOKIE))[0]
+     (OUT/'image-input.json').write_text(json.dumps(dict(tid=tid,cid=cid,rid=rec.rec.id,account=account,operator_account=op_account,key=no_op['cycle_key'])))
+    (OUT/f'{width}-receipt.json').write_text(json.dumps(dict(width=width,outcome='PASS',synthetic=True,production=False,one_history_row=True,one_correction_audit=True,measurement_invariant=True,normative_reference=[8000,10000],image_heads=None,pins=json.loads(Path(__file__).with_name('pins.json').read_text())),indent=2)+'\n')
    finally:
     for c in contexts:await c.close()
     await browser.close()
