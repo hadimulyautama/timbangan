@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block judul %}Pengiriman{% endblock %}
+{% block bar_judul %}Pengiriman{% endblock %}
+{% block bar_sub %}Siklus timbang PadiFlow{% endblock %}
+{% block isi %}
+<header class="tf-sambut"><h1>Mulai dari pengiriman PadiFlow</h1></header>
+<section class="kartu" aria-label="Lanjutkan pengiriman">
+  <p>Untuk siklus timbang baru, buka perintah pengiriman yang sesuai di PadiFlow, lalu pilih <strong>Mulai siklus timbang</strong>. Lanjutkan ke TeraFlow melalui tautan dari siklus tersebut.</p>
+  <p><a class="tbl" href="{{ pengiriman_padiflow }}">Buka Pengiriman di PadiFlow</a></p>
+  <h2>Sudah timbang pertama?</h2>
+  <p>Buka tiket yang sama di Tiket Aktif untuk melanjutkan timbang kedua. Jika sudah selesai, periksa Riwayat.</p>
+  <p><a class="tbl halus" href="{{ PREFIX }}/tiket">Buka Tiket Aktif</a> <a class="tbl halus" href="{{ PREFIX }}/transaksi">Buka Riwayat</a></p>
+  <p class="bantu">Draf dan kiriman perangkat tetap tersimpan. Jika pernah menekan Simpan dan hasilnya belum pasti, periksa tiket serta kiriman yang sama sebelum melanjutkan.</p>
+</section>
+{% endblock %}
