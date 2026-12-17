@@ -1,3 +1,5 @@
+import {installViewportShell} from '../../../app/timbangan/static/viewport-shell.js';
+import '../../../app/timbangan/static/viewport-shell.css';
 import {useEffect,useLayoutEffect,useRef,useState,type ReactNode,type KeyboardEvent} from 'react';
 type ShellContext={nama:string;peran:string;navigasi:{href:string;label:string}[]};
 const SIZE_KEY='hmu.sidebar.lebar.timbangan',THEME_KEY='pd.tema.timbang';
@@ -19,6 +21,7 @@ export function TeraFlowShell({context,activePath,title,subtitle,openTickets,wid
  useLayoutEffect(()=>{document.body.classList.add('padiflow-ui','pd-timbang');document.body.classList.toggle('tf-pos',pageKind!=='detail'&&(activePath==='/timbangan/'||activePath==='/timbangan/tiket'||activePath==='/timbangan/transaksi'));document.body.classList.toggle('terik',!dark);document.documentElement.dataset.bsTheme=dark?'dark':'light';document.documentElement.style.colorScheme=dark?'dark':'light';const meta=document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');if(meta)meta.content=getComputedStyle(document.body).getPropertyValue('--pd-bg').trim();},[dark,activePath,pageKind]);
  useEffect(()=>{const media=matchMedia('(max-width:899px)');const change=()=>{setMobile(media.matches);setOpen(false);};const restore=()=>setOpen(false);media.addEventListener('change',change);window.addEventListener('pageshow',restore);return()=>{media.removeEventListener('change',change);window.removeEventListener('pageshow',restore);};},[]);
  useLayoutEffect(()=>{if(content.current)content.current.inert=open;if(bottom.current)bottom.current.inert=open;if(menu.current)menu.current.inert=mobile&&!open;document.body.classList.toggle('pd-drawer-open',open);if(open)close.current?.focus();else if(restoreFocus.current){restoreFocus.current=false;trigger.current?.focus();}return()=>{document.body.classList.remove('pd-drawer-open');if(content.current)content.current.inert=false;if(bottom.current)bottom.current.inert=false;};},[open,mobile]);
+ useLayoutEffect(()=>installViewportShell(bottom.current),[]);
  const shut=(focus=true)=>{restoreFocus.current=focus;setOpen(false);};
  const keyboard=(e:KeyboardEvent)=>{if(!open)return;if(e.key==='Escape'){e.preventDefault();shut();}if(e.key==='Tab'&&menu.current){const nodes=[...menu.current.querySelectorAll<HTMLElement>('a[href],button:not([disabled])')].filter(n=>n.getClientRects().length);const first=nodes[0],last=nodes.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}};
  const bootCount=Number(document.querySelector<HTMLMetaElement>('meta[name="teraflow-open-tickets"]')?.content||0);
