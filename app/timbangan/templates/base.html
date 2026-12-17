@@ -88,7 +88,7 @@
   <link rel="stylesheet" href="{{ PREFIX }}/static/komponen-portal.css?v={{ VERSI }}">
   <link rel="stylesheet" href="{{ PREFIX }}/static/teraflow.css?v={{ VERSI }}">
   <link rel="stylesheet" href="{{ PREFIX }}/static/beranda-tiket.css?v={{ VERSI }}">
-  <link rel="stylesheet" href="{{ PREFIX }}/static/viewport-shell.css?v={{ VERSI }}">
+  <link rel="stylesheet" href="{{ PREFIX }}/static/viewport-shell.css?v={{ VERSI }}&ui=fixed-1">
   <link rel="stylesheet" href="{{ PREFIX }}/static/luring.css?v={{ VERSI }}">
   <link rel="stylesheet" href="{{ PREFIX }}/static/riwayat.css?v={{ VERSI }}">
   {% if layar == 'laporan' %}<link rel="stylesheet" href="{{ PREFIX }}/static/laporan.css?v={{ VERSI }}">{% endif %}
@@ -319,7 +319,7 @@
 <script src="{{ PREFIX }}/static/keadaan-baca.js?v={{ VERSI }}-auto20261104"></script>
 <script src="{{ PREFIX }}/static/app.js?v={{ VERSI }}-auto20261104" defer></script>
 <script src="{{ PREFIX }}/static/komponen-portal.js?v={{ VERSI }}" defer></script>
-<script type="module">import {installViewportShell} from "{{ PREFIX }}/static/viewport-shell.js?v={{ VERSI }}"; installViewportShell();</script>
+<script type="module">import {installViewportShell} from "{{ PREFIX }}/static/viewport-shell.js?v={{ VERSI }}&ui=fixed-1"; installViewportShell();</script>
 {% if layar == 'daftar' %}<script src="{{ PREFIX }}/static/riwayat.js?v={{ VERSI }}" defer></script>{% endif %}
 <script>
 (function () {
