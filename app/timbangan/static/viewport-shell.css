@@ -1,0 +1,31 @@
+/* Shared Native/React chrome. Insets are CSS values, not device guesses. */
+@media(max-width:899px) {
+  html body.padiflow-ui.pd-timbang {
+    --tf-safe-top:env(safe-area-inset-top,0px);
+    --tf-safe-bottom:env(safe-area-inset-bottom,0px);
+    --tf-safe-left:env(safe-area-inset-left,0px);
+    --tf-safe-right:env(safe-area-inset-right,0px);
+    padding-bottom:max(calc(76px + var(--tf-safe-bottom)),calc(var(--tf-nav-height,76px) + 16px));
+  }
+  html:has(body.padiflow-ui.pd-timbang) {
+    scroll-padding-top:var(--tf-safe-top,env(safe-area-inset-top,0px));
+    scroll-padding-bottom:var(--tf-nav-height,76px);
+  }
+  html body.padiflow-ui.pd-timbang .bar {
+    padding-top:calc(10px + var(--tf-safe-top));
+  }
+  html body.padiflow-ui.pd-timbang .tf-bottom {
+    padding-bottom:calc(7px + var(--tf-safe-bottom));
+    padding-left:calc(4px + var(--tf-safe-left));
+    padding-right:calc(4px + var(--tf-safe-right));
+  }
+  html body.padiflow-ui.pd-timbang .tf-bottom[data-tf-viewport] {
+    position:absolute; bottom:auto; right:auto; box-sizing:border-box;
+  }
+  html body.padiflow-ui.pd-timbang .tf-safe-top {
+    position:absolute; height:var(--tf-safe-top); z-index:31;
+    pointer-events:none; background:var(--pd-sheet);
+  }
+}
+.tf-safe-top[hidden] {display:none;}
+@media print {.tf-safe-top {display:none!important;}}
