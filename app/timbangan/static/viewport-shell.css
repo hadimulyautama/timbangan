@@ -20,10 +20,11 @@
     padding-right:calc(4px + var(--tf-safe-right));
   }
   html body.padiflow-ui.pd-timbang .tf-bottom[data-tf-viewport] {
-    position:absolute; bottom:auto; right:auto; box-sizing:border-box;
+    position:fixed; inset:auto 0 0; width:auto; box-sizing:border-box;
+    transition:none; animation:none;
   }
   html body.padiflow-ui.pd-timbang .tf-safe-top {
-    position:absolute; height:var(--tf-safe-top); z-index:31;
+    position:fixed; top:0; left:0; right:0; height:var(--tf-safe-top); z-index:31;
     pointer-events:none; background:var(--pd-sheet);
   }
 }
