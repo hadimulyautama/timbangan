@@ -1,0 +1,85 @@
+name: Gerbang entry Pengiriman terarah
+on:
+  push:
+    branches: ["codex/teraflow-cycle-entry-qa-20261217"]
+permissions:
+  contents: read
+jobs:
+  entry_delta:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: synthetic-only
+          POSTGRES_DB: tf_cycle_writer_owned
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U fixture -d tf_cycle_writer_owned"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TF_CYCLE_TEST_URL: postgresql+asyncpg://fixture:synthetic-only@127.0.0.1:5432/tf_cycle_writer_owned
+      DATABASE_URL: sqlite+aiosqlite://
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: harness
+      - uses: actions/checkout@v4
+        with:
+          ref: 5829d6a98673e9853f87c4a761d34722a44b82d6
+          fetch-depth: 2
+          path: app
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Assert exact product tree and boundary
+        working-directory: app
+        run: |
+          test "$(git rev-parse HEAD)" = "5829d6a98673e9853f87c4a761d34722a44b82d6"
+          test "$(git rev-parse HEAD^{tree})" = "60950184b8f11e4b294d4b6d16cb1c67790bf917"
+          test "$(git rev-parse HEAD^)" = "e4e804c5872834083ae9e12cc29a8cb959bacb3b"
+          test ! -e .env
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" -eq 3
+          mkdir -p ../entry-evidence
+      - name: Install exact test dependencies and official Chromium
+        working-directory: app
+        run: |
+          python -m pip install -r requirements-dev.txt playwright==1.62.0 > ../entry-evidence/install.log 2>&1
+          python -m playwright install --with-deps chromium > ../entry-evidence/browser-install.log 2>&1
+      - name: Only four HTTP delta tests and browser3901280
+        working-directory: app
+        env:
+          PYTHONPATH: .:tests/timbangan:../harness/qa/cycle_entry
+          ENTRY_OUT: ${{ github.workspace }}/entry-evidence
+        run: |
+          python -m pytest tests/timbangan/test_cycle_entry.py ../harness/qa/cycle_entry/test_entry_browser.py -q -o addopts= --tb=short --junitxml=../entry-evidence/result.xml > ../entry-evidence/result.log 2>&1
+      - name: Remove only owned synthetic database
+        if: always()
+        run: |
+          mkdir -p entry-evidence
+          python - <<'PY'
+          import asyncio, json
+          from pathlib import Path
+          import asyncpg
+          async def main():
+              c=await asyncpg.connect(host='127.0.0.1',user='fixture',password='synthetic-only',database='postgres')
+              try:
+                  await c.execute('DROP DATABASE IF EXISTS tf_cycle_writer_owned WITH (FORCE)')
+                  assert not await c.fetchval("SELECT 1 FROM pg_database WHERE datname='tf_cycle_writer_owned'")
+                  Path('entry-evidence/cleanup.json').write_text(json.dumps(dict(owned_database_dropped=True,production=False))+'\n')
+              finally: await c.close()
+          asyncio.run(main())
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cycle-entry-${{ github.sha }}
+          path: |
+            entry-evidence/*.log
+            entry-evidence/*.xml
+            entry-evidence/*.json
+            entry-evidence/*.png
+          if-no-files-found: error
