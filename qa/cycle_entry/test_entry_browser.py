@@ -63,9 +63,17 @@ async def test_shipping_entry_and_draft_recovery(ctx,width):
     key=dict(pairs)['kunci'];pairs=[[k,'13810'if k=='berat_kg'else v]for k,v in pairs]
     draft=dict(id='1:valid-fixture:second',akun='1',kunci=key,jalur=f'/timbangan/tiket/{tid}',label='Timbang 2 sintetis sah',data=pairs,updated=2)
     await put(page,'draf',draft)
-    await page.goto(origin+f'/timbangan/tiket/{tid}?mode=native#draf='+draft['id'])
+    await page.goto(origin+'/timbangan/timbang/PENGIRIMAN')
     await page.wait_for_function('window.timbanganLuring?.siap()')
-    await page.wait_for_function('Boolean(document.querySelector("[name=cycle_proof]").value)')
+    await page.locator('a.luring-draf__buka').filter(has_text='Timbang 2 sintetis sah').click()
+    await page.wait_for_function('window.timbanganLuring?.siap()')
+    await expect(page.locator('[name=berat_kg]')).to_have_value('13810')
+    try:
+     await page.wait_for_function('Boolean(document.querySelector("[name=cycle_proof]").value)',timeout=15000)
+    except Exception:
+     await page.screenshot(path=str(OUT/f'{width}-failure-valid-draft.png'),full_page=True)
+     (OUT/f'{width}-failure-valid-draft.json').write_text(json.dumps(dict(url=page.url,text=await page.locator('main').inner_text(),errors=errors)))
+     raise
     assert await page.locator('[name=kunci]').input_value()==key
     assert await page.locator('[name=berat_kg]').input_value()=='13810'
     c.state['timeout']=True

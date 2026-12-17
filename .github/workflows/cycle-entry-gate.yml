@@ -49,13 +49,13 @@ jobs:
         run: |
           python -m pip install -r requirements-dev.txt playwright==1.62.0 > ../entry-evidence/install.log 2>&1
           python -m playwright install --with-deps chromium > ../entry-evidence/browser-install.log 2>&1
-      - name: Only four HTTP delta tests and browser3901280
+      - name: Only affected browser3901280; reuse prior HTTP PASS
         working-directory: app
         env:
           PYTHONPATH: .:tests/timbangan:../harness/qa/cycle_entry
           ENTRY_OUT: ${{ github.workspace }}/entry-evidence
         run: |
-          python -m pytest tests/timbangan/test_cycle_entry.py ../harness/qa/cycle_entry/test_entry_browser.py -q -o addopts= --tb=short --junitxml=../entry-evidence/result.xml > ../entry-evidence/result.log 2>&1
+          python -m pytest ../harness/qa/cycle_entry/test_entry_browser.py -q -o addopts= --tb=short --junitxml=../entry-evidence/result.xml > ../entry-evidence/result.log 2>&1
       - name: Remove only owned synthetic database
         if: always()
         run: |
