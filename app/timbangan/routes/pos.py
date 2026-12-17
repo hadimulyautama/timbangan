@@ -284,6 +284,11 @@ async def form_timbang_pertama(
     cycle_owner=None
     cycle_id=request.query_params.get('siklus_pengiriman_id','')
     if jenis_kode.upper()=='PENGIRIMAN' and (cycle.aktif() or cycle_id):
+        # Beranda/bookmark lama tidak membawa UUID. Arahkan ke alur resmi;
+        # jangan membuat identitas atau mengambil alih draf/kiriman lama.
+        if not cycle_id:
+            return render(request, 'pengiriman_mulai.html',
+                          pengiriman_padiflow=settings.produksi_web_url + '/barang-keluar')
         try:
             if cycle_id:
                 from app.timbangan.models import TimbanganSiklusPengiriman
