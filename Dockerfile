@@ -4,6 +4,7 @@ WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY contracts /contracts
+COPY app/timbangan/static/viewport-shell.js app/timbangan/static/viewport-shell.d.ts app/timbangan/static/viewport-shell.css /app/timbangan/static/
 COPY frontend ./
 RUN npm run types && npm run build
 
