@@ -18,3 +18,5 @@ pub mod partai_form;
 pub mod transfer_form;
 
 pub mod timbang_kedua;
+
+pub(crate) mod simpan_kedua;

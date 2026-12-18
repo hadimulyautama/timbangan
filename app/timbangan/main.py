@@ -91,6 +91,7 @@ async def health(response: Response = None) -> dict:
         response.headers['Cache-Control']='no-store'
         from app.timbangan.timbang_kedua.write.writer import runtime_available
         response.headers['X-TeraFlow-Second-Writer']='laravel-rust-ready' if runtime_available() else 'native'
+        response.headers['X-TeraFlow-Second-Draft-Writer']='laravel-rust-ready' if runtime_available('sementara') else 'native'
     from app.timbangan.skema import keadaan
 
     from app.timbangan.identitas_build import identitas
