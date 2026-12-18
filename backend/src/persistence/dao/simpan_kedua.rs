@@ -3,7 +3,7 @@ use laravel::db::sqlx::{self,Row};
 use serde_json::{Value,json};
 use laravel::prelude::StatusCode;
 fn err(s:&str)->sqlx::Error{sqlx::Error::Protocol(s.into())}
-pub(crate) async fn unit(p:&Value,claims:&Value)->Result<(StatusCode,Value),sqlx::Error>{
+pub(crate) async fn unit(p:&Value,claims:&Value,operation:crate::business::models::simpan_kedua::Operation)->Result<(StatusCode,Value),sqlx::Error>{
  let pool=laravel::db::default_connection_for::<sqlx::Postgres>().map_err(|e|err(&e.to_string()))?.native_pool().await.map_err(|e|err(&e.to_string()))?;
  let mut tx=pool.begin().await?;
  sqlx::query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED, READ WRITE").execute(&mut *tx).await?;
@@ -28,7 +28,7 @@ pub(crate) async fn unit(p:&Value,claims:&Value)->Result<(StatusCode,Value),sqlx
  if receipt.try_get::<i32,_>("akun_id")?!=actor{return Ok((StatusCode::FORBIDDEN,json!({"tersimpan":false,"pesan":"Kunci ini milik akun lain."})))}
  if receipt.try_get::<String,_>("jalur")?!=path||receipt.try_get::<String,_>("sidik")?!=fingerprint{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Isi berubah untuk kunci yang sudah dipakai. Periksa hasil sebelumnya; jangan buat kiriman pengganti."})))}
  if let Some(answer)=receipt.try_get::<Option<String>,_>("jawaban")?{let answer=serde_json::from_str(&answer).map_err(|_|err("receipt"))?;tx.commit().await?;return Ok((StatusCode::OK,answer))}
- if std::env::var("TERAFLOW_RUST_SIMPAN_KEDUA").as_deref()==Ok("0"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis Rust dinonaktifkan. Periksa status kiriman."})))}
+ if std::env::var(operation.flag()).as_deref()==Ok("0"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis Rust dinonaktifkan. Periksa status kiriman."})))}
  let row=sqlx::query("SELECT to_jsonb(t)::text AS ticket FROM timbangan_transaksi t WHERE id=$1 FOR UPDATE").bind(id).fetch_one(&mut *tx).await?;
  let ticket:Value=serde_json::from_str(&row.try_get::<String,_>("ticket")?).map_err(|_|err("ticket"))?;
  let scoped=ticket["arah"]=="MASUK"&&ticket["cara_timbang"]=="DUA_KALI"&&ticket["jasa"]==false&&["jasa_id","pelanggan_id","pengiriman_pk_id","pengiriman_snapshot","lintasan_transfer","purchase_batch_id","pk_purchase_batch_id"].iter().all(|k|ticket[*k].is_null());

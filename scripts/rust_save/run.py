@@ -3,6 +3,7 @@ import os,sys,uuid,asyncio,json,subprocess
 from pathlib import Path
 import asyncpg
 ROOT=Path(__file__).resolve().parents[2];owner=uuid.uuid4().hex
+entry=os.environ.get('UJI_SAVE_ENTRY','entry.py');assert entry in ('entry.py','draft_entry.py')
 out=Path(os.environ.get('UJI_SAVE_OUT',str(ROOT/'evidence/save'))).resolve();out.mkdir(parents=True,exist_ok=True)
 async def bootstrap(env,key):
  source=Path(os.environ.get('UJI_PF_SOURCE',str(ROOT/'tools/padiflow-schema'))).resolve()
@@ -26,10 +27,10 @@ async def main():
   for company in map(int,os.getenv('UJI_SAVE_COMPANIES','41,42').split(',')):
    assert company in (41,42)
    name=f'uji_save_{owner}_{company}';await c.execute('CREATE DATABASE '+name);owned.append(name)
-   env={**os.environ,'DATABASE_URL':f'postgresql+asyncpg://fixture@127.0.0.1:55439/{name}','HMU_COMPANY_ID':str(company),'HMU_RUANG_DATA':f'00000000-0000-4000-8000-{company:012}','HMU_SESI_LAMA_SAMPAI':'0','SECRET_KEY':'synthetic-only-01234567890123456789','TIMBANGAN_SECRET_KEY':'synthetic-only-01234567890123456789','TERAFLOW_RUST_BIN':str(ROOT/'backend/target/release/teraflow-riwayat-reader'),'APP_TIMEZONE':'Asia/Jakarta','PRODUKSI_API_URL':'','PRODUKSI_WEB_URL':'','INTERNAL_API_TOKEN':'synthetic-only','TERAFLOW_REACT_TIMBANG_KEDUA':'1','TERAFLOW_RUST_SIMPAN_KEDUA':'1','CANONICAL_SAVE_SCHEMA':'1','PLAYWRIGHT_BROWSERS_PATH':str(ROOT/'tools/browsers'),'SAVE_OUT':str(out),'PYTHONPATH':str(ROOT)}
+   env={**os.environ,'DATABASE_URL':f'postgresql+asyncpg://fixture@127.0.0.1:55439/{name}','HMU_COMPANY_ID':str(company),'HMU_RUANG_DATA':f'00000000-0000-4000-8000-{company:012}','HMU_SESI_LAMA_SAMPAI':'0','SECRET_KEY':'synthetic-only-01234567890123456789','TIMBANGAN_SECRET_KEY':'synthetic-only-01234567890123456789','TERAFLOW_RUST_BIN':os.environ.get('UJI_SAVE_BINARY',str(ROOT/'backend/target/release/teraflow-riwayat-reader')),'APP_TIMEZONE':'Asia/Jakarta','PRODUKSI_API_URL':'','PRODUKSI_WEB_URL':'','INTERNAL_API_TOKEN':'synthetic-only','TERAFLOW_REACT_TIMBANG_KEDUA':'1','TERAFLOW_RUST_SIMPAN_KEDUA':'1','CANONICAL_SAVE_SCHEMA':'1','PLAYWRIGHT_BROWSERS_PATH':str(ROOT/'tools/browsers'),'SAVE_OUT':str(out),'PYTHONPATH':str(ROOT)}
    await bootstrap(env,company)
    with (out/f'entry-{company}.log').open('w') as log:
-    proc=await asyncio.create_subprocess_exec(sys.executable,str(ROOT/'scripts/rust_save/entry.py'),env=env,cwd=ROOT,stdout=log,stderr=subprocess.STDOUT)
+    proc=await asyncio.create_subprocess_exec(sys.executable,str(ROOT/'scripts/rust_save'/entry),env=env,cwd=ROOT,stdout=log,stderr=subprocess.STDOUT)
     code=await proc.wait()
    assert code==0,f'entry-{company}.log (exit {code})'
  finally:

@@ -13,3 +13,17 @@ def test_runtime_gate(monkeypatch,cap,flag,code,expected):
     monkeypatch.setattr(writer.rr,'_PROSES',SimpleNamespace(returncode=code))
     monkeypatch.setattr(writer.rr,'_KEMAMPUAN',cap)
     assert writer.runtime_available()is expected
+
+@pytest.mark.parametrize('draft_cap,draft_flag,expected',[(False,'1',False),(True,'0',False),(True,'1',True)])
+def test_draft_gate_is_independent(monkeypatch,draft_cap,draft_flag,expected):
+    monkeypatch.setenv('TERAFLOW_RUST_SIMPAN_KEDUA','1')
+    monkeypatch.setenv('TERAFLOW_RUST_SIMPAN_SEMENTARA',draft_flag)
+    monkeypatch.setattr(writer,'klaim_sesi',lambda:{'company_id':41,'ruang_id':'synthetic'})
+    monkeypatch.setattr(writer.rr,'_aktif',lambda:True)
+    monkeypatch.setattr(writer.rr,'_KLIEN',object())
+    monkeypatch.setattr(writer.rr,'_KUNCI',b'synthetic')
+    monkeypatch.setattr(writer.rr,'_PROSES',SimpleNamespace(returncode=None))
+    monkeypatch.setattr(writer.rr,'_KEMAMPUAN',{'second_regular_save_v1':True,'second_regular_draft_v1':draft_cap})
+    assert writer.runtime_available('sementara')is expected
+    assert writer.runtime_available('selesai')is True
+    assert writer.runtime_available('unknown')is False

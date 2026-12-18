@@ -20,7 +20,8 @@ pub async fn save(request:Request)->Response{
  let plan:Value=match serde_json::from_str(&wire.payload){Ok(p)=>p,Err(_)=>return reject(StatusCode::UNPROCESSABLE_ENTITY,"Rencana tidak sah.")};
  let signed:Value=match request.header("x-riwayat-proof").and_then(|p|URL_SAFE_NO_PAD.decode(p).ok()).and_then(|p|serde_json::from_slice(&p).ok()){Some(v)=>v,None=>return reject(StatusCode::FORBIDDEN,"Sesi tidak sah.")};
  if plan["actor"].as_i64()!=Some(permit.actor.into())||plan["role"]!=permit.role||signed["actor"]!=permit.actor||signed["role"]!=permit.role||!canonical_key(plan["key"].as_str().unwrap_or("")){return reject(StatusCode::FORBIDDEN,"Identitas penulis berbeda.")}
- match crate::persistence::dao::simpan_kedua::unit(&plan,&signed).await{
+ let Some(operation)=crate::business::models::simpan_kedua::Operation::parse(&plan)else{return reject(StatusCode::UNPROCESSABLE_ENTITY,"Mode penulisan tidak sah.")};
+ match crate::persistence::dao::simpan_kedua::unit(&plan,&signed,operation).await{
   Ok((status,data))=>reply(status,data),
   Err(_)=>reject(StatusCode::SERVICE_UNAVAILABLE,"Server belum mengonfirmasi penyimpanan. Gunakan status/replay dengan kunci yang sama."),
  }

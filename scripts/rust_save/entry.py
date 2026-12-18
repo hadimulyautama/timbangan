@@ -326,4 +326,4 @@ async def browser_flow():
   results.append(dict(case='browser-entry',engine='Chromium',profiles=browser_results,physical_scale=False))
  finally:
   server.should_exit=True;await task;sock.close()
-asyncio.run(main())
+if __name__=='__main__':asyncio.run(main())

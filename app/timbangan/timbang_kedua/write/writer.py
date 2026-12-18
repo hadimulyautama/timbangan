@@ -40,16 +40,20 @@ SNAP_SQL = """SELECT jsonb_build_object('ticket',to_jsonb(t),
  FROM timbangan_transaksi t WHERE t.id=:id"""
 CONFIG_SQL = "SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.kunci),'[]'::jsonb)::text FROM timbangan_config c"
 
-def runtime_available():
-    return (os.getenv('TERAFLOW_RUST_SIMPAN_KEDUA','1') == '1' and rr._aktif()
+def runtime_available(action='selesai'):
+    modes={'selesai':('TERAFLOW_RUST_SIMPAN_KEDUA','second_regular_save_v1'),
+           'sementara':('TERAFLOW_RUST_SIMPAN_SEMENTARA','second_regular_draft_v1')}
+    if action not in modes:return False
+    flag,capability=modes[action]
+    return (os.getenv(flag,'1') == '1' and rr._aktif()
             and rr._KLIEN is not None and rr._KUNCI is not None
             and rr._PROSES is not None and rr._PROSES.returncode is None
             and isinstance(rr._KEMAMPUAN,dict)
-            and rr._KEMAMPUAN.get('second_regular_save_v1') is True
+            and rr._KEMAMPUAN.get(capability) is True
             and bool(klaim_sesi()))
 
 def ready(db):
-    return (runtime_available() and db.bind.dialect.name == 'postgresql'
+    return ((runtime_available() or runtime_available('sementara')) and db.bind.dialect.name == 'postgresql'
             and not db.in_transaction() and not db.new and not db.dirty and not db.deleted)
 
 def supported(t):
@@ -91,6 +95,11 @@ async def attempt(kw):
     request, db, actor = kw['request'], kw['db'], kw['akun']
     ident = kw['transaksi_id']
     form = await request.form()
+    action=str(form.get('aksi','selesai'))
+    if not runtime_available(action):return None
+    temporary=action=='sementara'
+    # Old #67 can replay queued receipts; its plain temporary path cannot.
+    if temporary and not request.headers.get(kiriman.HEADER):return None
     if db.in_transaction() or db.new or db.dirty or db.deleted:return None
     # The plan and its comparison snapshot must describe the SAME DB view.
     await db.connection(execution_options={'isolation_level':'REPEATABLE READ'})
@@ -98,7 +107,7 @@ async def attempt(kw):
     # Snapshot, header validation and plan are entirely before any write.
     t = await service.ambil_transaksi(db, ident)
     t = t.trx if t else None
-    if not t or not supported(t) or str(form.get('aksi','selesai')) != 'selesai': return None
+    if not t or not supported(t): return None
     if await db.scalar(text('SELECT EXISTS(SELECT 1 FROM timbangan_siklus_pengiriman WHERE transaksi_id=:id)'),{'id':ident}): return None
     key = str(form.get('kunci',''))
     try:
@@ -108,7 +117,7 @@ async def attempt(kw):
     def answer(data, status=200):
         if queued: response = JSONResponse(data, status_code=status)
         else:
-            response = redirect(f'/tiket/{ident}',err=data['pesan']) if status != 200 else redirect(f'/transaksi/{ident}',ok=data['pesan'])
+            response = redirect(f'/tiket/{ident}',err=data['pesan']) if status != 200 else redirect(f'/tiket/{ident}' if temporary else f'/transaksi/{ident}',ok=data['pesan'])
         response.headers['X-TeraFlow-Second-Writer']='laravel-rust'
         response.headers['Cache-Control']='no-store'
         return response
@@ -149,7 +158,7 @@ async def attempt(kw):
         if form.get('jumlah_karung') or form.get('berat_acuan_kg'):
             load=_muatan_form_kedua(t,**{k:str(form.get(k,'')) for k in ('jumlah_karung','tara_per_karung_kg','berat_acuan_kg','nomor_acuan')})
             service.periksa_muatan(load)
-        service.periksa_jumlah_karung(load if load is not None else t.muatan,wajib=not service.samping_curah(service.aturan_dari_snapshot(t)))
+        service.periksa_jumlah_karung(load if load is not None else t.muatan,wajib=not temporary and not service.samping_curah(service.aturan_dari_snapshot(t)))
         rows=service._baris_muatan_baru(t,load) if load is not None else t.muatan
         now=sekarang()
         clone=SimpleNamespace(**{c.name:getattr(t,c.name) for c in t.__table__.columns})
@@ -158,10 +167,13 @@ async def attempt(kw):
         clone.timbang2_petugas_id=actor.id;clone.diubah_oleh_id=actor.id;clone.dikirim_pada=now;clone.tanggal=clone.timbang2_waktu.date()
         note=str(form.get('catatan','')).strip() or None
         if note is not None:clone.catatan=note
-        gross,tare=service._bermuatan_dan_kosong(t.arah,float(t.timbang1_kg),kg)
-        clone.berat_bermuatan_kg=gross;clone.berat_kosong_kg=tare
-        service._terapkan_hasil(clone,logic.hitung(aturan=service.aturan_dari_snapshot(t),berat_bermuatan_kg=gross,berat_kosong_kg=tare,muatan=service._baris_logic(rows),tara_lain_kg=float(t.tara_lain_kg or 0),kapasitas_kg=config['kapasitas_jembatan_kg']))
-        clone.status_tiket='SELESAI'
+        if temporary:
+            service._kosongkan_hasil(clone)
+        else:
+            gross,tare=service._bermuatan_dan_kosong(t.arah,float(t.timbang1_kg),kg)
+            clone.berat_bermuatan_kg=gross;clone.berat_kosong_kg=tare
+            service._terapkan_hasil(clone,logic.hitung(aturan=service.aturan_dari_snapshot(t),berat_bermuatan_kg=gross,berat_kosong_kg=tare,muatan=service._baris_logic(rows),tara_lain_kg=float(t.tara_lain_kg or 0),kapasitas_kg=config['kapasitas_jembatan_kg']))
+            clone.status_tiket='SELESAI'
     except (service.LayananError,logic.ValidasiError) as exc:
         return answer({'tersimpan':False,'pesan':str(exc)},422)
     columns=['timbang2_kg','timbang2_waktu','timbang2_waktu_sistem','timbang2_petugas_id','diubah_oleh_id','dikirim_pada','tanggal','catatan','berat_bermuatan_kg','berat_kosong_kg','netto_timbangan_kg','jumlah_karung','total_tara_kg','berat_barang_kg','berat_acuan_kg','selisih_kg','selisih_persen','batas_bawah_kg','batas_atas_kg','status_kontrol','keterangan','status_tiket']
@@ -176,15 +188,18 @@ async def attempt(kw):
     creator=await db.scalar(text('SELECT user_id FROM timbangan_akun WHERE id=:id'),{'id':t.dibuat_oleh_id}) if t.dibuat_oleh_id else None
     process=service._nilai_proses_bersama(clone,creator)
     process={k:serial(v) for k,v in process.items()}
-    audit={'akun_id':actor.id,'akun_nama':actor.nama,'aksi':'SIMPAN_TIMBANG_2','entitas':'transaksi','entitas_id':t.kode,'ringkasan':f'{kg:.0f} kg → selisih {clone.selisih_kg:+.0f} kg ({clone.status_kontrol})','nilai_sesudah':json.dumps({'timbang2_kg':kg,'selisih_kg':float(clone.selisih_kg),'status_kontrol':clone.status_kontrol},ensure_ascii=False),'perangkat_kode':t.perangkat_kode,'ip':request.client.host if request.client else None}
+    audit={'akun_id':actor.id,'akun_nama':actor.nama,'aksi':'SIMPAN_SEMENTARA' if temporary else 'SIMPAN_TIMBANG_2','entitas':'transaksi','entitas_id':t.kode,'ringkasan':f'{kg:.0f} kg disimpan, tiket tetap terbuka' if temporary else f'{kg:.0f} kg → selisih {clone.selisih_kg:+.0f} kg ({clone.status_kontrol})','nilai_sesudah':json.dumps({'timbang2_kg':kg} if temporary else {'timbang2_kg':kg,'selisih_kg':float(clone.selisih_kg),'status_kontrol':clone.status_kontrol},ensure_ascii=False),'perangkat_kode':t.perangkat_kode,'ip':request.client.host if request.client else None}
     company=klaim_sesi()['company_id']
-    plan={'id':ident,'key':key,'path':request.url.path,'fingerprint':fingerprint,'actor':actor.id,'role':actor.role,
+    message='Tersimpan. Tiket masih terbuka — selesaikan setelah muatan dan timbang kedua sudah pasti.' if temporary else 'Timbangan selesai dan tersimpan.'
+    from urllib.parse import urlencode
+    destination=f'/timbangan/tiket/{ident}' if temporary else f'/timbangan/transaksi/{ident}'
+    plan={'action':action,'queued':queued,'id':ident,'key':key,'path':request.url.path,'fingerprint':fingerprint,'actor':actor.id,'role':actor.role,
           'snapshot':json.loads(await db.scalar(text(SNAP_SQL),{'id':ident})),
           'auth':json.loads(await db.scalar(text(AUTH_SQL),{'company':company,'actor':actor.id})),
           'config':json.loads(await db.scalar(text(CONFIG_SQL))),
           'updates':updates,'cargo':cargo,'process':process,'audit':audit,
-          'inspection':clone.status_kontrol in logic.STATUS_WAJIB_PERIKSA,
-          'answer':{'kunci':key,'tersimpan':True,'peringatan':False,'pesan':'Timbangan selesai dan tersimpan.','tujuan':f'/timbangan/transaksi/{ident}?ok=Timbangan+selesai+dan+tersimpan.'}}
+          'inspection':not temporary and clone.status_kontrol in logic.STATUS_WAJIB_PERIKSA,
+          'answer':{'kunci':key,'tersimpan':True,'peringatan':False,'pesan':message,'tujuan':destination+'?'+urlencode({'ok':message})}}
     # Re-run the canonical session/product gate; Rust also compares its DB
     # snapshot so a later revocation cannot be hidden by plan preparation.
     from app.timbangan.security import butuh_akun

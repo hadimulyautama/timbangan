@@ -3,7 +3,9 @@
 Satu unit kerja Laravel for Rust menyelesaikan tiket Barang Masuk reguler:
 MASUK, DUA_KALI, nonjasa/nonpartai, pelanggan/jasa/batch kosong, tanpa snapshot
 pengiriman, pengiriman PK, lintasan transfer, atau binding siklus. Aturan
-snapshot wajib tersedia. Aksi sementara dan jam mundur khusus Admin tetap Native.
+snapshot wajib tersedia. Jam mundur khusus Admin tetap Native. Simpan sementara
+melalui antrean Native/React memakai unit kerja yang sama dengan mode terpisah;
+HTML tanpa header antrean tetap Native.
 
 Sesi, izin produk/perusahaan, parser formulir, pembacaan alat dan antrean luring
 masih Native. Mesin hitung `logic.hitung` tetap kanonis. Native menyiapkan rencana
@@ -33,9 +35,63 @@ Rollback flag atau kode #66 dapat membaca/replay receipt yang sama. Tidak ada
 migrasi/downgrade skema atau pemulihan data bisnis. Jangan mengaktifkan fallback
 setelah POST ambigu, mengganti kunci, atau membuat tiket pengganti.
 
-Masih Native: semua timbang pertama; Simpan sementara; penyelesaian jasa,
+Masih Native: semua timbang pertama; Simpan sementara tanpa antrean atau di luar
+irisan reguler; penyelesaian jasa,
 Bebas, partai, Pengiriman/Retur/Transfer dan tiket tertaut; koreksi, void,
 tutup paksa, cetak, foto, master/akun/setelan dan integrasi PadiFlow. Kandidat
 ini hanya memindahkan unit tulis reguler di atas, bukan mesin rumus atau seluruh
 backend. Pemanggilan langsung layanan internal di luar entry HTTP tersebut
 juga tetap memakai penulis Native. Pembaca Rust/React yang sudah ada tetap mengikuti flag dan guard lama.
+
+
+## Irisan berikutnya: Simpan sementara reguler melalui antrean
+
+Dari base #67, pilihan ini memakai tiket, snapshot aturan, parser dan receipt yang
+sama dengan penyelesaian reguler. Tidak membuka kontrak siklus/pengiriman, stok,
+atau skema. Native menyiapkan bacaan kedua, waktu, catatan dan muatan; hasil resmi
+dikosongkan dengan `service._kosongkan_hasil`, bukan dihitung sebagai Selesai.
+Tiket tetap TERBUKA/AKTIF, tidak membuka pemeriksaan, lalu kembali ke formulir
+tiket yang sama. Simpan sementara boleh jumlah karung nol dan bacaan kedua
+provisional melebihi bacaan pertama, sesuai Native. Timbang pertama dan tara
+lain tidak diubah. Tidak ada perubahan UI, antrean atau pembacaan perangkat.
+
+`TERAFLOW_RUST_SIMPAN_SEMENTARA=0` memilih Native sebelum pengiriman, independen
+dari flag penyelesaian. Mode ini memerlukan capability `second_regular_draft_v1`
+dan header `X-Timbangan-Kiriman`. Rencana bertanda tangan menyebut aksi, status
+terbuka, asal antrean dan tidak ada pemeriksaan. Rust menolak kombinasi tidak sah;
+rencana #67 tanpa aksi tetap berarti penyelesaian, dengan status SELESAI.
+
+Receipt tetap memakai kunci/sidik/jawaban Native. Retry identik, termasuk setelah
+timeout commit, mengembalikan jawaban yang sama tanpa audit tambahan. Payload
+berbeda dengan kunci lama ditolak. Perubahan sementara berikutnya yang memang
+baru memakai kunci baru pada tiket yang sama, dengan satu audit per maksud
+penyimpanan. Selesai kemudian memakai kunci baru dan audit penyelesaian pada
+tiket yang sama. Snapshot stale ditolak; tidak ada fallback setelah POST.
+
+Batas rollback sengaja sempit: #67 membaca receipt antrean Simpan sementara,
+tetapi jalur HTML sementaranya tidak memeriksa receipt. Karena itu permintaan
+sementara tanpa header antrean tidak dialihkan ke Rust. Sidecar #67 tidak
+mengiklankan capability baru: koordinator baru memilih Native untuk sementara,
+sedangkan penyelesaian tetap Rust. Koordinator #67 dapat replay receipt baru
+serta mengirim rencana penyelesaian lama ke sidecar baru. Skema tetap 0052;
+rollback cukup kode/flag, tanpa downgrade atau penghapusan data.
+
+| Jalur tulis yang dipetakan | Keputusan |
+| --- | --- |
+| Reguler DUA_KALI MASUK, Simpan sementara via antrean | Irisan ini; satu tiket, audit/proses/receipt atomik |
+| Reguler DUA_KALI MASUK, Selesai | Sudah #67; regresi diuji setelah Simpan sementara |
+| HTML sementara tanpa antrean | Native; batas kompatibilitas receipt #67 |
+| Barang Masuk Jasa/titipan | Native; identitas pelanggan/pemilik dan tanda titipan perlu kajian terpisah |
+| Jasa Timbang Bebas | Native; sesi/perusahaan dan acuan layanan berbeda dari Barang Masuk |
+| Partai, tambah/hapus baris, penyelesaian partai | Native; akumulasi beberapa bacaan/baris, bukan satu bacaan kedua |
+| Pengiriman/Retur/Transfer, tiket tertaut, binding siklus | Native; kontrak bersama tidak disentuh |
+| Pertama, koreksi/void/tutup paksa/cetak/master/akun/integrasi | Native; di luar irisan |
+
+Uji delta memakai `scripts/rust_save/draft_entry.py` melalui runner yang sama:
+`UJI_SAVE_ENTRY=draft_entry.py UJI_SAVE_BINARY=/path/to/new/binary`.
+Runner hanya membuat database UUID milik fixture pada PostgreSQL loopback dan
+menghapus database tersebut dalam `finally`. Arsip source exact #67 diletakkan
+lokal di `tools/native67`; binary #67 di `tools/release67-reader` untuk uji
+campuran. Keduanya disiapkan dari rilis resmi, tidak dimasukkan ke publikasi.
+Bukti fisik alat/iPhone tidak diklaim; UI Chromium 390/1280, dua perusahaan,
+Native/React, offline→online dan transaksi PostgreSQL sintetis menguji delta.
