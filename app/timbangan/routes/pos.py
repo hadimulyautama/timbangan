@@ -1016,7 +1016,11 @@ async def pratinjau_timbang_kedua(
     }, "pembanding": hasil.berat_acuan_kg > 0, "cycle_proof":cycle_proof})
 
 
+from app.timbangan.timbang_kedua.write.writer import entry as regular_second_writer
+
+
 @router.post("/tiket/{transaksi_id}")
+@regular_second_writer
 @kiriman.terima_kiriman
 async def simpan_timbang_kedua(
     transaksi_id: int,

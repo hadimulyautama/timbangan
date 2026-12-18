@@ -87,7 +87,10 @@ async def health(response: Response = None) -> dict:
     tetap "ok". Pos timbang menyala, tak bisa dipakai, dan tak ada satu tanda
     pun yang menyebut sebabnya. Temuan QA X-04.
     """
-    if response is not None:response.headers['Cache-Control']='no-store'
+    if response is not None:
+        response.headers['Cache-Control']='no-store'
+        from app.timbangan.timbang_kedua.write.writer import runtime_available
+        response.headers['X-TeraFlow-Second-Writer']='laravel-rust-ready' if runtime_available() else 'native'
     from app.timbangan.skema import keadaan
 
     from app.timbangan.identitas_build import identitas

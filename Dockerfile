@@ -9,7 +9,8 @@ COPY frontend ./
 RUN npm run types && npm run build
 
 # Satu jalur baca Riwayat memakai Laravel for Rust resmi; Python tetap
-# menangani sesi, HTML dan semua penulis. Pool Rust maksimal dua koneksi.
+# menangani sesi, HTML dan penulis lain. Simpan reguler memakai unit kerja
+# Rust atomik yang dinegosiasikan saat readiness; pool tetap dua koneksi.
 FROM rust:1.99.0-slim-bookworm@sha256:ba81bc3eaa4422af576c0262515d96b0111a628a6ccc2c86557cf55c9a4bbee0 AS rust-reader
 ENV CARGO_BUILD_JOBS=1
 WORKDIR /reader

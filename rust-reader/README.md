@@ -4,7 +4,7 @@ Framework resmi `laravel-rust = 0.2.0`, dikelola Cargo dengan `Cargo.lock`.
 `Application::configure`, router, Request/Response dan akses PostgreSQL berasal
 dari framework itu. Ini bukan layanan Rust generik pengganti Laravel.
 
-Tahap ini memindahkan **pembacaan data satu halaman Riwayat**: total terfilter,
+Tahap baca awal memindahkan **pembacaan data satu halaman Riwayat**: total terfilter,
 baris terbatas, langkah timbang, ringkasan pengiriman hidup, pemeriksaan dan
 master jenis. PostgreSQL tetap satu sumber; tidak ada dual-write, model stok,
 migrasi atau penulis baru. Cookie, pemeriksaan akun/produk/ruang, filter kanonis,
@@ -14,6 +14,13 @@ URL operator tetap `/timbangan/transaksi`. Sesudah autentikasi native, satu
 permintaan bertanda tangan menuju router Laravel Rust di loopback mengambil
 seluruh data halaman langsung dari PostgreSQL. Tidak ada RPC per query atau
 intersepsi SQL generik. Kontrak internal v1 ada di `openapi.json`.
+
+Pengecualian tulis terbatas kini tersedia untuk Simpan timbang kedua Barang
+Masuk reguler. Lihat [kontrak penulis](../docs/timbang-kedua-write-rust.md):
+rumus/sesi/antrean tetap kanonis, satu transaksi Rust mengesahkan tiket dan
+receipt. Tidak ada fallback writer setelah hasil POST ambigu. Batas READ ONLY
+di bawah berlaku pada pembaca; pool tetap sama dan hanya unit tulis tersebut
+meminta READ WRITE secara eksplisit.
 
 ## Batas operasional
 

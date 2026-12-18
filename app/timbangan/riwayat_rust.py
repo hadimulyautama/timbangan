@@ -20,6 +20,7 @@ log = logging.getLogger(__name__)
 _PROSES: asyncio.subprocess.Process | None = None
 _KLIEN: httpx.AsyncClient | None = None
 _KUNCI: bytes | None = None
+_KEMAMPUAN: dict = {}
 
 
 def _aktif() -> bool:
@@ -32,7 +33,7 @@ def _rahasia() -> str:
 
 
 async def mulai() -> None:
-    global _PROSES, _KLIEN, _KUNCI
+    global _PROSES, _KLIEN, _KUNCI, _KEMAMPUAN
     binary = Path(os.environ.get("TERAFLOW_RUST_BIN", "/app/bin/teraflow-riwayat-reader"))
     if not _aktif() or not binary.is_file() or _PROSES is not None:
         return
@@ -75,6 +76,7 @@ async def mulai() -> None:
             try:
                 response = await _KLIEN.get("/api/readiness", timeout=.2)
                 if response.status_code == 200 and response.json().get("instance") == instance:
+                    _KEMAMPUAN = response.json().get("capabilities", {})
                     log.info("Pembaca riwayat Laravel Rust siap; pool PostgreSQL maksimal 2")
                     return
             except (httpx.HTTPError, ValueError, AttributeError):
@@ -86,9 +88,10 @@ async def mulai() -> None:
 
 
 async def tutup() -> None:
-    global _PROSES, _KLIEN, _KUNCI
+    global _PROSES, _KLIEN, _KUNCI, _KEMAMPUAN
     proses, klien = _PROSES, _KLIEN
     _PROSES = _KLIEN = _KUNCI = None
+    _KEMAMPUAN = {}
     if klien is not None:
         await klien.aclose()
     if proses is not None and proses.returncode is None:

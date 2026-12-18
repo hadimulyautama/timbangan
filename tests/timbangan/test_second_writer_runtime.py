@@ -1,0 +1,15 @@
+"""Read-only capability gate must not mistake an older/dead sidecar for a writer."""
+from types import SimpleNamespace
+import pytest
+from app.timbangan.timbang_kedua.write import writer
+
+@pytest.mark.parametrize('cap,flag,code,expected', [({},'1',None,False),({'second_regular_save_v1':True},'0',None,False),({'second_regular_save_v1':True},'1',1,False),({'second_regular_save_v1':True},'1',None,True)])
+def test_runtime_gate(monkeypatch,cap,flag,code,expected):
+    monkeypatch.setenv('TERAFLOW_RUST_SIMPAN_KEDUA',flag)
+    monkeypatch.setattr(writer,'klaim_sesi',lambda:{'company_id':41,'ruang_id':'synthetic'})
+    monkeypatch.setattr(writer.rr,'_aktif',lambda:True)
+    monkeypatch.setattr(writer.rr,'_KLIEN',object())
+    monkeypatch.setattr(writer.rr,'_KUNCI',b'synthetic')
+    monkeypatch.setattr(writer.rr,'_PROSES',SimpleNamespace(returncode=code))
+    monkeypatch.setattr(writer.rr,'_KEMAMPUAN',cap)
+    assert writer.runtime_available()is expected
