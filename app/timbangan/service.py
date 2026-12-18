@@ -110,6 +110,20 @@ async def _sinkronkan_proses_bersama(
         )
     )).scalar_one_or_none()
 
+    nilai = _nilai_proses_bersama(trx, pelaksana_id)
+    if proses is None:
+        proses = ProsesTerpadu(
+            aplikasi="timbangan", tabel_sumber="timbangan_transaksi",
+            id_sumber=str(trx.id), **nilai,
+        )
+        db.add(proses)
+    else:
+        for nama, isi in nilai.items():
+            setattr(proses, nama, isi)
+
+
+def _nilai_proses_bersama(trx, pelaksana_id):
+    """Nilai indeks yang sama untuk unit kerja Native dan Rust."""
     status = (
         StatusProses.DIBATALKAN.value if trx.status_transaksi == TRX_VOID
         else StatusProses.DIHENTIKAN.value if trx.status_tiket == TIKET_DITUTUP_PAKSA
@@ -186,15 +200,7 @@ async def _sinkronkan_proses_bersama(
         ) if nilai is not None],
         "metadata_domain": metadata,
     }
-    if proses is None:
-        proses = ProsesTerpadu(
-            aplikasi="timbangan", tabel_sumber="timbangan_transaksi",
-            id_sumber=str(trx.id), **nilai,
-        )
-        db.add(proses)
-    else:
-        for nama, isi in nilai.items():
-            setattr(proses, nama, isi)
+    return nilai
 
 
 class LayananError(Exception):
@@ -1135,6 +1141,14 @@ async def _pasang_muatan(
     # Koleksi dimuat lebih dulu: di SQLAlchemy async, menyentuh relasi yang
     # belum termuat memicu I/O di tempat yang tidak mengizinkannya.
     await db.refresh(trx, ["muatan"])
+    baris_baru = _baris_muatan_baru(trx, muatan)
+    # Penggantian di tempat: baris lama terhapus lewat cascade delete-orphan.
+    trx.muatan[:] = baris_baru
+    await db.flush()
+
+
+def _baris_muatan_baru(trx, muatan):
+    """Normalisasi muatan tanpa I/O; FK historis mengikuti penulis Native."""
     referensi_lama = {m.tara_standar_id for m in trx.muatan if m.tara_standar_id}
     if any(m.tara_standar_id and m.tara_standar_id not in referensi_lama for m in muatan):
         raise LayananError("Transaksi baru memakai tara umum; referensi sampling baru tidak dapat ditambahkan.")
@@ -1162,9 +1176,7 @@ async def _pasang_muatan(
             packaging_material_id=m.packaging_material_id,
             package_size_id=m.package_size_id,
         ))
-    # Penggantian di tempat: baris lama terhapus lewat cascade delete-orphan.
-    trx.muatan[:] = baris_baru
-    await db.flush()
+    return baris_baru
 
 
 #: Awalan nomor tiket menurut arah barang.

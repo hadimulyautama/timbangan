@@ -1,0 +1,215 @@
+"""Native session/calculation -> signed plan -> one Rust PostgreSQL unit of work.
+
+Fallback is a selection BEFORE dispatch only. Receipt keys and fingerprints use
+exactly kiriman.py's wire contract, so old Native versions can replay them.
+"""
+import base64
+import hashlib
+import hmac
+import json
+import os
+import time
+from datetime import datetime, timedelta
+from decimal import Decimal, ROUND_HALF_UP
+from functools import wraps
+from inspect import signature
+from types import SimpleNamespace
+from uuid import UUID
+
+import httpx
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+
+from app.timbangan import kiriman, logic, riwayat_rust as rr, service
+from app.timbangan.web import redirect
+from app.timbangan.db import sekarang, berzona
+from hmu_identitas.ruang_data import klaim_sesi
+
+PATH = '/timbangan/tiket/simpan-kedua-reguler'
+# Shared SQL is static and scoped by the already authenticated actor, never a DB URL.
+AUTH_SQL = """SELECT jsonb_build_object(
+ 'profile',to_jsonb(a)-'password_hash',
+ 'account',(SELECT to_jsonb(p)-'password_hash' FROM produksi_akun p WHERE p.id=a.akun_id),
+ 'user',(SELECT to_jsonb(u) FROM users u WHERE u.id=a.user_id),
+ 'membership',(SELECT coalesce(jsonb_agg(to_jsonb(m) ORDER BY m.user_id),'[]'::jsonb) FROM hmu_company_memberships m WHERE m.company_id=:company AND m.user_id=a.user_id),
+ 'product',(SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY p.produk),'[]'::jsonb) FROM hmu_company_products p WHERE p.company_id=:company),
+ 'access',(SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY p.produk),'[]'::jsonb) FROM hmu_member_products p WHERE p.company_id=:company AND p.user_id=a.user_id))::text
+ FROM timbangan_akun a WHERE a.id=:actor"""
+SNAP_SQL = """SELECT jsonb_build_object('ticket',to_jsonb(t),
+ 'cargo',coalesce((SELECT jsonb_agg(to_jsonb(m) ORDER BY m.urutan,m.id) FROM timbangan_muatan m WHERE m.transaksi_id=t.id),'[]'::jsonb))::text
+ FROM timbangan_transaksi t WHERE t.id=:id"""
+CONFIG_SQL = "SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.kunci),'[]'::jsonb)::text FROM timbangan_config c"
+
+def runtime_available():
+    return (os.getenv('TERAFLOW_RUST_SIMPAN_KEDUA','1') == '1' and rr._aktif()
+            and rr._KLIEN is not None and rr._KUNCI is not None
+            and rr._PROSES is not None and rr._PROSES.returncode is None
+            and isinstance(rr._KEMAMPUAN,dict)
+            and rr._KEMAMPUAN.get('second_regular_save_v1') is True
+            and bool(klaim_sesi()))
+
+def ready(db):
+    return (runtime_available() and db.bind.dialect.name == 'postgresql'
+            and not db.in_transaction() and not db.new and not db.dirty and not db.deleted)
+
+def supported(t):
+    return (t.arah == logic.MASUK and t.cara_timbang == 'DUA_KALI'
+            and not t.jasa and t.jasa_id is None and t.pelanggan_id is None
+            and t.pengiriman_pk_id is None and t.pengiriman_snapshot is None
+            and t.lintasan_transfer is None and t.purchase_batch_id is None
+            and t.pk_purchase_batch_id is None and bool(t.aturan_snapshot))
+
+def numeric(value, digits):
+    # Match asyncpg's float -> exact binary Decimal -> PostgreSQL NUMERIC.
+    return str(Decimal.from_float(float(value)).quantize(Decimal(1).scaleb(-digits), rounding=ROUND_HALF_UP))
+
+def serial(value):
+    if isinstance(value, (datetime,)): return value.isoformat()
+    if hasattr(value, 'isoformat'): return value.isoformat()
+    return value
+
+def proof(params):
+    p = {**klaim_sesi(), 'actor':params['actor'], 'role':params['role'],
+         'exp':int(time.time())+2,'path':PATH,'contract':1,'params':params}
+    encoded = base64.urlsafe_b64encode(json.dumps(p,separators=(',',':')).encode()).decode().rstrip('=')
+    sig = base64.urlsafe_b64encode(hmac.new(rr._KUNCI,encoded.encode(),hashlib.sha256).digest()).decode().rstrip('=')
+    return {'x-riwayat-proof':encoded,'x-riwayat-signature':sig}
+
+def entry(function):
+    @wraps(function)
+    async def wrapped(*args, **kw):
+        if ready(kw['db']):
+            response = await attempt(kw)
+            if response is not None: return response
+            # Any read-only preflight is released before choosing the old writer.
+            if kw['db'].in_transaction():await kw['db'].rollback()
+        return await function(*args, **kw)
+    wrapped.__signature__ = signature(function, eval_str=True)
+    return wrapped
+
+async def attempt(kw):
+    request, db, actor = kw['request'], kw['db'], kw['akun']
+    ident = kw['transaksi_id']
+    form = await request.form()
+    if db.in_transaction() or db.new or db.dirty or db.deleted:return None
+    # The plan and its comparison snapshot must describe the SAME DB view.
+    await db.connection(execution_options={'isolation_level':'REPEATABLE READ'})
+    await db.execute(text("SET LOCAL TIME ZONE 'UTC'"))
+    # Snapshot, header validation and plan are entirely before any write.
+    t = await service.ambil_transaksi(db, ident)
+    t = t.trx if t else None
+    if not t or not supported(t) or str(form.get('aksi','selesai')) != 'selesai': return None
+    if await db.scalar(text('SELECT EXISTS(SELECT 1 FROM timbangan_siklus_pengiriman WHERE transaksi_id=:id)'),{'id':ident}): return None
+    key = str(form.get('kunci',''))
+    try:
+        if str(UUID(key)) != key: return None # untouched legacy form -> Native
+    except ValueError: return None
+    queued = bool(request.headers.get(kiriman.HEADER))
+    def answer(data, status=200):
+        if queued: response = JSONResponse(data, status_code=status)
+        else:
+            response = redirect(f'/tiket/{ident}',err=data['pesan']) if status != 200 else redirect(f'/transaksi/{ident}',ok=data['pesan'])
+        response.headers['X-TeraFlow-Second-Writer']='laravel-rust'
+        response.headers['Cache-Control']='no-store'
+        return response
+    if queued and request.headers.get(kiriman.HEADER) != key:
+        return answer({'tersimpan':False,'pesan':'Kunci formulir dan kiriman berbeda.'},409)
+    if queued and request.headers.get('x-timbangan-akun') != str(actor.id):
+        return answer({'tersimpan':False,'pesan':'Akun kiriman berbeda. Masuk kembali dengan akun pembuatnya.'},403)
+    cap = request.headers.get('x-timbangan-waktu','') if queued else ''
+    try:
+        stamp=datetime.fromisoformat(cap.replace('Z','+00:00')) if cap else None
+        if stamp is not None and stamp.tzinfo is None: raise ValueError()
+    except ValueError:
+        return answer({'tersimpan':False,'pesan':'Waktu kiriman tidak sah.'},422)
+    raw=json.dumps([sorted(form.multi_items(),key=lambda p:p[0]),cap],ensure_ascii=False)
+    fingerprint=hashlib.sha256(raw.encode()).hexdigest()
+    # Canonical receipt is authoritative even if a completed ticket was edited later.
+    from app.timbangan.models import TimbanganKiriman
+    receipt=await db.get(TimbanganKiriman,key)
+    if receipt is not None:
+        if receipt.akun_id != actor.id:return answer({'tersimpan':False,'pesan':'Kunci ini milik akun lain.'},403)
+        if receipt.jalur != request.url.path or receipt.sidik != fingerprint:
+            return answer({'tersimpan':False,'pesan':'Isi berubah untuk kunci yang sudah dipakai. Periksa hasil sebelumnya; jangan buat kiriman pengganti.'},409)
+        if receipt.jawaban:return answer(json.loads(receipt.jawaban))
+        # Never send an unconfirmed reservation to a second writer.
+        return answer({'tersimpan':False,'pesan':'Kiriman belum dikonfirmasi. Periksa status dengan kunci yang sama.'},503)
+    if t.status_tiket != 'TERBUKA' or t.status_transaksi != 'AKTIF':return None # Native canonical finished-ticket comparator
+    from app.timbangan.routes.pos import _angka, _waktu_operator, _muatan_form_kedua
+    try:
+        kg=_angka(str(form.get('berat_kg','')))
+        service._batas_angka(kg,'Berat timbang',maksimum=1_000_000)
+        if kg <= 0:raise service.LayananError('Berat timbang harus lebih dari 0 kg.')
+        when=_waktu_operator(str(form.get('waktu','')))
+        config=await service.setelan.semua(db)
+        # Rare Admin backdating retains its existing Native audit path.
+        if when and sekarang()-berzona(when)>timedelta(hours=float(config['jam_mundur_maksimum'])):return None
+        await service.pastikan_waktu_wajar(db,akun=actor,waktu=when,sesudah=t.timbang1_waktu,label='Jam timbang kedua',kode=t.kode)
+        load=None
+        if form.get('jumlah_karung') or form.get('berat_acuan_kg'):
+            load=_muatan_form_kedua(t,**{k:str(form.get(k,'')) for k in ('jumlah_karung','tara_per_karung_kg','berat_acuan_kg','nomor_acuan')})
+            service.periksa_muatan(load)
+        service.periksa_jumlah_karung(load if load is not None else t.muatan,wajib=not service.samping_curah(service.aturan_dari_snapshot(t)))
+        rows=service._baris_muatan_baru(t,load) if load is not None else t.muatan
+        now=sekarang()
+        clone=SimpleNamespace(**{c.name:getattr(t,c.name) for c in t.__table__.columns})
+        clone.muatan=rows
+        clone.timbang2_kg=kg;clone.timbang2_waktu=when or now;clone.timbang2_waktu_sistem=now
+        clone.timbang2_petugas_id=actor.id;clone.diubah_oleh_id=actor.id;clone.dikirim_pada=now;clone.tanggal=clone.timbang2_waktu.date()
+        note=str(form.get('catatan','')).strip() or None
+        if note is not None:clone.catatan=note
+        gross,tare=service._bermuatan_dan_kosong(t.arah,float(t.timbang1_kg),kg)
+        clone.berat_bermuatan_kg=gross;clone.berat_kosong_kg=tare
+        service._terapkan_hasil(clone,logic.hitung(aturan=service.aturan_dari_snapshot(t),berat_bermuatan_kg=gross,berat_kosong_kg=tare,muatan=service._baris_logic(rows),tara_lain_kg=float(t.tara_lain_kg or 0),kapasitas_kg=config['kapasitas_jembatan_kg']))
+        clone.status_tiket='SELESAI'
+    except (service.LayananError,logic.ValidasiError) as exc:
+        return answer({'tersimpan':False,'pesan':str(exc)},422)
+    columns=['timbang2_kg','timbang2_waktu','timbang2_waktu_sistem','timbang2_petugas_id','diubah_oleh_id','dikirim_pada','tanggal','catatan','berat_bermuatan_kg','berat_kosong_kg','netto_timbangan_kg','jumlah_karung','total_tara_kg','berat_barang_kg','berat_acuan_kg','selisih_kg','selisih_persen','batas_bawah_kg','batas_atas_kg','status_kontrol','keterangan','status_tiket']
+    from sqlalchemy import Numeric
+    updates={k:(numeric(getattr(clone,k),t.__table__.columns[k].type.scale) if isinstance(t.__table__.columns[k].type,Numeric) and getattr(clone,k) is not None else serial(getattr(clone,k))) for k in columns}
+    cargo=None
+    if load is not None:
+        cargo=[]
+        from app.timbangan.models import TimbanganMuatan
+        for row in rows:
+            cargo.append({c.name:(numeric(getattr(row,c.name),c.type.scale) if isinstance(c.type,Numeric) else getattr(row,c.name)) for c in TimbanganMuatan.__table__.columns if c.name not in ('id','transaksi_id')})
+    creator=await db.scalar(text('SELECT user_id FROM timbangan_akun WHERE id=:id'),{'id':t.dibuat_oleh_id}) if t.dibuat_oleh_id else None
+    process=service._nilai_proses_bersama(clone,creator)
+    process={k:serial(v) for k,v in process.items()}
+    audit={'akun_id':actor.id,'akun_nama':actor.nama,'aksi':'SIMPAN_TIMBANG_2','entitas':'transaksi','entitas_id':t.kode,'ringkasan':f'{kg:.0f} kg → selisih {clone.selisih_kg:+.0f} kg ({clone.status_kontrol})','nilai_sesudah':json.dumps({'timbang2_kg':kg,'selisih_kg':float(clone.selisih_kg),'status_kontrol':clone.status_kontrol},ensure_ascii=False),'perangkat_kode':t.perangkat_kode,'ip':request.client.host if request.client else None}
+    company=klaim_sesi()['company_id']
+    plan={'id':ident,'key':key,'path':request.url.path,'fingerprint':fingerprint,'actor':actor.id,'role':actor.role,
+          'snapshot':json.loads(await db.scalar(text(SNAP_SQL),{'id':ident})),
+          'auth':json.loads(await db.scalar(text(AUTH_SQL),{'company':company,'actor':actor.id})),
+          'config':json.loads(await db.scalar(text(CONFIG_SQL))),
+          'updates':updates,'cargo':cargo,'process':process,'audit':audit,
+          'inspection':clone.status_kontrol in logic.STATUS_WAJIB_PERIKSA,
+          'answer':{'kunci':key,'tersimpan':True,'peringatan':False,'pesan':'Timbangan selesai dan tersimpan.','tujuan':f'/timbangan/transaksi/{ident}?ok=Timbangan+selesai+dan+tersimpan.'}}
+    # Re-run the canonical session/product gate; Rust also compares its DB
+    # snapshot so a later revocation cannot be hidden by plan preparation.
+    from app.timbangan.security import butuh_akun
+    fresh=await butuh_akun(request)
+    if fresh.id!=actor.id or fresh.role!=actor.role:
+        return answer({'tersimpan':False,'pesan':'Sesi/hak akses berubah. Periksa sesi sebelum mengirim.'},403)
+    payload=json.dumps(plan,separators=(',',':'),allow_nan=False)
+    if len(payload.encode())>131072:return None # choose Native before dispatch for unusually large legacy payloads
+    params={'actor':actor.id,'role':actor.role,'digest':hashlib.sha256(payload.encode()).hexdigest()}
+    # Release Native's read transaction; no reservation/lock crosses HTTP.
+    await db.rollback()
+    try:
+        response=await rr._KLIEN.post('/api/v1/timbang-kedua/simpan',json={'payload':payload},headers=proof(params))
+        data=response.json()
+        if response.status_code==200 and isinstance(data,dict) and data.get('kunci')==key and data.get('tersimpan') is True:
+            return answer(data)
+        if response.status_code in (403,409,422) and isinstance(data,dict):return answer(data,response.status_code)
+    except (httpx.HTTPError,ValueError,TypeError):
+        pass
+    # POST may have committed. Never call Native, rotate the key, or assert failure.
+    if not queued:
+        from app.timbangan.web import render
+        response=render(request,'kiriman_belum_dikonfirmasi.html',fields=list(form.multi_items()),ident=ident)
+        response.status_code=503
+        response.headers['Cache-Control']='no-store'
+        response.headers['X-TeraFlow-Second-Writer']='laravel-rust'
+        return response
+    return answer({'kunci':key,'tersimpan':False,'pesan':'Server belum mengonfirmasi penyimpanan. Periksa status/kirim ulang dengan kunci yang sama; jangan membuat kiriman pengganti.'},503)

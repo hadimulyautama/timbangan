@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block judul %}Periksa konfirmasi timbang{% endblock %}
+{% block isi %}
+<section class="kartu">
+  <h1>Konfirmasi penyimpanan belum diterima</h1>
+  <p>Timbang mungkin sudah tersimpan. Periksa hasil tiket sebelum mengubah isian.</p>
+  <p><a class="tbl halus" href="/timbangan/transaksi/{{ ident }}">Periksa hasil tiket</a></p>
+  <form method="post" action="/timbangan/tiket/{{ ident }}">
+    {% for name,value in fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+    <button class="tbl" type="submit">Coba lagi kiriman yang sama</button>
+  </form>
+  <p class="bantu">Percobaan ulang mempertahankan isian dan identitas kiriman ini.</p>
+</section>
+{% endblock %}
