@@ -518,7 +518,11 @@ async def simpan_jasa_masuk(
     return redirect(f"/transaksi/{trx.id}", ok="Timbang pertama jasa tersimpan.")
 
 
+from app.timbangan.jasa_timbang.write.writer import entry as bebas_once_writer
+
+
 @router.post("/timbang/{jenis_kode}")
+@bebas_once_writer
 @kiriman.terima_kiriman
 async def simpan_timbang_pertama(
     jenis_kode: str,

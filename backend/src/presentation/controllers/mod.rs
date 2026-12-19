@@ -20,3 +20,5 @@ pub mod transfer_form;
 pub mod timbang_kedua;
 
 pub mod simpan_kedua;
+
+pub mod simpan_sekali;

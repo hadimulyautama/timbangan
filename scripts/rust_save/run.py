@@ -3,7 +3,7 @@ import os,sys,uuid,asyncio,json,subprocess
 from pathlib import Path
 import asyncpg
 ROOT=Path(__file__).resolve().parents[2];owner=uuid.uuid4().hex
-entry=os.environ.get('UJI_SAVE_ENTRY','entry.py');assert entry in ('entry.py','draft_entry.py','jasa_draft_entry.py','jasa_finish_entry.py','bebas_draft_entry.py','bebas_finish_entry.py')
+entry=os.environ.get('UJI_SAVE_ENTRY','entry.py');assert entry in ('entry.py','draft_entry.py','jasa_draft_entry.py','jasa_finish_entry.py','bebas_draft_entry.py','bebas_finish_entry.py','bebas_once_entry.py')
 out=Path(os.environ.get('UJI_SAVE_OUT',str(ROOT/'evidence/save'))).resolve();out.mkdir(parents=True,exist_ok=True)
 async def bootstrap(env,key):
  source=Path(os.environ.get('UJI_PF_SOURCE',str(ROOT/'tools/padiflow-schema'))).resolve()
