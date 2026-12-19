@@ -54,3 +54,9 @@ python scripts/ui_navigation/browser.py --models /tmp/teraflow-ui-models.json --
 python scripts/ui_navigation/gates.py --models /tmp/teraflow-ui-models.json --out /tmp/teraflow-ui-gates --chromium /path/to/chromium
 python scripts/ui_navigation/extra.py --models /tmp/teraflow-ui-models.json --out /tmp/teraflow-ui-extra --chromium /path/to/chromium
 ```
+
+Router dapat menampilkan Beranda sebagai `/timbangan` tanpa garis miring akhir.
+Guard client menyamakan tepat alias itu dengan `/timbangan/` agar klik sesudah
+Beranda tetap berada pada shell yang sama. Tidak menormalisasi key/intent,
+endpoint tulis atau path lain. Uji loop mencakup Tiket → Beranda → Tiket,
+kemudian Back ke Beranda dan membuka Riwayat.
