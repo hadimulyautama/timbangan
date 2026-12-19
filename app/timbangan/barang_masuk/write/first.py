@@ -1,8 +1,8 @@
-"""Queued internal incoming first weigh, with stored supplier/vehicle/canonical driver.
+"""Queued regular incoming first weigh, with stored supplier/vehicle/canonical driver.
 
 One independent insert unit; never call Native after an ambiguous Rust POST.
 """
-import base64,hashlib,hmac,json,os,time
+import base64,hashlib,hmac,json,os,time,re
 from datetime import timedelta
 from functools import wraps
 from inspect import signature
@@ -23,6 +23,10 @@ KINDS=('GABAH_BASAH','GABAH_KERING','BERAS_PK','BROKEN_MASUK','BERAS_MASUK')
 CATALOG_SQL="SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY kunci),'[]'::jsonb)::text FROM setelan_pabrik c WHERE kunci LIKE 'jenis_hasil_samping:%'"
 def runtime_available():
  return (os.getenv(FLAG,'1')=='1'and rr._aktif()and rr._KLIEN is not None and rr._KUNCI is not None and rr._PROSES is not None and rr._PROSES.returncode is None and isinstance(rr._KEMAMPUAN,dict)and rr._KEMAMPUAN.get('first_regular_incoming_v1')is True and bool(klaim_sesi()))
+def external_kind(kind):
+ return kind in ('MENIR_MASUK','BEKATUL_MASUK','REJECT_MASUK') or re.fullmatch(r'HS_[A-F0-9]{15}_MASUK',kind)is not None
+def external_available():
+ return runtime_available()and os.getenv('TERAFLOW_RUST_TIMBANG_PERTAMA_HASIL_SAMPING','1')=='1'and rr._KEMAMPUAN.get('first_regular_external_v1')is True
 def proof(params):
  p={**klaim_sesi(),'actor':params['actor'],'role':params['role'],'exp':int(time.time())+2,'path':PATH,'contract':1,'params':params};raw=base64.urlsafe_b64encode(json.dumps(p,separators=(',',':')).encode()).decode().rstrip('=');sig=base64.urlsafe_b64encode(hmac.new(rr._KUNCI,raw.encode(),hashlib.sha256).digest()).decode().rstrip('=');return {'x-riwayat-proof':raw,'x-riwayat-signature':sig}
 def entry(function):
@@ -38,7 +42,11 @@ def entry(function):
 async def attempt(kw):
  request,db,actor=kw['request'],kw['db'],kw['akun'];form=await request.form()
  kind=str(kw['jenis_kode'])
- if kind not in KINDS or request.url.path!=f'/timbangan/timbang/{kind}'or str(form.get('cara_timbang','DUA_KALI'))!='DUA_KALI'or not request.headers.get(kiriman.HEADER):return None
+ external=external_kind(kind)
+ if external:
+  if not external_available():return None
+ elif kind not in KINDS:return None
+ if request.url.path!=f'/timbangan/timbang/{kind}'or str(form.get('cara_timbang','DUA_KALI'))!='DUA_KALI'or not request.headers.get(kiriman.HEADER):return None
  if any(str(form.get(k,'')).strip()for k in ['kode','pihak_nama','transfer_asal','transfer_tujuan','lintasan_format','pengiriman_pk_id','siklus_pengiriman_id','segel_siklus']):return None
  if actor.perangkat_kode and(not actor.perangkat_kode.isascii()or not all(c.isalnum()or c in '_-'for c in actor.perangkat_kode)):return None
  party=str(form.get('supplier_id',''));key=str(form.get('kunci',''))
@@ -47,7 +55,9 @@ async def attempt(kw):
   if str(UUID(key))!=key:return None
  except ValueError:return None
  def answer(data,status=200):
-  response=JSONResponse(data,status_code=status);response.headers['X-TeraFlow-First-Incoming-Writer']='laravel-rust';response.headers['Cache-Control']='no-store';return response
+  response=JSONResponse(data,status_code=status);response.headers['X-TeraFlow-First-Incoming-Writer']='laravel-rust';response.headers['Cache-Control']='no-store'
+  if external:response.headers['X-TeraFlow-First-External-Writer']='laravel-rust'
+  return response
  if request.headers.get(kiriman.HEADER)!=key:return answer({'tersimpan':False,'pesan':'Kunci formulir dan kiriman berbeda.'},409)
  if request.headers.get('x-timbangan-akun')!=str(actor.id):return answer({'tersimpan':False,'pesan':'Akun kiriman berbeda. Masuk kembali dengan akun pembuatnya.'},403)
  from datetime import datetime
@@ -67,7 +77,8 @@ async def attempt(kw):
   return answer({'tersimpan':False,'pesan':'Kiriman belum dikonfirmasi. Periksa status dengan kunci yang sama.'},503)
  if await service.ambil_kunci(db,key)is not None:return None # legacy canonical first-weigh comparator before dispatch
  row=await db.scalar(select(TimbanganJenis).where(TimbanganJenis.kode==kind))
- if row is None:return None
+ if row is None and not external:return None
+ if external and kind not in await service._aturan_master_padiflow(db,aktif_saja=True):return None
  from app.timbangan.sopir import normalisasi_nama,nama_pengganti,NamaSopirTidakSah
  driver_name=str(form.get('nama_sopir','')).strip()
  try:
@@ -108,7 +119,7 @@ async def attempt(kw):
  audit={'akun_id':actor.id,'akun_nama':actor.nama,'aksi':'SIMPAN_TIMBANG_1','entitas':'transaksi','ringkasan':f'{t.arah} {t.jenis_kode} {t.nomor_polisi or ""} {t.timbang1_kg:.0f} kg'.strip(),'nilai_sesudah':json.dumps({'timbang1_kg':float(t.timbang1_kg),'isian_awal':{'muatan':[dataclasses.asdict(m)for m in data.muatan],'pemilik':{k:getattr(t,k)for k in ('supplier_id','pelanggan_id','jasa','jasa_id')},'tara_lain_kg':data.tara_lain_kg,'catatan':data.catatan}},ensure_ascii=False),'perangkat_kode':t.perangkat_kode,'ip':request.client.host if request.client else None}
  process={k:serial(v)for k,v in service._nilai_proses_bersama(t,actor.user_id).items()}
  master=await db.scalar(text('SELECT to_jsonb(p)::text FROM suppliers p WHERE id=:id'),{'id':data.supplier_id});kind_snapshot=await db.scalar(text('SELECT to_jsonb(j)::text FROM timbangan_jenis j WHERE kode=:kode'),{'kode':kind})
- plan={'action':'first','queued':True,'actor':actor.id,'role':actor.role,'key':key,'path':request.url.path,'fingerprint':fp,'lock':int.from_bytes(hashlib.blake2b(key.encode(),digest_size=8,person=b'timbang1').digest(),'big',signed=True),'auth':json.loads(await db.scalar(text(AUTH_SQL),{'company':klaim_sesi()['company_id'],'actor':actor.id})),'config':json.loads(await db.scalar(text(CONFIG_SQL))),'supplier':json.loads(master), 'vehicle':json.loads(await db.scalar(text('SELECT to_jsonb(v)::text FROM timbangan_kendaraan v WHERE id=:id'),{'id':vehicle.id})), 'catalog':json.loads(await db.scalar(text(CATALOG_SQL)))if kind=='BROKEN_MASUK'else None,'kind':json.loads(kind_snapshot),'driver':json.loads(await db.scalar(text('SELECT to_jsonb(s)::text FROM timbangan_sopir s WHERE id=:id'),{'id':driver.id})),'driver_aliases':[],'ticket':ticket,'cargo':cargo,'audit':audit,'process':process,'series':{'prefix':f'MSK-{now:%Y%m%d}-{(actor.perangkat_kode or "P0")[:8].upper()}-','date':now.date().isoformat(),'device':(actor.perangkat_kode or 'P0')[:8].upper(),'timezone':settings.app_timezone}}
+ plan={'action':'first','queued':True,'actor':actor.id,'role':actor.role,'key':key,'path':request.url.path,'fingerprint':fp,'lock':int.from_bytes(hashlib.blake2b(key.encode(),digest_size=8,person=b'timbang1').digest(),'big',signed=True),'auth':json.loads(await db.scalar(text(AUTH_SQL),{'company':klaim_sesi()['company_id'],'actor':actor.id})),'config':json.loads(await db.scalar(text(CONFIG_SQL))),'supplier':json.loads(master), 'vehicle':json.loads(await db.scalar(text('SELECT to_jsonb(v)::text FROM timbangan_kendaraan v WHERE id=:id'),{'id':vehicle.id})), 'catalog':json.loads(await db.scalar(text(CATALOG_SQL)))if kind=='BROKEN_MASUK'or external else None,'kind':json.loads(kind_snapshot)if kind_snapshot else None,'driver':json.loads(await db.scalar(text('SELECT to_jsonb(s)::text FROM timbangan_sopir s WHERE id=:id'),{'id':driver.id})),'driver_aliases':[],'ticket':ticket,'cargo':cargo,'audit':audit,'process':process,'series':{'prefix':f'MSK-{now:%Y%m%d}-{(actor.perangkat_kode or "P0")[:8].upper()}-','date':now.date().isoformat(),'device':(actor.perangkat_kode or 'P0')[:8].upper(),'timezone':settings.app_timezone}}
  from app.timbangan.security import butuh_akun
  fresh=await butuh_akun(request)
  if fresh.id!=actor.id or fresh.role!=actor.role:return answer({'tersimpan':False,'pesan':'Sesi/hak akses berubah. Periksa sesi sebelum mengirim.'},403)
