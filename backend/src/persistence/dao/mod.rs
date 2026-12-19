@@ -26,3 +26,5 @@ pub mod simpan_sekali;
 pub mod partai_append;
 
 pub mod partai_finish;
+
+pub mod partai_add_finish;
