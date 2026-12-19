@@ -34,3 +34,5 @@ pub mod partai_create;
 pub(crate) mod first_incoming;
 
 pub(crate) mod transfer_manual;
+
+pub(crate) mod first_jasa;

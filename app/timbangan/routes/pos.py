@@ -452,7 +452,10 @@ async def form_jasa_masuk(
     ), modul)
 
 
+from app.timbangan.jasa_masuk.write.first import entry as jasa_first_writer
+
 @router.post("/jasa/{jenis_kode}")
+@jasa_first_writer
 @kiriman.terima_kiriman
 async def simpan_jasa_masuk(
     jenis_kode: str,
