@@ -36,6 +36,7 @@ from app.timbangan.partai_form.write.writer import entry as partai_write
 from app.timbangan.partai_form.write.finish import entry as partai_finish_write
 from app.timbangan.partai_form.write.add_finish import entry as partai_add_finish_write
 from app.timbangan.partai_form.write.create import entry as partai_create_write
+from app.timbangan.partai_form.write.plain import create as native_partai_create, continue_entry as native_partai_continue
 from app.timbangan.tautan_produksi import retur_supplier_curah
 from app.timbangan.web import ARAH_LABEL, PREFIX, galat_db, redirect, render
 from app.timbangan.business.services.legacy_input import _angka, _karung, _waktu_operator
@@ -696,6 +697,7 @@ async def form_partai_baru(
 
 @router.post("/partai/{jenis_kode}/baru")
 @partai_create_write
+@native_partai_create
 @kiriman.terima_kiriman
 async def buat_partai(
     jenis_kode: str,
@@ -769,9 +771,12 @@ async def layar_partai(
     if baris.trx.arah==logic.MASUK and request.query_params.get('mode')!='native' and siap_partai():
         return shell_partai(request)
     aturan = service.aturan_dari_snapshot(baris.trx) or await service.aturan_untuk(db, baris.trx.jenis_kode)
+    from app.timbangan.partai_form.write import plain as plain_partai
+    key=str(uuid4())
+    proof=plain_partai.form_proof(await plain_partai.snapshot(db,transaksi_id),akun,key,transaksi_id)
     return render(
         request, "partai.html",
-        kunci=str(uuid4()),
+        kunci=key, native_receipt_proof=proof,
         b=baris,
         aturan=aturan,
         partai_curah=aturan.arah == logic.KELUAR and service.samping_curah(aturan),
@@ -783,6 +788,7 @@ async def layar_partai(
 @partai_add_finish_write
 @partai_finish_write
 @partai_write
+@native_partai_continue
 @kiriman.terima_kiriman
 async def lanjut_partai(
     transaksi_id: int,

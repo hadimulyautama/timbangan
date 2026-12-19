@@ -142,6 +142,9 @@ async def health(response: Response = None) -> dict:
         response.headers['X-TeraFlow-Partai-Add-Finish-Writer']='laravel-rust-ready' if partai_add_finish_ready() else 'native'
         from app.timbangan.partai_form.write.create import runtime_available as partai_create_ready
         response.headers['X-TeraFlow-Partai-Create-Writer']='laravel-rust-ready' if partai_create_ready() else 'native'
+        from app.timbangan.partai_form.write import plain as plain_partai
+        response.headers['X-TeraFlow-Native-Plain-Partai-Receipt']=plain_partai.native_status()
+        response.headers['X-TeraFlow-Plain-Partai-Writer']='laravel-rust-ready'if plain_partai.ready()else'native'
         from app.timbangan.partai_form.write.create import variants_available
         response.headers['X-TeraFlow-Partai-Variants-Writer']='laravel-rust-ready' if variants_available() else 'native'
         from app.timbangan.partai_form.write.create import multi_available

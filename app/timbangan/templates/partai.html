@@ -75,6 +75,7 @@
 
 <form method="post" data-simpan-luring action="{{ aksi_url }}">
   <input type="hidden" name="kunci" value="{{ kunci }}">
+  {% if native_receipt_proof %}<input type="hidden" name="native_receipt_proof" value="{{ native_receipt_proof }}">{% endif %}
   {% if not trx %}
     {# Kunci kiriman, BUKAN nomor tiket — server yang menerbitkan nomornya
        saat menyimpan. Lihat `service.alokasi_nomor`. #}
