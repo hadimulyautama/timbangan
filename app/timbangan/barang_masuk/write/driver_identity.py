@@ -14,7 +14,7 @@ async def database_ready():
  try:
   async with sesi_db()as db:return bool(await db.scalar(text(PRIVILEGE)))
  except Exception:return False
-async def resolve(db,raw,kind):
+async def resolve(db,raw,kind,*,allow_external=False):
  from app.timbangan.sopir import normalisasi_nama,nama_pengganti
  if not raw or len(raw)>100 or '\x00'in raw or nama_pengganti(raw):return None
  name,key=normalisasi_nama(raw)
@@ -24,7 +24,8 @@ async def resolve(db,raw,kind):
  sql='SELECT to_jsonb(s)::text FROM timbangan_sopir s WHERE '+('id=:target'if target is not None else'kunci_nama=:key')
  row=await db.scalar(text(sql),{'target':target,'key':key});driver=json.loads(row)if row else None
  if driver and not aliases and driver['nama']==raw:return dict(name=driver['nama'],driver=driver,aliases=[],resolution=None)
- if kind not in KINDS or not available()or not await db.scalar(text(PRIVILEGE)):return None
+ from app.timbangan.barang_masuk.write.first import external_kind
+ if not(kind in KINDS or allow_external and external_kind(kind))or not available()or not await db.scalar(text(PRIVILEGE)):return None
  if aliases and driver is None:return None
  chosen=driver['nama']if driver else name
  if nama_pengganti(chosen)or len(chosen)>100:return None
