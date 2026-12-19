@@ -3,11 +3,12 @@ import {useLocation,useNavigate,useNavigationType} from 'react-router-dom';
 import {ApiError,read,type Context} from '../api/antrean';
 import {ShellFrame,ShellRegistry,type ShellConfig,type ShellContext} from './TeraFlowShell';
 const markers:Record<string,string>={'/timbangan/':'react-beranda-v1','/timbangan/tiket':'react-operator-v1','/timbangan/transaksi':'react-operator-v1','/timbangan/laporan':'react-rekap-v1','/timbangan/pengaturan':'react-pengaturan-v1'};
-function renderer(url:URL){return url.pathname==='/timbangan/tiket'&&url.searchParams.getAll('tab').at(-1)==='partai'?'react-antrean-v1':markers[url.pathname];}
+const readPath=(url:URL)=>url.pathname==='/timbangan'?'/timbangan/':url.pathname;
+function renderer(url:URL){return readPath(url)==='/timbangan/tiket'&&url.searchParams.getAll('tab').at(-1)==='partai'?'react-antrean-v1':markers[readPath(url)];}
 /** Only main read screens share this lifetime. Forms, devices, legacy queues,
  * downloads and route-specific Native lifecycle stay with the browser. */
 export function isReadScreen(url:URL){
- if(!Object.hasOwn(markers,url.pathname)||url.searchParams.has('mode')||url.hash)return false;
+ if(!Object.hasOwn(markers,readPath(url))||url.searchParams.has('mode')||url.hash)return false;
  if(url.pathname==='/timbangan/pengaturan'&&url.searchParams.getAll('bagian').some(Boolean))return false;
  if(url.pathname==='/timbangan/laporan'&&url.searchParams.getAll('tab').some(t=>t!=='rekap'&&t!==''))return false;
  return true;
@@ -56,7 +57,7 @@ export function PersistentShell({children}:{children:ReactNode}){
    if(target.origin!==current.origin||!isReadScreen(current)||!isReadScreen(target))return;
    if(document.querySelector('meta[name="teraflow-shell-navigation"]')?.getAttribute('content')!=='1')return;
    const previous=latest.current.context;
-   if(!previous?.scope||!previous.navigasi.some(n=>n.href===target.pathname))return;
+   if(!previous?.scope||!previous.navigasi.some(n=>n.href===readPath(target)))return;
    event.preventDefault();flight.current?.abort();
    if(target.href===current.href){setPending(false);setError('');return;}
    const abort=new AbortController();flight.current=abort;setPending(true);setError('');
@@ -70,10 +71,10 @@ export function PersistentShell({children}:{children:ReactNode}){
      if(!compatibleReadDocument(target,response,source)){window.location.assign(target.href);return;}
      const verified=await read<Context>('konteks',abort.signal,previous.scope);
      if(abort.signal.aborted)return;
-     if(!verified.scope||!Array.isArray(verified.navigasi)||verified.scope!==previous.scope||!verified.navigasi.some(n=>n.href===target.pathname))throw new ApiError(409,'Sesi berubah. Periksa sesi sebelum melanjutkan.');
+     if(!verified.scope||!Array.isArray(verified.navigasi)||verified.scope!==previous.scope||!verified.navigasi.some(n=>n.href===readPath(target)))throw new ApiError(409,'Sesi berubah. Periksa sesi sebelum melanjutkan.');
      setConfig(old=>({...old,context:chrome(verified)}));
      positions.current.set(entry.current,window.scrollY);
-     navigate(target.pathname.slice('/timbangan'.length)+target.search);
+     navigate((readPath(target).slice('/timbangan'.length)||'/')+target.search);
     }catch(reason){
      if(abort.signal.aborted)return;
      if(reason instanceof ApiError&&[401,403,409].includes(reason.status)){window.location.assign(target.href);return;}

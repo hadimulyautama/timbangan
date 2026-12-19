@@ -54,3 +54,7 @@ it('keeps a mounted form input and action key through chrome updates',()=>{
 it('honors the separate official Partai renderer inside the same Tiket screen',()=>{
  const u=new URL('/timbangan/tiket?tab=partai',location.origin),r=new Response('',{headers:{'content-type':'text/html','X-TeraFlow-Frontend':'react-antrean-v1'}});expect(compatibleReadDocument(u,r,doc())).toBe(true);expect(compatibleReadDocument(new URL('/timbangan/tiket',location.origin),r,doc())).toBe(false);
 });
+
+it('recognizes the router Home alias without broadening any other route',()=>{
+ const u=new URL('/timbangan',location.origin),r=new Response('',{headers:{'content-type':'text/html','X-TeraFlow-Frontend':'react-beranda-v1'}});expect(isReadScreen(u)).toBe(true);expect(compatibleReadDocument(u,r,doc())).toBe(true);expect(isReadScreen(new URL('/timbangan?mode=native',location.origin))).toBe(false);expect(isReadScreen(new URL('/timbangan-other',location.origin))).toBe(false);
+});
