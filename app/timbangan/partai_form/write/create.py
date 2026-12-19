@@ -1,0 +1,112 @@
+"""Queued first single reading on a regular incoming Gabah Basah Partai ticket.
+
+One independent insert unit; never call Native after an ambiguous Rust POST.
+"""
+import base64,hashlib,hmac,json,os,time
+from datetime import timedelta
+from functools import wraps
+from inspect import signature
+from types import SimpleNamespace
+from uuid import UUID
+from urllib.parse import urlencode
+import httpx
+from fastapi.responses import JSONResponse
+from sqlalchemy import text,Numeric,select
+from app.config import settings
+from app.timbangan import kiriman,logic,service,riwayat_rust as rr
+from app.timbangan.db import sekarang,berzona
+from app.timbangan.timbang_kedua.write.writer import AUTH_SQL,CONFIG_SQL,numeric,serial
+from hmu_identitas.ruang_data import klaim_sesi
+PATH='/timbangan/partai/buat-sementara'
+FLAG='TERAFLOW_RUST_PARTAI_BUAT'
+def runtime_available():
+ return (os.getenv(FLAG,'1')=='1'and rr._aktif()and rr._KLIEN is not None and rr._KUNCI is not None and rr._PROSES is not None and rr._PROSES.returncode is None and isinstance(rr._KEMAMPUAN,dict)and rr._KEMAMPUAN.get('partai_create_save_v1')is True and bool(klaim_sesi()))
+def proof(params):
+ p={**klaim_sesi(),'actor':params['actor'],'role':params['role'],'exp':int(time.time())+2,'path':PATH,'contract':1,'params':params};raw=base64.urlsafe_b64encode(json.dumps(p,separators=(',',':')).encode()).decode().rstrip('=');sig=base64.urlsafe_b64encode(hmac.new(rr._KUNCI,raw.encode(),hashlib.sha256).digest()).decode().rstrip('=');return {'x-riwayat-proof':raw,'x-riwayat-signature':sig}
+def entry(function):
+ @wraps(function)
+ async def wrapped(*args,**kw):
+  db=kw['db']
+  if runtime_available()and db.bind.dialect.name=='postgresql'and not db.in_transaction()and not db.new and not db.dirty and not db.deleted:
+   response=await attempt(kw)
+   if response is not None:return response
+   if db.in_transaction():await db.rollback()
+  return await function(*args,**kw)
+ wrapped.__signature__=signature(function,eval_str=True);return wrapped
+async def attempt(kw):
+ request,db,actor=kw['request'],kw['db'],kw['akun'];form=await request.form()
+ if request.url.path!='/timbangan/partai/GABAH_BASAH/baru' or form.get('aksi','sementara')!='sementara' or not request.headers.get(kiriman.HEADER):return None
+ if sum(bool(str(v).strip()) for v in form.getlist('berat_kg'))!=1 or str(form.get('pihak_nama','')).strip() or str(form.get('kode','')).strip():return None
+ if actor.perangkat_kode and(not actor.perangkat_kode.isascii()or not all(c.isalnum()or c in '_-'for c in actor.perangkat_kode)):return None
+ party=str(form.get('supplier_id',''));key=str(form.get('kunci',''))
+ if not party.isdigit()or int(party)<=0 or int(party)>2147483647:return None
+ try:
+  if str(UUID(key))!=key:return None
+ except ValueError:return None
+ def answer(data,status=200):
+  response=JSONResponse(data,status_code=status);response.headers['X-TeraFlow-Partai-Create-Writer']='laravel-rust';response.headers['Cache-Control']='no-store';return response
+ if request.headers.get(kiriman.HEADER)!=key:return answer({'tersimpan':False,'pesan':'Kunci formulir dan kiriman berbeda.'},409)
+ if request.headers.get('x-timbangan-akun')!=str(actor.id):return answer({'tersimpan':False,'pesan':'Akun kiriman berbeda. Masuk kembali dengan akun pembuatnya.'},403)
+ from datetime import datetime
+ cap=request.headers.get('x-timbangan-waktu','')
+ try:
+  stamp=datetime.fromisoformat(cap.replace('Z','+00:00'))if cap else None
+  if stamp is not None and stamp.tzinfo is None:raise ValueError()
+ except ValueError:return answer({'tersimpan':False,'pesan':'Waktu kiriman tidak sah.'},422)
+ fp=hashlib.sha256(json.dumps([sorted(form.multi_items(),key=lambda p:p[0]),cap],ensure_ascii=False).encode()).hexdigest()
+ await db.connection(execution_options={'isolation_level':'REPEATABLE READ'});await db.execute(text("SET LOCAL TIME ZONE 'UTC'"))
+ from app.timbangan.models import TimbanganKiriman,TimbanganTransaksi,TimbanganJenis,TimbanganMuatan,TimbanganPenimbangan
+ receipt=await db.get(TimbanganKiriman,key)
+ if receipt is not None:
+  if receipt.akun_id!=actor.id:return answer({'tersimpan':False,'pesan':'Kunci ini milik akun lain.'},403)
+  if receipt.jalur!=request.url.path or receipt.sidik!=fp:return answer({'tersimpan':False,'pesan':'Isi berubah untuk kunci yang sudah dipakai. Periksa hasil sebelumnya; jangan buat kiriman pengganti.'},409)
+  if receipt.jawaban:return answer(json.loads(receipt.jawaban))
+  return answer({'tersimpan':False,'pesan':'Kiriman belum dikonfirmasi. Periksa status dengan kunci yang sama.'},503)
+ if await service.ambil_kunci(db,key)is not None:return None # legacy canonical first-weigh comparator before dispatch
+ row=await db.scalar(select(TimbanganJenis).where(TimbanganJenis.kode=='GABAH_BASAH'))
+ if row is None:return None
+ rule=await service.aturan_untuk(db,'GABAH_BASAH')
+ if rule.kode!='GABAH_BASAH' or rule.arah!=logic.MASUK:return None
+ from app.timbangan.routes.pos import _daftar_berat,_karung
+ try:
+  weights=_daftar_berat(form.getlist('berat_kg'))
+  if len(weights)!=1:return None
+  data=service.InputTimbang(kunci=key,arah=logic.MASUK,jenis_kode='GABAH_BASAH',cara_timbang='PARTAI',berat_kg=weights[0],supplier_id=int(party),waktu_operator=berzona(stamp) if stamp else None,perangkat_kode=actor.perangkat_kode,dibuat_offline=request.headers.get('x-timbangan-luring')=='1',muatan=[service.InputMuatan(jenis_kode='GABAH_BASAH',jumlah_karung=_karung(str(form.get('jumlah_karung',''))))])
+ except(service.LayananError,logic.ValidasiError):return None
+ try:
+  if data.berat_kg<=0:raise service.LayananError('Berat timbang harus lebih dari 0 kg.')
+  service._periksa_isian(data)
+  config=await service.setelan.semua(db)
+  if data.waktu_operator and sekarang()-berzona(data.waktu_operator)>timedelta(hours=float(config['jam_mundur_maksimum'])):return None
+  await service.pastikan_waktu_wajar(db,akun=actor,waktu=data.waktu_operator,label='Jam timbang pertama',ip=request.client.host if request.client else None)
+  service._wajib_nopol(logic.MASUK,None,cara='PARTAI');service._wajib_sopir(None,cara='PARTAI')
+  capacity=config['kapasitas_timbangan_kecil_kg']
+  if data.berat_kg>capacity:raise service.LayananError(f'Melebihi kapasitas timbangan kecil ({capacity:g} kg) — periksa lagi angkanya.')
+  service._wajib_pihak(logic.MASUK,punya_id=True,pihak_nama=None,jasa=False)
+  await service._periksa_kontak_kledo(db,data.supplier_id)
+  now=sekarang();t=TimbanganTransaksi(kode='',kunci_kiriman=key,arah=logic.MASUK,jenis_kode='GABAH_BASAH',cara_timbang='PARTAI',aturan_snapshot=json.dumps(rule.__dict__,ensure_ascii=False,default=str),jasa=False,jasa_id=None,pihak_nama=None,kendaraan_id=None,nomor_polisi=None,nama_sopir=None,tara_lain_kg=0,catatan=None,perangkat_kode=actor.perangkat_kode,dibuat_offline=bool(data.dibuat_offline),dikirim_pada=now,timbang1_kg=float(data.berat_kg),timbang1_waktu=data.waktu_operator or now,timbang1_waktu_sistem=now,timbang1_petugas_id=actor.id,dibuat_oleh_id=actor.id,status_tiket='TERBUKA',status_transaksi='AKTIF',terkunci=False,jumlah_revisi=0)
+  service._pasang_pihak(t,logic.MASUK,data.supplier_id,jasa=False);t.tanggal=t.timbang1_waktu.date();t.muatan=service._baris_muatan_baru(SimpleNamespace(muatan=[],arah=logic.MASUK),data.muatan)
+  service._kosongkan_hasil(t)
+  step=TimbanganPenimbangan(urutan=1,berat_kg=float(data.berat_kg),waktu=t.timbang1_waktu,petugas_id=actor.id,catatan=None,kunci_baris=None)
+ except(service.LayananError,logic.ValidasiError)as exc:return answer({'tersimpan':False,'pesan':str(exc)},422)
+ def values(obj,columns):
+  return {c.name:numeric(getattr(obj,c.name),c.type.scale)if isinstance(c.type,Numeric)and getattr(obj,c.name)is not None else serial(getattr(obj,c.name))for c in columns}
+ ticket=values(t,[c for c in TimbanganTransaksi.__table__.columns if c.name not in ('id','kode','created_at','updated_at')]);cargo=[values(m,[c for c in TimbanganMuatan.__table__.columns if c.name not in ('id','transaksi_id')])for m in t.muatan]
+ first=values(step,[c for c in TimbanganPenimbangan.__table__.columns if c.name not in ('id','transaksi_id','waktu_sistem')])
+ import dataclasses
+ audit={'akun_id':actor.id,'akun_nama':actor.nama,'aksi':'SIMPAN_TIMBANG_1','entitas':'transaksi','ringkasan':f'{t.arah} {t.jenis_kode} {t.nomor_polisi or ""} {t.timbang1_kg:.0f} kg'.strip(),'nilai_sesudah':json.dumps({'timbang1_kg':float(t.timbang1_kg),'isian_awal':{'muatan':[dataclasses.asdict(m)for m in data.muatan],'pemilik':{k:getattr(t,k)for k in ('supplier_id','pelanggan_id','jasa','jasa_id')},'tara_lain_kg':data.tara_lain_kg,'catatan':data.catatan}},ensure_ascii=False),'perangkat_kode':t.perangkat_kode,'ip':request.client.host if request.client else None}
+ process={k:serial(v)for k,v in service._nilai_proses_bersama(t,actor.user_id).items()}
+ master=await db.scalar(text('SELECT to_jsonb(p)::text FROM suppliers p WHERE id=:id'),{'id':data.supplier_id});kind=await db.scalar(text('SELECT to_jsonb(j)::text FROM timbangan_jenis j WHERE kode=:kode'),{'kode':'GABAH_BASAH'})
+ plan={'action':'create','queued':True,'actor':actor.id,'role':actor.role,'key':key,'path':request.url.path,'fingerprint':fp,'lock':int.from_bytes(hashlib.blake2b(key.encode(),digest_size=8,person=b'timbang1').digest(),'big',signed=True),'auth':json.loads(await db.scalar(text(AUTH_SQL),{'company':klaim_sesi()['company_id'],'actor':actor.id})),'config':json.loads(await db.scalar(text(CONFIG_SQL))),'supplier':json.loads(master),'kind':json.loads(kind),'ticket':ticket,'cargo':cargo,'step':first,'message':f'Tersimpan sementara. Total {float(ticket["timbang1_kg"]):g} kg.','query':urlencode({'ok':f'Tersimpan sementara. Total {float(ticket["timbang1_kg"]):g} kg.'}),'audit':audit,'process':process,'series':{'prefix':f'MSK-{now:%Y%m%d}-{(actor.perangkat_kode or "P0")[:8].upper()}-','date':now.date().isoformat(),'device':(actor.perangkat_kode or 'P0')[:8].upper(),'timezone':settings.app_timezone}}
+ from app.timbangan.security import butuh_akun
+ fresh=await butuh_akun(request)
+ if fresh.id!=actor.id or fresh.role!=actor.role:return answer({'tersimpan':False,'pesan':'Sesi/hak akses berubah. Periksa sesi sebelum mengirim.'},403)
+ wire=json.dumps(plan,separators=(',',':'),allow_nan=False)
+ if len(wire.encode())>131072:return None
+ await db.rollback()
+ try:
+  response=await rr._KLIEN.post('/api/v1/partai/buat-sementara',json={'payload':wire},headers=proof({'actor':actor.id,'role':actor.role,'digest':hashlib.sha256(wire.encode()).hexdigest()}));result=response.json()
+  if response.status_code==200 and isinstance(result,dict)and result.get('kunci')==key and result.get('tersimpan')is True:return answer(result)
+  if response.status_code in (403,409,422)and isinstance(result,dict):return answer(result,response.status_code)
+ except(httpx.HTTPError,ValueError,TypeError):pass
+ return answer({'kunci':key,'tersimpan':False,'pesan':'Server belum mengonfirmasi penyimpanan. Periksa status/kirim ulang dengan kunci yang sama; jangan membuat kiriman pengganti.'},503)
