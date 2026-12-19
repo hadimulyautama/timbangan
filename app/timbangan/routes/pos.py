@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.timbangan import logic, service, kiriman, klien_produksi, sopir
+from app.timbangan.barang_masuk.write.native_plain import first as native_plain_first, second as native_plain_second
 from app.timbangan import format as fmt
 from app.timbangan.db import get_db, hari_ini, sekarang
 from app.timbangan.models import (
@@ -540,6 +541,7 @@ from app.timbangan.retur_masuk.write.first_outgoing import entry as return_outgo
 @first_incoming_writer
 @bebas_two_first_writer
 @bebas_once_writer
+@native_plain_first
 @kiriman.terima_kiriman
 async def simpan_timbang_pertama(
     jenis_kode: str,
@@ -1046,6 +1048,7 @@ from app.timbangan.timbang_kedua.write.writer import entry as regular_second_wri
 
 @router.post("/tiket/{transaksi_id}")
 @regular_second_writer
+@native_plain_second
 @kiriman.terima_kiriman
 async def simpan_timbang_kedua(
     transaksi_id: int,
