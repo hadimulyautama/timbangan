@@ -36,7 +36,7 @@ migrasi/downgrade skema atau pemulihan data bisnis. Jangan mengaktifkan fallback
 setelah POST ambigu, mengganti kunci, atau membuat tiket pengganti.
 
 Masih Native: semua timbang pertama; Simpan sementara tanpa antrean atau di luar
-dua irisan ini; penyelesaian jasa,
+dua irisan ini; penyelesaian jasa tanpa antrean/di luar irisan,
 Bebas, partai, Pengiriman/Retur/Transfer dan tiket tertaut; koreksi, void,
 tutup paksa, cetak, foto, master/akun/setelan dan integrasi PadiFlow. Kandidat
 ini hanya memindahkan unit tulis reguler di atas, bukan mesin rumus atau seluruh
@@ -81,7 +81,7 @@ rollback cukup kode/flag, tanpa downgrade atau penghapusan data.
 | Reguler DUA_KALI MASUK, Simpan sementara via antrean | Irisan ini; satu tiket, audit/proses/receipt atomik |
 | Reguler DUA_KALI MASUK, Selesai | Sudah #67; regresi diuji setelah Simpan sementara |
 | HTML sementara tanpa antrean | Native; batas kompatibilitas receipt #67 |
-| Barang Masuk Jasa/titipan | Simpan sementara antrean pelanggan tersimpan tanpa pesanan: irisan di bawah; Selesai tetap Native |
+| Barang Masuk Jasa/titipan | Simpan sementara/Selesai antrean pelanggan tersimpan tanpa pesanan: irisan terpisah di bawah |
 | Jasa Timbang Bebas | Native; sesi/perusahaan dan acuan layanan berbeda dari Barang Masuk |
 | Partai, tambah/hapus baris, penyelesaian partai | Native; akumulasi beberapa bacaan/baris, bukan satu bacaan kedua |
 | Pengiriman/Retur/Transfer, tiket tertaut, binding siklus | Native; kontrak bersama tidak disentuh |
@@ -120,7 +120,7 @@ Bacaan kedua, waktu, catatan/muatan sementara, audit `SIMPAN_SEMENTARA`, proses
 milik pelanggan dan receipt disahkan atomik pada tiket yang sama. Tanda titipan,
 pelanggan, jasa, pemasok, bacaan pertama, tara lain dan hasil asli tidak ditukar.
 Hasil resmi dikosongkan dengan helper Native yang sama; tiket tetap terbuka dan
-tidak membuka pemeriksaan. Selesai berikutnya tetap memakai Native. Formulir,
+tidak membuka pemeriksaan. Selesai berikutnya mengikuti irisan terpisah di bawah. Formulir,
 parser, perhitungan, perangkat/offline dan kontrak siklus bersama tidak diubah.
 
 Retry identik mengembalikan receipt yang sama; isi berbeda dengan kunci lama
@@ -145,3 +145,41 @@ reguler. Arsip source/binary #68 lokal berada di `tools/native68` dan
 dua perusahaan, parity Native/Rust, flag/versi campuran, timeout/ACK, stale,
 rollback audit, serta Native/React390/1280 dari Tiket Aktif sampai Riwayat dan
 offline→online. Tidak memerlukan CI penuh, transaksi Beta/produksi atau skema baru.
+
+
+## Selesai Jasa/titipan melalui antrean
+
+Satu perluasan dari #69, dengan cakupan tiket yang sama: MASUK/DUA_KALI,
+TERBUKA/AKTIF, jasa=true, pelanggan tersimpan positif, pemasok kosong,
+pesanan jasa/batch/pengiriman/transfer/binding siklus kosong dan aturan snapshot.
+Mode Selesai jasa hanya menerima transport header antrean; plain/no-JS tetap
+Native supaya receipt dan rollback #69 tidak berubah. Jam mundur khusus Admin
+dan pengecualian guard lama tetap memakai Native sebelum POST.
+
+Mode baru `second_jasa_save_v1`, flag `TERAFLOW_RUST_SIMPAN_KEDUA_JASA` (default1),
+header health `X-TeraFlow-Second-Jasa-Writer`. Mode sementara jasa/reguler dan
+Selesai reguler tetap independen. Rencana Selesai jasa wajib menyebut jasa=true,
+queued=true dan status akhir SELESAI. DAO memeriksa pemilik pada tiket terkunci,
+bukan klaim browser/rencana saja. Plan lama tetap dapat dibaca.
+
+Rumus `logic.hitung`, snapshot aturan, parser, pembulatan NUMERIC, hasil kontrol
+serta pembukaan pemeriksaan tetap kanonis. Finalisasi menulis bacaan kedua,
+hasil akhir, tiket SELESAI, audit, pemeriksaan bila wajib, proses milik pelanggan
+dan receipt dalam satu transaksi. Pelanggan/jasa/pemasok, bacaan pertama dan
+tara lain tidak ditukar. Tidak menyentuh kontrak siklus bersama atau stok.
+
+Retry identik, termasuk ACK hilang setelah commit, memutar ulang receipt tanpa
+audit, pemeriksaan atau tiket tambahan. Isi berbeda dengan kunci lama ditolak;
+permintaan bersamaan berbeda kunci tidak menyelesaikan dua kali. Tidak ada fallback
+writer setelah POST ambigu. Flag0 serta source/binary exact #69 membaca receipt
+baru dan Detail yang sama. Sidecar #69 memilih Native sebelum POST untuk mode
+baru, sambil mempertahankan sementara jasa Rust. Skema0052 tidak diturunkan.
+
+Gate delta `UJI_SAVE_ENTRY=jasa_finish_entry.py` memakai bootstrap/cleanup milik
+runner yang sama. `SAVE_PHASE=cutover` hanya menguji cutover: source+binary #69
+serta bundle teruji membuka formulir dan mengantrekan Selesai offline; server
+fixture berganti ke kandidat pada origin sama, lalu tab/dokumen lama mengirim
+kunci sama tanpa reload. Assertion elemen React mencegah salah label fallback;
+receipt dikonfirmasi Rust, audit finalisasi dan tiket Riwayat masing-masing satu.
+Source/binary lama berada di `tools/native69` dan `tools/release69-reader` lokal,
+di luar publikasi. UI, perangkat/offline, rumus, izin dan skema tidak diubah.
