@@ -1,4 +1,4 @@
-"""Queued regular incoming first weigh, with stored supplier/vehicle/canonical driver.
+"""Queued regular incoming first weigh, with stored supplier/canonical driver and canonical vehicle.
 
 One independent insert unit; never call Native after an ambiguous Rust POST.
 """
@@ -90,7 +90,12 @@ async def attempt(kw):
  try:plate=service._format_nopol(str(form.get('nomor_polisi','')).strip())
  except service.LayananError:return None
  vehicle=await db.scalar(select(TimbanganKendaraan).where(TimbanganKendaraan.nomor_polisi==plate))
- if vehicle is None:return None
+ new_vehicle=None
+ if plate and vehicle is None:
+  from app.timbangan.barang_masuk.write.new_vehicle import supported as new_vehicle_supported
+  if not new_vehicle_supported(kind,plate):return None
+  new_vehicle={'nomor_polisi':plate}
+ if not plate:return None
  rule=await service.aturan_untuk(db,kind)
  if rule.kode!=kind or rule.arah!=logic.MASUK:return None
  from app.timbangan.routes.pos import _angka,_karung,_waktu_operator
@@ -108,7 +113,7 @@ async def attempt(kw):
   service._wajib_pihak(logic.MASUK,punya_id=True,pihak_nama=None,jasa=False)
   await service._periksa_kontak_kledo(db,data.supplier_id)
   service.periksa_muatan(data.muatan)
-  now=sekarang();t=TimbanganTransaksi(kode='',kunci_kiriman=key,arah=logic.MASUK,jenis_kode=kind,cara_timbang='DUA_KALI',aturan_snapshot=json.dumps(rule.__dict__,ensure_ascii=False,default=str),jasa=False,jasa_id=None,pihak_nama=None,kendaraan_id=vehicle.id,nomor_polisi=plate,nama_sopir=driver_name,tara_lain_kg=float(data.tara_lain_kg or 0),catatan=data.catatan,perangkat_kode=actor.perangkat_kode,dibuat_offline=bool(data.dibuat_offline),dikirim_pada=now,timbang1_kg=float(data.berat_kg),timbang1_waktu=data.waktu_operator or now,timbang1_waktu_sistem=now,timbang1_petugas_id=actor.id,dibuat_oleh_id=actor.id,status_tiket='TERBUKA',status_transaksi='AKTIF',terkunci=False,jumlah_revisi=0)
+  now=sekarang();t=TimbanganTransaksi(kode='',kunci_kiriman=key,arah=logic.MASUK,jenis_kode=kind,cara_timbang='DUA_KALI',aturan_snapshot=json.dumps(rule.__dict__,ensure_ascii=False,default=str),jasa=False,jasa_id=None,pihak_nama=None,kendaraan_id=vehicle.id if vehicle else None,nomor_polisi=plate,nama_sopir=driver_name,tara_lain_kg=float(data.tara_lain_kg or 0),catatan=data.catatan,perangkat_kode=actor.perangkat_kode,dibuat_offline=bool(data.dibuat_offline),dikirim_pada=now,timbang1_kg=float(data.berat_kg),timbang1_waktu=data.waktu_operator or now,timbang1_waktu_sistem=now,timbang1_petugas_id=actor.id,dibuat_oleh_id=actor.id,status_tiket='TERBUKA',status_transaksi='AKTIF',terkunci=False,jumlah_revisi=0)
   service._pasang_pihak(t,logic.MASUK,data.supplier_id,jasa=False);t.tanggal=t.timbang1_waktu.date();t.muatan=service._baris_muatan_baru(SimpleNamespace(muatan=[],arah=logic.MASUK),data.muatan)
   service._kosongkan_hasil(t)
  except(service.LayananError,logic.ValidasiError)as exc:return answer({'tersimpan':False,'pesan':str(exc)},422)
@@ -119,10 +124,11 @@ async def attempt(kw):
  audit={'akun_id':actor.id,'akun_nama':actor.nama,'aksi':'SIMPAN_TIMBANG_1','entitas':'transaksi','ringkasan':f'{t.arah} {t.jenis_kode} {t.nomor_polisi or ""} {t.timbang1_kg:.0f} kg'.strip(),'nilai_sesudah':json.dumps({'timbang1_kg':float(t.timbang1_kg),'isian_awal':{'muatan':[dataclasses.asdict(m)for m in data.muatan],'pemilik':{k:getattr(t,k)for k in ('supplier_id','pelanggan_id','jasa','jasa_id')},'tara_lain_kg':data.tara_lain_kg,'catatan':data.catatan}},ensure_ascii=False),'perangkat_kode':t.perangkat_kode,'ip':request.client.host if request.client else None}
  process={k:serial(v)for k,v in service._nilai_proses_bersama(t,actor.user_id).items()}
  master=await db.scalar(text('SELECT to_jsonb(p)::text FROM suppliers p WHERE id=:id'),{'id':data.supplier_id});kind_snapshot=await db.scalar(text('SELECT to_jsonb(j)::text FROM timbangan_jenis j WHERE kode=:kode'),{'kode':kind})
- plan={'action':'first','queued':True,'actor':actor.id,'role':actor.role,'key':key,'path':request.url.path,'fingerprint':fp,'lock':int.from_bytes(hashlib.blake2b(key.encode(),digest_size=8,person=b'timbang1').digest(),'big',signed=True),'auth':json.loads(await db.scalar(text(AUTH_SQL),{'company':klaim_sesi()['company_id'],'actor':actor.id})),'config':json.loads(await db.scalar(text(CONFIG_SQL))),'supplier':json.loads(master), 'vehicle':json.loads(await db.scalar(text('SELECT to_jsonb(v)::text FROM timbangan_kendaraan v WHERE id=:id'),{'id':vehicle.id})), 'catalog':json.loads(await db.scalar(text(CATALOG_SQL)))if kind=='BROKEN_MASUK'or external else None,'kind':json.loads(kind_snapshot)if kind_snapshot else None,'driver':json.loads(await db.scalar(text('SELECT to_jsonb(s)::text FROM timbangan_sopir s WHERE id=:id'),{'id':driver.id})),'driver_aliases':[],'ticket':ticket,'cargo':cargo,'audit':audit,'process':process,'series':{'prefix':f'MSK-{now:%Y%m%d}-{(actor.perangkat_kode or "P0")[:8].upper()}-','date':now.date().isoformat(),'device':(actor.perangkat_kode or 'P0')[:8].upper(),'timezone':settings.app_timezone}}
+ plan={'action':'first','queued':True,'actor':actor.id,'role':actor.role,'key':key,'path':request.url.path,'fingerprint':fp,'lock':int.from_bytes(hashlib.blake2b(key.encode(),digest_size=8,person=b'timbang1').digest(),'big',signed=True),'auth':json.loads(await db.scalar(text(AUTH_SQL),{'company':klaim_sesi()['company_id'],'actor':actor.id})),'config':json.loads(await db.scalar(text(CONFIG_SQL))),'supplier':json.loads(master), 'vehicle':json.loads(await db.scalar(text('SELECT to_jsonb(v)::text FROM timbangan_kendaraan v WHERE id=:id'),{'id':vehicle.id}))if vehicle else None, 'catalog':json.loads(await db.scalar(text(CATALOG_SQL)))if kind=='BROKEN_MASUK'or external else None,'kind':json.loads(kind_snapshot)if kind_snapshot else None,'driver':json.loads(await db.scalar(text('SELECT to_jsonb(s)::text FROM timbangan_sopir s WHERE id=:id'),{'id':driver.id})),'driver_aliases':[],'ticket':ticket,'cargo':cargo,'audit':audit,'process':process,'series':{'prefix':f'MSK-{now:%Y%m%d}-{(actor.perangkat_kode or "P0")[:8].upper()}-','date':now.date().isoformat(),'device':(actor.perangkat_kode or 'P0')[:8].upper(),'timezone':settings.app_timezone}}
  from app.timbangan.security import butuh_akun
  fresh=await butuh_akun(request)
  if fresh.id!=actor.id or fresh.role!=actor.role:return answer({'tersimpan':False,'pesan':'Sesi/hak akses berubah. Periksa sesi sebelum mengirim.'},403)
+ if new_vehicle is not None:plan['new_vehicle']=new_vehicle
  wire=json.dumps(plan,separators=(',',':'),allow_nan=False)
  if len(wire.encode())>131072:return None
  await db.rollback()
