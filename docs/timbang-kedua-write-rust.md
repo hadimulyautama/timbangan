@@ -37,7 +37,7 @@ setelah POST ambigu, mengganti kunci, atau membuat tiket pengganti.
 
 Masih Native: semua timbang pertama; Simpan sementara tanpa antrean atau di luar
 cakupan di bawah; penyelesaian jasa tanpa antrean/di luar irisan,
-Selesai Bebas dan Bebas di luar irisan baru, partai, Pengiriman/Retur/Transfer dan tiket tertaut; koreksi, void,
+Bebas di luar irisan antrean di bawah, partai, Pengiriman/Retur/Transfer dan tiket tertaut; koreksi, void,
 tutup paksa, cetak, foto, master/akun/setelan dan integrasi PadiFlow. Kandidat
 ini hanya memindahkan unit tulis reguler di atas, bukan mesin rumus atau seluruh
 backend. Pemanggilan langsung layanan internal di luar entry HTTP tersebut
@@ -82,7 +82,7 @@ rollback cukup kode/flag, tanpa downgrade atau penghapusan data.
 | Reguler DUA_KALI MASUK, Selesai | Sudah #67; regresi diuji setelah Simpan sementara |
 | HTML sementara tanpa antrean | Native; batas kompatibilitas receipt #67 |
 | Barang Masuk Jasa/titipan | Simpan sementara/Selesai antrean pelanggan tersimpan tanpa pesanan: irisan terpisah di bawah |
-| Jasa Timbang Bebas | Simpan sementara BEBAS antrean dengan snapshot asli manual/tanpa acuan; Selesai dan varian lain Native |
+| Jasa Timbang Bebas | Sementara (#71) dan Selesai (irisan berikutnya) BEBAS antrean dengan snapshot asli manual/tanpa acuan; varian lain Native |
 | Partai, tambah/hapus baris, penyelesaian partai | Native; akumulasi beberapa bacaan/baris, bukan satu bacaan kedua |
 | Pengiriman/Retur/Transfer, tiket tertaut, binding siklus | Native; kontrak bersama tidak disentuh |
 | Pertama, koreksi/void/tutup paksa/cetak/master/akun/integrasi | Native; di luar irisan |
@@ -225,3 +225,36 @@ server fixture berganti pada origin yang sama dan dokumen/tab lama mengirim key
 sama tanpa refresh; tiket tetap terbuka dan referensi historis tidak hilang.
 Source/binary fixture lokal `tools/native70`/`tools/release70-reader` tidak
 termasuk publikasi. Runner menghapus hanya database UUID milik fixture.
+
+
+## Selesai Jasa Timbang Bebas melalui antrean
+
+Dari base #71, mode `second_bebas_save_v1` dan flag independen
+`TERAFLOW_RUST_SIMPAN_KEDUA_BEBAS` (default1) menambahkan hanya Selesai
+BEBAS/DUA_KALI melalui antrean. Health menyediakan
+`X-TeraFlow-Second-Bebas-Writer`. Scope pelanggan/pihak historis, snapshot tara
+MANUAL/tanpa acuan/ambang, tiket terbuka aktif tanpa batch/pengiriman/transfer
+atau binding sama dengan irisan sementara. Sementara #71 tetap didukung.
+
+SEKALI sudah difinalisasi oleh penulis timbang pertama Native dan tidak masuk
+mode ini; PARTAI, tanpa antrean, snapshot/jenis kustom atau tiket tertaut tetap
+Native. Rust juga menolak plan BEBAS pada tiket SEKALI atau tiket reguler.
+Tidak ada perubahan pada UI, alat, antrean perangkat, rumus, SQL unit tulis,
+skema maupun kontrak siklus bersama.
+
+Selesai menjalankan helper kanonis sebelum unit tulis atomik: hasil resmi,
+status selesai, indeks proses, satu audit final dan receipt pada tiket yang
+sama. Acuan dokumen historis dan baris muatan lain tetap utuh; tidak menjadi
+acuan kontrol baru. Retry identik/ACK hilang membaca receipt yang sama. Dua
+kunci bersamaan tidak boleh menghasilkan audit final kedua. Pembanding Native
+tiket selesai tetap menangani kiriman legacy baru tanpa mengubah hasil lama.
+Tidak ada fallback setelah POST ambigu.
+
+Flag0 atau sidecar #71 memilih Native sebelum kirim; source/binary lokal exact
+#71 dipakai untuk kontrol replay receipt dan cutover tab lama. Skema0052 tetap
+dipertahankan. Bukti rollback lokal bukan deployment rollback produksi.
+Delta runner `UJI_SAVE_ENTRY=bebas_finish_entry.py` memeriksa finalisasi,
+paritas hasil/tara historis, scope, once-weigh boundary, retry/paralel/ACK,
+rollback, UI Native/React390/1280, no-JS Native, serta antrean Selesai dari
+React exact#71 pada origin/tab sama setelah server fixture diperbarui.
+`SAVE_PHASE=boundaries` hanya kontrol penerima tambahan.

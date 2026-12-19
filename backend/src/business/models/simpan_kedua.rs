@@ -1,12 +1,17 @@
 use serde_json::Value;
 #[derive(Clone,Copy,Debug,PartialEq)]
-pub(crate) enum Operation { Finish, Draft, DraftJasa, FinishJasa, DraftBebas }
+pub(crate) enum Operation { Finish, Draft, DraftJasa, FinishJasa, DraftBebas, FinishBebas }
 impl Operation {
     // Missing action is exactly the #67 finish-only wire contract.
     pub(crate) fn parse(plan:&Value)->Option<Self>{
         let action=match plan.get("action") { None=>"selesai",Some(v)=>v.as_str()? };
         if plan["bebas"]==true {
-            return (action=="sementara" && plan["jasa"]!=true && plan["queued"]==true && plan["updates"]["status_tiket"]=="TERBUKA" && plan["inspection"]==false).then_some(Self::DraftBebas)
+            if plan["jasa"]==true || plan["queued"]!=true || plan["inspection"]!=false{return None}
+            return match action {
+                "sementara" if plan["updates"]["status_tiket"]=="TERBUKA"=>Some(Self::DraftBebas),
+                "selesai" if plan["updates"]["status_tiket"]=="SELESAI"=>Some(Self::FinishBebas),
+                _=>None,
+            }
         }
         match action {
             "selesai" if plan["updates"]["status_tiket"]=="SELESAI" && (plan["jasa"]!=true || plan["queued"]==true)=>Some(if plan["jasa"]==true{Self::FinishJasa}else{Self::Finish}),
@@ -14,7 +19,7 @@ impl Operation {
             _=>None,
         }
     }
-    pub(crate) fn flag(self)->&'static str {match self{Self::Finish=>"TERAFLOW_RUST_SIMPAN_KEDUA",Self::Draft=>"TERAFLOW_RUST_SIMPAN_SEMENTARA",Self::DraftJasa=>"TERAFLOW_RUST_SIMPAN_SEMENTARA_JASA",Self::FinishJasa=>"TERAFLOW_RUST_SIMPAN_KEDUA_JASA",Self::DraftBebas=>"TERAFLOW_RUST_SIMPAN_SEMENTARA_BEBAS"}}
+    pub(crate) fn flag(self)->&'static str {match self{Self::Finish=>"TERAFLOW_RUST_SIMPAN_KEDUA",Self::Draft=>"TERAFLOW_RUST_SIMPAN_SEMENTARA",Self::DraftJasa=>"TERAFLOW_RUST_SIMPAN_SEMENTARA_JASA",Self::FinishJasa=>"TERAFLOW_RUST_SIMPAN_KEDUA_JASA",Self::DraftBebas=>"TERAFLOW_RUST_SIMPAN_SEMENTARA_BEBAS",Self::FinishBebas=>"TERAFLOW_RUST_SIMPAN_KEDUA_BEBAS"}}
 }
 #[cfg(test)] mod tests {
  use super::*;use serde_json::json;
@@ -27,6 +32,8 @@ impl Operation {
   assert_eq!(Operation::parse(&json!({"action":"selesai","jasa":true,"queued":true,"updates":{"status_tiket":"SELESAI"}})),Some(Operation::FinishJasa));
   let mut bebas=p.clone();bebas["bebas"]=json!(true);assert_eq!(Operation::parse(&bebas),Some(Operation::DraftBebas));
   bebas["action"]=json!("selesai");assert_eq!(Operation::parse(&bebas),None);
+  bebas["updates"]["status_tiket"]=json!("SELESAI");assert_eq!(Operation::parse(&bebas),Some(Operation::FinishBebas));
+  for (key,value)in [("queued",json!(false)),("inspection",json!(true)),("jasa",json!(true))]{let mut q=bebas.clone();q[key]=value;assert_eq!(Operation::parse(&q),None);}
   for (key,value)in [("queued",json!(false)),("inspection",json!(true)),("action",json!("lain"))]{let mut q=p.clone();q[key]=value;assert_eq!(Operation::parse(&q),None);}
   assert_eq!(Operation::parse(&json!({"action":"sementara","queued":true,"inspection":false,"updates":{"status_tiket":"SELESAI"}})),None);
  }
