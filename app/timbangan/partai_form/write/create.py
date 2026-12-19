@@ -2,7 +2,7 @@
 
 One independent insert unit; never call Native after an ambiguous Rust POST.
 """
-import base64,hashlib,hmac,json,os,time
+import base64,hashlib,hmac,json,os,time,math
 from datetime import timedelta
 from functools import wraps
 from inspect import signature
@@ -27,6 +27,8 @@ def variants_available():
  return runtime_available() and os.getenv('TERAFLOW_RUST_PARTAI_BUAT_VARIAN','1')=='1' and rr._KEMAMPUAN.get('partai_create_regular_v2') is True
 def multi_available():
  return runtime_available() and os.getenv('TERAFLOW_RUST_PARTAI_BUAT_MULTI','1')=='1' and rr._KEMAMPUAN.get('partai_create_multi_v1') is True
+def direct_finish_available():
+ return runtime_available() and os.getenv('TERAFLOW_RUST_PARTAI_BUAT_SELESAI','1')=='1' and rr._KEMAMPUAN.get('partai_create_finish_v1') is True
 def proof(params):
  p={**klaim_sesi(),'actor':params['actor'],'role':params['role'],'exp':int(time.time())+2,'path':PATH,'contract':1,'params':params};raw=base64.urlsafe_b64encode(json.dumps(p,separators=(',',':')).encode()).decode().rstrip('=');sig=base64.urlsafe_b64encode(hmac.new(rr._KUNCI,raw.encode(),hashlib.sha256).digest()).decode().rstrip('=');return {'x-riwayat-proof':raw,'x-riwayat-signature':sig}
 def entry(function):
@@ -43,7 +45,8 @@ async def attempt(kw):
  request,db,actor=kw['request'],kw['db'],kw['akun'];form=await request.form()
  kind=str(kw['jenis_kode'])
  if kind not in ('GABAH_BASAH',*VARIANTS) or (kind in VARIANTS and not variants_available()):return None
- if request.url.path!=f'/timbangan/partai/{kind}/baru' or form.get('aksi','sementara')!='sementara' or not request.headers.get(kiriman.HEADER):return None
+ action=form.get('aksi','sementara');finish=action=='selesai'
+ if request.url.path!=f'/timbangan/partai/{kind}/baru' or action not in ('sementara','selesai') or (finish and not direct_finish_available()) or not request.headers.get(kiriman.HEADER):return None
  count=sum(bool(str(v).strip()) for v in form.getlist('berat_kg'))
  if count<1 or (count>1 and not multi_available()) or str(form.get('pihak_nama','')).strip() or str(form.get('kode','')).strip():return None
  if actor.perangkat_kode and(not actor.perangkat_kode.isascii()or not all(c.isalnum()or c in '_-'for c in actor.perangkat_kode)):return None
@@ -55,6 +58,7 @@ async def attempt(kw):
  def answer(data,status=200):
   response=JSONResponse(data,status_code=status);response.headers['X-TeraFlow-Partai-Create-Writer']='laravel-rust';response.headers['Cache-Control']='no-store'
   if count>1:response.headers['X-TeraFlow-Partai-Multi-Writer']='laravel-rust'
+  if finish:response.headers['X-TeraFlow-Partai-Direct-Finish-Writer']='laravel-rust'
   return response
  if request.headers.get(kiriman.HEADER)!=key:return answer({'tersimpan':False,'pesan':'Kunci formulir dan kiriman berbeda.'},409)
  if request.headers.get('x-timbangan-akun')!=str(actor.id):return answer({'tersimpan':False,'pesan':'Akun kiriman berbeda. Masuk kembali dengan akun pembuatnya.'},403)
@@ -85,6 +89,7 @@ async def attempt(kw):
   data=service.InputTimbang(kunci=key,arah=logic.MASUK,jenis_kode=kind,cara_timbang='PARTAI',berat_kg=weights[0],supplier_id=int(party),waktu_operator=berzona(stamp) if stamp else None,perangkat_kode=actor.perangkat_kode,dibuat_offline=request.headers.get('x-timbangan-luring')=='1',muatan=[service.InputMuatan(jenis_kode=kind,jumlah_karung=_karung(str(form.get('jumlah_karung',''))))])
  except(service.LayananError,logic.ValidasiError):return None
  try:
+  if finish:service.periksa_jumlah_karung(data.muatan,wajib=True)
   if data.berat_kg<=0:raise service.LayananError('Berat timbang harus lebih dari 0 kg.')
   service._periksa_isian(data)
   config=await service.setelan.semua(db)
@@ -124,6 +129,22 @@ async def attempt(kw):
   append_process={k:serial(v)for k,v in service._nilai_proses_bersama(t,actor.user_id).items()}
   total=numeric(t.timbang1_kg,3);message=f'Tersimpan sementara. Total {float(total):g} kg.'
   plan.update(multi=True,extra_steps=more,total=total,append_audit=append_audit,append_process=append_process,message=message,query=urlencode({'ok':message}))
+ if finish:
+  # Native close refreshes all persisted NUMERIC readings after the first/grouped append flush.
+  if len(weights)==1:t.penimbangan=[TimbanganPenimbangan(urutan=1,berat_kg=float(first['berat_kg']),waktu=step.waktu,petugas_id=actor.id)]
+  for reading in t.penimbangan:reading.berat_kg=float(numeric(reading.berat_kg,3))
+  load=service.muatan_partai_dengan_karung(t,data.muatan[0].jumlah_karung);rule=service.aturan_dari_snapshot(t)
+  try:
+   service.periksa_jumlah_karung(load,wajib=True);service.periksa_muatan(load);t.muatan=service._baris_muatan_baru(t,load)
+   service._jumlahkan_partai(t);t.berat_bermuatan_kg=t.timbang1_kg;t.berat_kosong_kg=None
+   service._terapkan_hasil(t,logic.hitung(aturan=rule,berat_bermuatan_kg=t.timbang1_kg,berat_kosong_kg=None,muatan=service._baris_logic(t.muatan),tara_lain_kg=t.tara_lain_kg,kapasitas_kg=math.inf))
+  except(service.LayananError,logic.ValidasiError)as exc:return answer({'tersimpan':False,'pesan':str(exc)},422)
+  final_now=sekarang();t.timbang2_kg=None;t.timbang2_waktu=data.waktu_operator or final_now;t.timbang2_waktu_sistem=final_now;t.timbang2_petugas_id=actor.id;t.status_tiket='SELESAI';t.tanggal=t.timbang2_waktu.date()
+  columns=['timbang1_kg','berat_bermuatan_kg','berat_kosong_kg','netto_timbangan_kg','jumlah_karung','total_tara_kg','berat_barang_kg','berat_acuan_kg','selisih_kg','selisih_persen','batas_bawah_kg','batas_atas_kg','status_kontrol','keterangan','timbang2_kg','timbang2_waktu','timbang2_waktu_sistem','timbang2_petugas_id','status_tiket','tanggal']
+  updates=values(t,[TimbanganTransaksi.__table__.columns[k]for k in columns]);final_cargo=[values(m,[c for c in TimbanganMuatan.__table__.columns if c.name not in ('id','transaksi_id')])for m in t.muatan]
+  final_audit={**audit,'aksi':'SELESAI_PARTAI','ringkasan':f'{len(t.penimbangan)} kali timbang → {t.timbang1_kg:g} kg','nilai_sesudah':json.dumps({'total_kg':float(t.timbang1_kg),'jumlah_baris':len(t.penimbangan)},ensure_ascii=False)}
+  final_process={k:serial(v)for k,v in service._nilai_proses_bersama(t,actor.user_id).items()};message='Timbangan selesai.'
+  plan.update(finish=True,final_updates=updates,final_cargo=final_cargo,final_audit=final_audit,final_process=final_process,message=message,query=urlencode({'ok':message}))
  from app.timbangan.security import butuh_akun
  fresh=await butuh_akun(request)
  if fresh.id!=actor.id or fresh.role!=actor.role:return answer({'tersimpan':False,'pesan':'Sesi/hak akses berubah. Periksa sesi sebelum mengirim.'},403)

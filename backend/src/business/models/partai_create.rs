@@ -1,13 +1,17 @@
 use serde_json::Value;
 pub(crate) fn valid(p:&Value)->bool{
  let t=&p["ticket"];let kind=t["jenis_kode"].as_str().unwrap_or("");let rule:Value=serde_json::from_str(t["aturan_snapshot"].as_str().unwrap_or("")).unwrap_or(Value::Null);
- p["action"]=="create" && p["queued"]==true && ["GABAH_BASAH","GABAH_KERING","BERAS_PK","BROKEN_MASUK","BERAS_MASUK"].contains(&kind) && p["path"]==format!("/timbangan/partai/{kind}/baru") && t["kunci_kiriman"]==p["key"] && t["arah"]=="MASUK" && t["jenis_kode"]==kind && t["cara_timbang"]=="PARTAI" && t["status_tiket"]=="TERBUKA" && t["status_transaksi"]=="AKTIF" && t["jasa"]==false && t["supplier_id"].as_i64().is_some_and(|i|i>0&&i<=i32::MAX.into()) && ["pelanggan_id","jasa_id","pengiriman_pk_id","pengiriman_snapshot","lintasan_transfer","purchase_batch_id","pk_purchase_batch_id","nomor_polisi","kendaraan_id","nama_sopir","pihak_nama","timbang2_kg","timbang2_waktu","timbang2_petugas_id"].iter().all(|k|t[*k].is_null()) && rule["kode"]==kind && rule["arah"]=="MASUK" && p["cargo"].as_array().is_some_and(|a|a.len()==1&&a[0]["jenis_kode"]==kind) && p["step"]["urutan"]==1 && p["step"]["kunci_baris"].is_null() && p["step"]["petugas_id"]==p["actor"] && p["audit"]["aksi"]=="SIMPAN_TIMBANG_1" && multi_valid(p)
+ p["action"]=="create" && p["queued"]==true && ["GABAH_BASAH","GABAH_KERING","BERAS_PK","BROKEN_MASUK","BERAS_MASUK"].contains(&kind) && p["path"]==format!("/timbangan/partai/{kind}/baru") && t["kunci_kiriman"]==p["key"] && t["arah"]=="MASUK" && t["jenis_kode"]==kind && t["cara_timbang"]=="PARTAI" && t["status_tiket"]=="TERBUKA" && t["status_transaksi"]=="AKTIF" && t["jasa"]==false && t["supplier_id"].as_i64().is_some_and(|i|i>0&&i<=i32::MAX.into()) && ["pelanggan_id","jasa_id","pengiriman_pk_id","pengiriman_snapshot","lintasan_transfer","purchase_batch_id","pk_purchase_batch_id","nomor_polisi","kendaraan_id","nama_sopir","pihak_nama","timbang2_kg","timbang2_waktu","timbang2_petugas_id"].iter().all(|k|t[*k].is_null()) && rule["kode"]==kind && rule["arah"]=="MASUK" && p["cargo"].as_array().is_some_and(|a|a.len()==1&&a[0]["jenis_kode"]==kind) && p["step"]["urutan"]==1 && p["step"]["kunci_baris"].is_null() && p["step"]["petugas_id"]==p["actor"] && p["audit"]["aksi"]=="SIMPAN_TIMBANG_1" && multi_valid(p) && finish_valid(p)
 }
 fn multi_valid(p:&Value)->bool{
  match p.get("extra_steps"){
  None=>p.get("multi").is_none(),
  Some(rows)=>p["multi"]==true && rows.as_array().is_some_and(|a|!a.is_empty() && a.iter().enumerate().all(|(i,r)|r["urutan"]==i+2 && r["petugas_id"]==p["actor"] && r["kunci_baris"]==format!("{}#{i}",p["key"].as_str().unwrap_or("")))) && p["append_audit"]["aksi"]=="TAMBAH_PENIMBANGAN" && p["append_audit"]["akun_id"]==p["actor"] && p["total"].as_str().and_then(|s|s.parse::<f64>().ok()).is_some_and(|n|n.is_finite()&&n>=0.0)
  }
+}
+fn finish_valid(p:&Value)->bool{
+ if p.get("finish").is_none(){return true}
+ p["finish"]==true && p["final_updates"]["status_tiket"]=="SELESAI" && p["final_updates"]["timbang2_kg"].is_null() && p["final_updates"]["timbang2_petugas_id"]==p["actor"] && p["final_updates"]["timbang2_waktu"].is_string() && p["final_audit"]["aksi"]=="SELESAI_PARTAI" && p["final_audit"]["akun_id"]==p["actor"] && p["final_cargo"].as_array().is_some_and(|a|a.len()==1&&a[0]["jenis_kode"]==p["ticket"]["jenis_kode"])
 }
 #[cfg(test)]mod tests{use super::*;use serde_json::json;#[test]fn reject_nonqueued_and_other_actions(){assert!(!valid(&json!({"action":"finish","queued":true})));assert!(!valid(&json!({"action":"create","queued":false})));}}
 
@@ -28,3 +32,5 @@ fn multi_valid(p:&Value)->bool{
 }}
 
 #[cfg(test)]mod multi_tests{use super::*;use serde_json::json;#[test]fn multi_requires_ordered_rows_same_actor_and_intent(){let mut p=json!({"multi":true,"key":"k","actor":101,"extra_steps":[{"urutan":2,"petugas_id":101,"kunci_baris":"k#0"},{"urutan":3,"petugas_id":101,"kunci_baris":"k#1"}],"append_audit":{"aksi":"TAMBAH_PENIMBANGAN","akun_id":101},"total":"9.000"});assert!(multi_valid(&p));p["extra_steps"][1]["kunci_baris"]=json!("k#0");assert!(!multi_valid(&p));p["extra_steps"]=json!([]);assert!(!multi_valid(&p));assert!(!multi_valid(&json!({"multi":true})));assert!(multi_valid(&json!({})));}}
+
+#[cfg(test)]mod finish_tests{use super::*;use serde_json::json;#[test]fn finish_requires_final_actor_status_audit_and_cargo(){let mut p=json!({"finish":true,"actor":101,"ticket":{"jenis_kode":"BERAS_PK"},"final_updates":{"status_tiket":"SELESAI","timbang2_petugas_id":101,"timbang2_waktu":"2026-12-19T01:00:00+07:00"},"final_audit":{"aksi":"SELESAI_PARTAI","akun_id":101},"final_cargo":[{"jenis_kode":"BERAS_PK"}]});assert!(finish_valid(&p));p["final_updates"]["timbang2_petugas_id"]=json!(102);assert!(!finish_valid(&p));assert!(!finish_valid(&json!({"finish":true})));assert!(finish_valid(&json!({})));}}
