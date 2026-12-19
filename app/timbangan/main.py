@@ -94,6 +94,7 @@ async def health(response: Response = None) -> dict:
         response.headers['X-TeraFlow-Second-Draft-Writer']='laravel-rust-ready' if runtime_available('sementara') else 'native'
         response.headers['X-TeraFlow-Second-Jasa-Draft-Writer']='laravel-rust-ready' if runtime_available('sementara',jasa=True) else 'native'
         response.headers['X-TeraFlow-Second-Jasa-Writer']='laravel-rust-ready' if runtime_available('selesai',jasa=True) else 'native'
+        response.headers['X-TeraFlow-Second-Bebas-Draft-Writer']='laravel-rust-ready' if runtime_available('sementara',bebas=True) else 'native'
     from app.timbangan.skema import keadaan
 
     from app.timbangan.identitas_build import identitas

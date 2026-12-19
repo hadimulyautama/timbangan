@@ -56,3 +56,16 @@ def test_jasa_finish_gate_is_independent(monkeypatch,cap,flag,expected):
     monkeypatch.setattr(writer.rr,'_KEMAMPUAN',{'second_jasa_draft_v1':True,'second_jasa_save_v1':cap})
     assert writer.runtime_available('selesai',jasa=True)is expected
     assert writer.runtime_available('sementara',jasa=True)is True
+
+@pytest.mark.parametrize('cap,flag,expected',[(False,'1',False),(True,'0',False),(True,'1',True)])
+def test_bebas_draft_gate_is_independent(monkeypatch,cap,flag,expected):
+    monkeypatch.setenv('TERAFLOW_RUST_SIMPAN_SEMENTARA_BEBAS',flag)
+    monkeypatch.setattr(writer,'klaim_sesi',lambda:{'company_id':41,'ruang_id':'synthetic'})
+    monkeypatch.setattr(writer.rr,'_aktif',lambda:True)
+    monkeypatch.setattr(writer.rr,'_KLIEN',object())
+    monkeypatch.setattr(writer.rr,'_KUNCI',b'synthetic')
+    monkeypatch.setattr(writer.rr,'_PROSES',SimpleNamespace(returncode=None))
+    monkeypatch.setattr(writer.rr,'_KEMAMPUAN',{'second_bebas_draft_v1':cap})
+    assert writer.runtime_available('sementara',bebas=True)is expected
+    assert writer.runtime_available('selesai',bebas=True)is False
+    assert writer.runtime_available('sementara',bebas=True,jasa=True)is False

@@ -35,7 +35,10 @@ pub(crate) async fn unit(p:&Value,claims:&Value,operation:crate::business::model
   crate::business::models::simpan_kedua::Operation::DraftJasa|crate::business::models::simpan_kedua::Operation::FinishJasa=>ticket["jasa"]==true&&ticket["supplier_id"].is_null()&&ticket["pelanggan_id"].as_i64().is_some_and(|id|id>0),
   _=>ticket["jasa"]==false&&ticket["pelanggan_id"].is_null(),
  };
- let scoped=ticket["arah"]=="MASUK"&&ticket["cara_timbang"]=="DUA_KALI"&&owner&&["jasa_id","pengiriman_pk_id","pengiriman_snapshot","lintasan_transfer","purchase_batch_id","pk_purchase_batch_id"].iter().all(|k|ticket[*k].is_null());
+ let free=operation==crate::business::models::simpan_kedua::Operation::DraftBebas;
+ let rule:Value=if free{serde_json::from_str(ticket["aturan_snapshot"].as_str().unwrap_or("")).unwrap_or(Value::Null)}else{Value::Null};
+ let free_scope=ticket["arah"]=="BEBAS"&&ticket["jenis_kode"]=="BEBAS"&&ticket["jasa"]==false&&ticket["supplier_id"].is_null()&&(ticket["pelanggan_id"].is_null()||ticket["pelanggan_id"].as_i64().is_some_and(|id|id>0))&&rule["kode"]=="BEBAS"&&rule["arah"]=="BEBAS"&&rule["sumber_tara"]=="MANUAL"&&rule["acuan"]=="TIDAK_ADA"&&rule["ambang_jenis"]=="TIDAK_ADA";
+ let scoped=(if free{free_scope}else{ticket["arah"]=="MASUK"&&owner})&&ticket["cara_timbang"]=="DUA_KALI"&&["jasa_id","pengiriman_pk_id","pengiriman_snapshot","lintasan_transfer","purchase_batch_id","pk_purchase_batch_id"].iter().all(|k|ticket[*k].is_null());
  let binding:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM timbangan_siklus_pengiriman WHERE transaksi_id=$1)").bind(id).fetch_one(&mut *tx).await?;
  let cargo:String=sqlx::query_scalar("SELECT coalesce(jsonb_agg(to_jsonb(m) ORDER BY m.urutan,m.id),'[]'::jsonb)::text FROM timbangan_muatan m WHERE m.transaksi_id=$1").bind(id).fetch_one(&mut *tx).await?;
  let cargo:Value=serde_json::from_str(&cargo).map_err(|_|err("cargo"))?;
