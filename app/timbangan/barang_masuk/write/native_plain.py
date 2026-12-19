@@ -169,7 +169,8 @@ def _digest(snapshot):
 
 def form_proof(snapshot, actor, key, ident):
     """Versi snapshot untuk aksi baru, bukan bukti sukses kiriman lama."""
-    if not (_regular(snapshot, external=True) or _free(snapshot)):
+    from app.timbangan.mandiri_plain import family_of
+    if not (_regular(snapshot, external=True) or _free(snapshot) or family_of(snapshot)):
         return None
     from app.timbangan.security import _kunci
     from hmu_identitas.ruang_data import klaim_sesi
@@ -180,7 +181,7 @@ def form_proof(snapshot, actor, key, ident):
     return "v1." + version + "." + seal
 
 
-def _entry(stage, *, bebas=False):
+def _entry(stage, *, bebas=False, family=None):
     def decorate(function):
         @wraps(function)
         async def wrapped(*args, **kw):
@@ -195,18 +196,23 @@ def _entry(stage, *, bebas=False):
                 return await function(*args, **kw)  # kompatibilitas klien tanpa UUID
             if stage == "first":
                 kind = str(kw["jenis_kode"])
-                if (
-                    not (kind=="BEBAS" if bebas else _kind(kind, external=True)) or request.url.path != f"/timbangan/timbang/{kind}"
-                    or form.get("cara_timbang", "DUA_KALI") not in (("SEKALI","DUA_KALI") if bebas else ("DUA_KALI",))
-                    or not str(form.get("supplier_id", "")).isdigit()
-                    or int(form["supplier_id"]) <= 0
-                    or any(str(form.get(k, "")).strip() for k in (
-                        "kode", "pihak_nama", "jasa", "jasa_id", "pelanggan_id",
-                        "transfer_asal", "transfer_tujuan", "lintasan_format",
-                        "pengiriman_pk_id", "siklus_pengiriman_id", "segel_siklus",
-                    ))
-                ):
-                    return await function(*args, **kw)
+                if family is not None:
+                    from app.timbangan.mandiri_plain import first_scope
+                    if not first_scope(kw,form,family):
+                        return await function(*args,**kw)
+                else:
+                    if (
+                        not (kind=="BEBAS" if bebas else _kind(kind, external=True)) or request.url.path != f"/timbangan/timbang/{kind}"
+                        or form.get("cara_timbang", "DUA_KALI") not in (("SEKALI","DUA_KALI") if bebas else ("DUA_KALI",))
+                        or not str(form.get("supplier_id", "")).isdigit()
+                        or int(form["supplier_id"]) <= 0
+                        or any(str(form.get(k, "")).strip() for k in (
+                            "kode", "pihak_nama", "jasa", "jasa_id", "pelanggan_id",
+                            "transfer_asal", "transfer_tujuan", "lintasan_format",
+                            "pengiriman_pk_id", "siklus_pengiriman_id", "segel_siklus",
+                        ))
+                    ):
+                        return await function(*args, **kw)
                 ident = None
             else:
                 ident = kw["transaksi_id"]
@@ -224,7 +230,9 @@ def _entry(stage, *, bebas=False):
                 snapshot = None
                 if stage == "second":
                     snapshot = await _snapshot(db, ident)
-                    if not (_free(snapshot) and snapshot["ticket"]["cara_timbang"]=="DUA_KALI" if bebas else _regular(snapshot, external=True)):
+                    from app.timbangan.mandiri_plain import ticket_scope
+                    scoped=ticket_scope(snapshot,family) if family is not None else (_free(snapshot) and snapshot["ticket"]["cara_timbang"]=="DUA_KALI" if bebas else _regular(snapshot, external=True))
+                    if not scoped:
                         await db.rollback()
                         return await function(*args, **kw)
                 item, error = await _existing(db, key, actor, request.url.path, fingerprint)
@@ -235,6 +243,11 @@ def _entry(stage, *, bebas=False):
                     answer = json.loads(item.jawaban)
                     await db.rollback()
                     return _answer(answer)
+                if stage == "first" and family is not None:
+                    from app.timbangan.mandiri_plain import rule_supported
+                    if not await rule_supported(db,str(kw["jenis_kode"]),family):
+                        await db.rollback()
+                        return await function(*args,**kw)
                 if stage == "first" and bebas:
                     rule=await service.aturan_untuk(db,"BEBAS")
                     if (rule.arah!=logic.BEBAS or rule.sumber_tara!=logic.TARA_MANUAL
@@ -249,7 +262,7 @@ def _entry(stage, *, bebas=False):
                 if stage == "second" and await _linked(db, ident):
                     await db.rollback()
                     return await function(*args, **kw)
-                if stage == "second" and (bebas or form.get("aksi", "selesai") == "sementara"):
+                if stage == "second" and (family is not None or bebas or form.get("aksi", "selesai") == "sementara"):
                     supplied = str(form.get("native_receipt_proof", ""))
                     if supplied:
                         expected = form_proof(snapshot, actor, key, ident)
@@ -262,7 +275,7 @@ def _entry(stage, *, bebas=False):
                         await db.rollback()
                         return _hold(request, fields, ident=ident, retry=False, message="Formulir lama belum memiliki versi receipt yang dapat dibuktikan. Angka kedua sudah tercatat; periksa hasil tiket. Jangan buat kiriman pengganti untuk konfirmasi yang belum pasti.")
                 external = not bebas and (str(kw["jenis_kode"]) if stage == "first" else snapshot["ticket"]["jenis_kode"]) not in KINDS
-                flags = ("TERAFLOW_NATIVE_PLAIN_BEBAS_RECEIPT",) if bebas else (FLAG, EXTERNAL_FLAG) if external else (FLAG,)
+                flags = ("TERAFLOW_NATIVE_PLAIN_MANDIRI_RECEIPT",) if family is not None else ("TERAFLOW_NATIVE_PLAIN_BEBAS_RECEIPT",) if bebas else (FLAG, EXTERNAL_FLAG) if external else (FLAG,)
                 if any(os.getenv(flag,"1")!="1" for flag in flags):
                     await db.rollback()
                     return _hold(request, fields, ident=ident, message="Penyimpanan intent baru sedang ditahan. Hasil yang sudah tersimpan tetap dapat diperiksa dengan kunci yang sama.")
@@ -324,3 +337,8 @@ first = _entry("first")
 second = _entry("second")
 bebas_first = _entry("first", bebas=True)
 bebas_second = _entry("second", bebas=True)
+jasa_first = _entry("first", family="jasa")
+transfer_first = _entry("first", family="transfer")
+# Route identifies the second-stage family from its canonical snapshot.
+def mandiri_second(function):
+    return _entry("second",family="jasa")(_entry("second",family="transfer")(function))
