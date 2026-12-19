@@ -18,22 +18,24 @@ pub(crate) async fn unit(p:&Value,claims:&Value)->Result<(StatusCode,Value),sqlx
  if receipt.try_get::<i32,_>("akun_id")?!=actor{return Ok((StatusCode::FORBIDDEN,json!({"tersimpan":false,"pesan":"Kunci ini milik akun lain."})))}
  if receipt.try_get::<String,_>("jalur")?!=path||receipt.try_get::<String,_>("sidik")?!=fp{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Isi berubah untuk kunci yang sudah dipakai. Periksa hasil sebelumnya; jangan buat kiriman pengganti."})))}
  if let Some(a)=receipt.try_get::<Option<String>,_>("jawaban")?{let a=serde_json::from_str(&a).map_err(|_|err("receipt"))?;tx.commit().await?;return Ok((StatusCode::OK,a))}
- let kind_code=p["ticket"]["jenis_kode"].as_str().ok_or_else(||err("kind"))?;
+ let kind_code=p["ticket"]["jenis_kode"].as_str().ok_or_else(||err("kind"))?;let external=crate::business::models::first_incoming::external_kind(kind_code);
+ if external&&std::env::var("TERAFLOW_RUST_TIMBANG_PERTAMA_HASIL_SAMPING").as_deref()==Ok("0"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis hasil samping dinonaktifkan. Periksa status dengan kunci asal."})))}
  if std::env::var("TERAFLOW_RUST_TIMBANG_PERTAMA_MASUK").as_deref()==Ok("0"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis timbang pertama dinonaktifkan. Periksa status dengan kunci asal."})))}
  sqlx::query("SELECT pg_advisory_xact_lock($1)").bind(p["lock"].as_i64().ok_or_else(||err("lock"))?).execute(&mut *tx).await?;
  let exists:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM timbangan_transaksi WHERE kunci_kiriman=$1)").bind(key).fetch_one(&mut *tx).await?;
  if exists{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Tiket kunci ini sudah ada. Periksa status dan kirim ulang dengan kunci yang sama."})))}
  let supplier=p["ticket"]["supplier_id"].as_i64().ok_or_else(||err("supplier"))? as i32;
  let master:String=sqlx::query_scalar("SELECT to_jsonb(p)::text FROM suppliers p WHERE id=$1 FOR SHARE").bind(supplier).fetch_one(&mut *tx).await?;
- let kind:String=sqlx::query_scalar("SELECT to_jsonb(j)::text FROM timbangan_jenis j WHERE kode=$1 FOR SHARE").bind(kind_code).fetch_one(&mut *tx).await?;
+ let kind:Option<String>=sqlx::query_scalar("SELECT to_jsonb(j)::text FROM timbangan_jenis j WHERE kode=$1 FOR SHARE").bind(kind_code).fetch_optional(&mut *tx).await?;
+ let kind:Value=kind.map(|v|serde_json::from_str(&v)).transpose().map_err(|_|err("kind"))?.unwrap_or(Value::Null);
  let vehicle:String=sqlx::query_scalar("SELECT to_jsonb(v)::text FROM timbangan_kendaraan v WHERE id=$1 FOR SHARE").bind(p["vehicle"]["id"].as_i64().ok_or_else(||err("vehicle"))? as i32).fetch_one(&mut *tx).await?;
  let driver:String=sqlx::query_scalar("SELECT to_jsonb(s)::text FROM timbangan_sopir s WHERE id=$1 FOR SHARE").bind(p["driver"]["id"].as_i64().ok_or_else(||err("driver"))? as i32).fetch_one(&mut *tx).await?;
  let aliases:String=sqlx::query_scalar("SELECT coalesce(jsonb_agg(to_jsonb(a) ORDER BY kunci_nama),'[]'::jsonb)::text FROM timbangan_sopir_alias a WHERE kunci_nama=$1").bind(p["driver"]["kunci_nama"].as_str().ok_or_else(||err("driver key"))?).fetch_one(&mut *tx).await?;
  sqlx::query("SELECT kunci FROM timbangan_config FOR SHARE").fetch_all(&mut *tx).await?;
  let config:String=sqlx::query_scalar("SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.kunci),'[]'::jsonb)::text FROM timbangan_config c").fetch_one(&mut *tx).await?;
- if serde_json::from_str::<Value>(&master).map_err(|_|err("supplier"))?!=p["supplier"]||serde_json::from_str::<Value>(&kind).map_err(|_|err("kind"))?!=p["kind"]||serde_json::from_str::<Value>(&vehicle).map_err(|_|err("vehicle"))?!=p["vehicle"]||serde_json::from_str::<Value>(&driver).map_err(|_|err("driver"))?!=p["driver"]||serde_json::from_str::<Value>(&aliases).map_err(|_|err("aliases"))?!=p["driver_aliases"]||serde_json::from_str::<Value>(&config).map_err(|_|err("config"))?!=p["config"]{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Pemasok, aturan atau setelan berubah. Periksa isian dengan kunci yang sama."})))}
- // Broken's display name comes from the existing shared product catalog; keep that read stable.
- if kind_code=="BROKEN_MASUK"{
+ if serde_json::from_str::<Value>(&master).map_err(|_|err("supplier"))?!=p["supplier"]||kind!=p["kind"]||serde_json::from_str::<Value>(&vehicle).map_err(|_|err("vehicle"))?!=p["vehicle"]||serde_json::from_str::<Value>(&driver).map_err(|_|err("driver"))?!=p["driver"]||serde_json::from_str::<Value>(&aliases).map_err(|_|err("aliases"))?!=p["driver_aliases"]||serde_json::from_str::<Value>(&config).map_err(|_|err("config"))?!=p["config"]{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Pemasok, aturan atau setelan berubah. Periksa isian dengan kunci yang sama."})))}
+ // External virtual kinds and Broken use the existing shared catalog, read under its canonical lock.
+ if kind_code=="BROKEN_MASUK"||external{
   sqlx::query("SELECT pg_advisory_xact_lock_shared(861274003)").execute(&mut *tx).await?;
   let catalog:String=sqlx::query_scalar("SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY kunci),'[]'::jsonb)::text FROM setelan_pabrik c WHERE kunci LIKE 'jenis_hasil_samping:%'").fetch_one(&mut *tx).await?;
   if serde_json::from_str::<Value>(&catalog).map_err(|_|err("catalog"))?!=p["catalog"]{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Master nama produk berubah. Periksa isian dengan kunci yang sama."})))}
