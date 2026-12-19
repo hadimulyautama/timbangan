@@ -54,7 +54,7 @@ pub fn siapkan() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 pub async fn readiness() -> Response {
-    (StatusCode::OK, Json(serde_json::json!({"instance": &KONFIG.get().expect("Startup wajib").instance, "contract":1,"capabilities":{"second_regular_save_v1":true,"second_regular_draft_v1":true,"second_jasa_draft_v1":true,"second_jasa_save_v1":true,"second_bebas_draft_v1":true,"second_bebas_save_v1":true,"first_bebas_once_save_v1":true,"partai_append_save_v1":true,"partai_finish_save_v1":true,"partai_add_finish_save_v1":true,"partai_create_save_v1":true}}))).into_response()
+    (StatusCode::OK, Json(serde_json::json!({"instance": &KONFIG.get().expect("Startup wajib").instance, "contract":1,"capabilities":{"second_regular_save_v1":true,"second_regular_draft_v1":true,"second_jasa_draft_v1":true,"second_jasa_save_v1":true,"second_bebas_draft_v1":true,"second_bebas_save_v1":true,"first_bebas_once_save_v1":true,"partai_append_save_v1":true,"partai_finish_save_v1":true,"partai_add_finish_save_v1":true,"partai_create_save_v1":true,"partai_create_regular_v2":true}}))).into_response()
 }
 
 pub(crate) fn instance_cocok(request: &Request) -> bool {
