@@ -1,0 +1,13 @@
+# Identitas Jasa Timbang Bebas Sekali melalui antrean
+
+Paket ini memperluas unit Simpan Sekali existing untuk pelanggan tersimpan: sopir baru, variasi nama/alias terkonfirmasi, dan kendaraan opsional tersimpan/baru. Bila pelat kosong tidak dibuat kendaraan; Native memang mengizinkan pelat pada Sekali bila diisi. Bukan dua kali timbang: satu aksi membuat tiket langsung SELESAI, satu audit SIMPAN_TIMBANG_1, satu receipt, tanpa angka/jam timbang kedua. Penanggung proses tetap internal/pabrik seperti Native; tidak membuat stok/pesanan/receipt PadiFlow.
+
+Resolver identitas #90/#91 digunakan kembali tanpa mengubah arti alias atau izin. Tidak membuat/mengubah alias, menebak kemiripan nama, menghapus master bayangan atau menulis ulang tiket historis. Constraint unik memilih master pemenang; ID kendaraan dan ejaan sopir yang sama masuk tiket serta metadata proses. Snapshot pelanggan, jenis, kendaraan, sopir/alias dan konfigurasi diperiksa ulang. Semua master, nomor resmi, tiket selesai, muatan, audit, proses serta receipt commit/rollback dalam unit SQL Sekali yang sama.
+
+Capability `first_bebas_once_identity_v1` dan flag `TERAFLOW_RUST_BEBAS_SEKALI_IDENTITAS` (default 1) mengendalikan perluasan. Gate child kendaraan/sopir/privilege existing tetap berlaku; tidak ada GRANT baru. Header health `X-TeraFlow-Once-Identity-Writer` menyatakan kesiapan paket lengkap. Bila flag/capability belum siap, pilih Native sebelum dispatch; setelah POST/ACK ambigu hanya receipt/status kunci asal, tanpa fallback. Bentuk Sekali lama tanpa kendaraan dan sopir kanonis tetap memakai unit lama walau perluasan mati. Dua kali timbang tidak dialihkan ke unit ini.
+
+Angka tidak sah/nonfinite pada preflight dibalas JSON 422 seperti transport Native. ValidasiError dan LayananError ditangani sebelum dispatch, bukan lolos ke redirect global. Koreksi pada intent yang belum commit dapat memakai kunci semula. Perhitungan kanonis, pembulatan, karung, tara, alokasi nomor dan aturan tiket tidak diubah.
+
+Rollback flag atau source #91/binary lokal dari tree #91 dapat membaca/replay hasil commit, tanpa penurunan skema. Antrean tab lama memakai body/kunci yang sama. Tanpa perubahan Native writer, tanpa antrean/no-JS, UI/aset/sidebar, perangkat, skema atau kontrak PadiFlow. Transfer bukan paket kedua pada rilis ini.
+
+Runner sintetis `UJI_SAVE_ENTRY=once_identity_entry.py` melalui scripts/rust_save/run.py; fase transactions, gates, edges, parser, health, browser, recovery. Hanya DB loopback disposable uji_save_* UTF-8. Test lama bebas_once_entry diberi main-guard agar helper dapat direuse; pemanggilan sebagai script tetap sama. Tidak mengklaim Simpan produksi, PadiFlow hidup, iPhone atau timbangan fisik diuji.
