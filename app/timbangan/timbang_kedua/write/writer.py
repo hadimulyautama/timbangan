@@ -40,10 +40,15 @@ SNAP_SQL = """SELECT jsonb_build_object('ticket',to_jsonb(t),
  FROM timbangan_transaksi t WHERE t.id=:id"""
 CONFIG_SQL = "SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.kunci),'[]'::jsonb)::text FROM timbangan_config c"
 
-def runtime_available(action='selesai', *, jasa=False, bebas=False, transfer=False, retur=False):
+def runtime_available(action='selesai', *, jasa=False, bebas=False, transfer=False, retur=False, retur_keluar=False):
     modes={'selesai':('TERAFLOW_RUST_SIMPAN_KEDUA','second_regular_save_v1'),
            'sementara':('TERAFLOW_RUST_SIMPAN_SEMENTARA','second_regular_draft_v1')}
-    if retur:
+    if retur_keluar:
+        if jasa or bebas or transfer or retur:return False
+        modes={'sementara':('TERAFLOW_RUST_RETUR_KELUAR','second_return_outgoing_draft_v1'),'selesai':('TERAFLOW_RUST_RETUR_KELUAR','second_return_outgoing_save_v1')}
+        if action not in modes:return False
+        flag,capability=modes[action]
+    elif retur:
         if jasa or bebas or transfer:return False
         modes={'sementara':('TERAFLOW_RUST_RETUR_MASUK','second_return_incoming_draft_v1'),'selesai':('TERAFLOW_RUST_RETUR_MASUK','second_return_incoming_save_v1')}
         if action not in modes:return False
@@ -76,7 +81,7 @@ def runtime_available(action='selesai', *, jasa=False, bebas=False, transfer=Fal
             and bool(klaim_sesi()))
 
 def ready(db):
-    return ((runtime_available() or runtime_available('sementara') or runtime_available('sementara',jasa=True) or runtime_available('selesai',jasa=True) or runtime_available('sementara',bebas=True) or runtime_available('selesai',bebas=True) or runtime_available('sementara',transfer=True) or runtime_available('selesai',transfer=True) or runtime_available('sementara',retur=True) or runtime_available('selesai',retur=True)) and db.bind.dialect.name == 'postgresql'
+    return ((runtime_available() or runtime_available('sementara') or runtime_available('sementara',jasa=True) or runtime_available('selesai',jasa=True) or runtime_available('sementara',bebas=True) or runtime_available('selesai',bebas=True) or runtime_available('sementara',transfer=True) or runtime_available('selesai',transfer=True) or runtime_available('sementara',retur=True) or runtime_available('selesai',retur=True) or runtime_available('sementara',retur_keluar=True) or runtime_available('selesai',retur_keluar=True)) and db.bind.dialect.name == 'postgresql'
             and not db.in_transaction() and not db.new and not db.dirty and not db.deleted)
 
 def supported(t, *, temporary=False):
@@ -85,6 +90,9 @@ def supported(t, *, temporary=False):
             and (t.arah==logic.TRANSFER or t.lintasan_transfer is None) and t.purchase_batch_id is None
             and t.pk_purchase_batch_id is None and bool(t.aturan_snapshot))
     if not common:return False
+    if t.arah==logic.RETUR_KELUAR:
+        from app.timbangan.retur_masuk.write.policy_outgoing import ticket_supported
+        return ticket_supported(t)
     if t.arah==logic.RETUR_MASUK:
         from app.timbangan.retur_masuk.write.policy import ticket_supported
         return ticket_supported(t)
@@ -135,7 +143,7 @@ async def attempt(kw):
     ident = kw['transaksi_id']
     form = await request.form()
     action=str(form.get('aksi','selesai'))
-    if not (runtime_available(action) or runtime_available(action,jasa=True) or runtime_available(action,bebas=True) or runtime_available(action,transfer=True) or runtime_available(action,retur=True)):return None
+    if not (runtime_available(action) or runtime_available(action,jasa=True) or runtime_available(action,bebas=True) or runtime_available(action,transfer=True) or runtime_available(action,retur=True) or runtime_available(action,retur_keluar=True)):return None
     temporary=action=='sementara'
     # Old #67 can replay queued receipts; its plain temporary path cannot.
     if temporary and not request.headers.get(kiriman.HEADER):return None
@@ -148,8 +156,8 @@ async def attempt(kw):
     t = t.trx if t else None
     if not t or not supported(t,temporary=temporary): return None
     # #69 only replays Jasa receipts on the queued transport.
-    if (t.jasa or t.arah in (logic.BEBAS,logic.TRANSFER,logic.RETUR_MASUK)) and not request.headers.get(kiriman.HEADER):return None
-    if not runtime_available(action,jasa=bool(t.jasa),bebas=t.arah==logic.BEBAS,transfer=t.arah==logic.TRANSFER,retur=t.arah==logic.RETUR_MASUK):return None
+    if (t.jasa or t.arah in (logic.BEBAS,logic.TRANSFER,logic.RETUR_MASUK,logic.RETUR_KELUAR)) and not request.headers.get(kiriman.HEADER):return None
+    if not runtime_available(action,jasa=bool(t.jasa),bebas=t.arah==logic.BEBAS,transfer=t.arah==logic.TRANSFER,retur=t.arah==logic.RETUR_MASUK,retur_keluar=t.arah==logic.RETUR_KELUAR):return None
     if await db.scalar(text('SELECT EXISTS(SELECT 1 FROM timbangan_siklus_pengiriman WHERE transaksi_id=:id)'),{'id':ident}): return None
     key = str(form.get('kunci',''))
     try:
@@ -158,6 +166,7 @@ async def attempt(kw):
     queued = bool(request.headers.get(kiriman.HEADER))
     manual_transfer=t.arah==logic.TRANSFER
     customer_return=t.arah==logic.RETUR_MASUK
+    supplier_return=t.arah==logic.RETUR_KELUAR
     def answer(data, status=200):
         if queued: response = JSONResponse(data, status_code=status)
         else:
@@ -165,6 +174,7 @@ async def attempt(kw):
         response.headers['X-TeraFlow-Second-Writer']='laravel-rust'
         if manual_transfer:response.headers['X-TeraFlow-Transfer-'+('Draft'if temporary else'Second')+'-Writer']='laravel-rust'
         if customer_return:response.headers['X-TeraFlow-Return-Incoming-'+('Draft'if temporary else'Second')+'-Writer']='laravel-rust'
+        if supplier_return:response.headers['X-TeraFlow-Return-Outgoing-'+('Draft'if temporary else'Second')+'-Writer']='laravel-rust'
         response.headers['Cache-Control']='no-store'
         return response
     if queued and request.headers.get(kiriman.HEADER) != key:
@@ -193,6 +203,9 @@ async def attempt(kw):
     if customer_return:
         from app.timbangan.retur_masuk.write.policy import linked
         if await linked(db,ident):return None # linked return belongs to existing Native integration path
+    if supplier_return:
+        from app.timbangan.retur_masuk.write.policy_outgoing import linked
+        if await linked(db,ident):return None # authoritative bulk/linked return remains Native
     from app.timbangan.routes.pos import _angka, _waktu_operator, _muatan_form_kedua
     try:
         kg=_angka(str(form.get('berat_kg','')))
@@ -204,7 +217,7 @@ async def attempt(kw):
         if when and sekarang()-berzona(when)>timedelta(hours=float(config['jam_mundur_maksimum'])):return None
         await service.pastikan_waktu_wajar(db,akun=actor,waktu=when,sesudah=t.timbang1_waktu,label='Jam timbang kedua',kode=t.kode)
         load=None
-        if customer_return:
+        if customer_return or supplier_return:
             from app.timbangan.routes.pos import _karung
             old=t.muatan[0]
             load=[service.InputMuatan(jenis_kode=t.jenis_kode,jumlah_karung=_karung(str(form.get('jumlah_karung','')),old.jumlah_karung),tara_per_karung_kg=0,berat_acuan_kg=_angka(str(form.get('berat_acuan_kg','')),float(old.berat_acuan_kg)),nomor_acuan=str(form.get('nomor_acuan','')).strip()or old.nomor_acuan)]
@@ -254,6 +267,7 @@ async def attempt(kw):
           'updates':updates,'cargo':cargo,'process':process,'audit':audit,
           'inspection':not temporary and clone.status_kontrol in logic.STATUS_WAJIB_PERIKSA,
           'answer':{'kunci':key,'tersimpan':True,'peringatan':False,'pesan':message,'tujuan':destination+'?'+urlencode({'ok':message})}}
+    if t.arah==logic.RETUR_KELUAR:plan['retur_keluar']=True
     if t.arah==logic.RETUR_MASUK:plan['retur']=True
     if t.arah==logic.TRANSFER:plan['transfer']=True
     # Re-run the canonical session/product gate; Rust also compares its DB

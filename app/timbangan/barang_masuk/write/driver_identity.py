@@ -2,7 +2,7 @@
 import json,os
 from sqlalchemy import text
 from app.timbangan import riwayat_rust as rr
-KINDS={'GABAH_BASAH','GABAH_KERING','BERAS_PK','BROKEN_MASUK','BERAS_MASUK','BEBAS','TRANSFER','RETUR_PELANGGAN'}
+KINDS={'GABAH_BASAH','GABAH_KERING','BERAS_PK','BROKEN_MASUK','BERAS_MASUK','BEBAS','TRANSFER','RETUR_PELANGGAN','RETUR_SUPPLIER'}
 FLAG='TERAFLOW_RUST_FIRST_DRIVER_IDENTITY'
 ALIASES="SELECT coalesce(jsonb_agg(to_jsonb(a) ORDER BY kunci_nama),'[]'::jsonb)::text FROM timbangan_sopir_alias a WHERE kunci_nama=:key"
 PRIVILEGE="SELECT has_table_privilege(current_user,'timbangan_sopir_alias','UPDATE,DELETE,TRUNCATE')"

@@ -4,7 +4,7 @@ use laravel::prelude::StatusCode;
 use serde_json::{Value,json};
 fn err(s:&str)->sqlx::Error{sqlx::Error::Protocol(s.into())}
 #[derive(Clone,Copy,PartialEq)]
-pub(crate) enum FirstMode{Incoming,ManualTransfer,IncomingJasa,BebasTwo,CustomerReturn}
+pub(crate) enum FirstMode{Incoming,ManualTransfer,IncomingJasa,BebasTwo,CustomerReturn,SupplierReturn}
 pub(crate) async fn unit(p:&Value,claims:&Value,mode:FirstMode)->Result<(StatusCode,Value),sqlx::Error>{
  let pool=laravel::db::default_connection_for::<sqlx::Postgres>().map_err(|e|err(&e.to_string()))?.native_pool().await.map_err(|e|err(&e.to_string()))?;let mut tx=pool.begin().await?;
  for s in ["SET TRANSACTION ISOLATION LEVEL READ COMMITTED, READ WRITE","SET LOCAL statement_timeout='2000ms'","SET LOCAL lock_timeout='1500ms'","SET LOCAL TIME ZONE 'UTC'"]{sqlx::query(s).execute(&mut *tx).await?;}
@@ -20,10 +20,10 @@ pub(crate) async fn unit(p:&Value,claims:&Value,mode:FirstMode)->Result<(StatusC
  if receipt.try_get::<i32,_>("akun_id")?!=actor{return Ok((StatusCode::FORBIDDEN,json!({"tersimpan":false,"pesan":"Kunci ini milik akun lain."})))}
  if receipt.try_get::<String,_>("jalur")?!=path||receipt.try_get::<String,_>("sidik")?!=fp{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Isi berubah untuk kunci yang sudah dipakai. Periksa hasil sebelumnya; jangan buat kiriman pengganti."})))}
  if let Some(a)=receipt.try_get::<Option<String>,_>("jawaban")?{let a=serde_json::from_str(&a).map_err(|_|err("receipt"))?;tx.commit().await?;return Ok((StatusCode::OK,a))}
- let stem=match mode{FirstMode::ManualTransfer=>"TRF",FirstMode::BebasTwo=>"BBS",FirstMode::CustomerReturn=>"RTP",_=>"MSK"};
+ let stem=match mode{FirstMode::ManualTransfer=>"TRF",FirstMode::BebasTwo=>"BBS",FirstMode::CustomerReturn=>"RTP",FirstMode::SupplierReturn=>"RTS",_=>"MSK"};
  let kind_code=p["ticket"]["jenis_kode"].as_str().ok_or_else(||err("kind"))?;let external=crate::business::models::first_incoming::external_kind(kind_code);
  if mode==FirstMode::Incoming&&external&&std::env::var("TERAFLOW_RUST_TIMBANG_PERTAMA_HASIL_SAMPING").as_deref()==Ok("0"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis hasil samping dinonaktifkan. Periksa status dengan kunci asal."})))}
- if std::env::var(match mode{FirstMode::Incoming=>"TERAFLOW_RUST_TIMBANG_PERTAMA_MASUK",FirstMode::IncomingJasa=>"TERAFLOW_RUST_TIMBANG_PERTAMA_JASA",FirstMode::ManualTransfer=>"TERAFLOW_RUST_TRANSFER_SIMPAN",FirstMode::BebasTwo=>"TERAFLOW_RUST_BEBAS_DUA_PERTAMA",FirstMode::CustomerReturn=>"TERAFLOW_RUST_RETUR_MASUK"}).as_deref()==Ok("0"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis timbang pertama dinonaktifkan. Periksa status dengan kunci asal."})))}
+ if std::env::var(match mode{FirstMode::Incoming=>"TERAFLOW_RUST_TIMBANG_PERTAMA_MASUK",FirstMode::IncomingJasa=>"TERAFLOW_RUST_TIMBANG_PERTAMA_JASA",FirstMode::ManualTransfer=>"TERAFLOW_RUST_TRANSFER_SIMPAN",FirstMode::BebasTwo=>"TERAFLOW_RUST_BEBAS_DUA_PERTAMA",FirstMode::CustomerReturn=>"TERAFLOW_RUST_RETUR_MASUK",FirstMode::SupplierReturn=>"TERAFLOW_RUST_RETUR_KELUAR"}).as_deref()==Ok("0"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis timbang pertama dinonaktifkan. Periksa status dengan kunci asal."})))}
  let extended_driver=crate::business::models::first_driver::extended(p);
  if extended_driver&&std::env::var("TERAFLOW_RUST_FIRST_DRIVER_IDENTITY").as_deref()==Ok("0"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis identitas sopir dinonaktifkan. Periksa status dengan kunci asal."})))}
  let new_vehicle=crate::business::models::first_vehicle::new_vehicle(p);
@@ -32,7 +32,7 @@ pub(crate) async fn unit(p:&Value,claims:&Value,mode:FirstMode)->Result<(StatusC
  sqlx::query("SELECT pg_advisory_xact_lock($1)").bind(p["lock"].as_i64().ok_or_else(||err("lock"))?).execute(&mut *tx).await?;
  let exists:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM timbangan_transaksi WHERE kunci_kiriman=$1)").bind(key).fetch_one(&mut *tx).await?;
  if exists{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Tiket kunci ini sudah ada. Periksa status dan kirim ulang dengan kunci yang sama."})))}
- let master=if mode==FirstMode::Incoming{
+ let master=if matches!(mode,FirstMode::Incoming|FirstMode::SupplierReturn){
   let supplier=p["ticket"]["supplier_id"].as_i64().ok_or_else(||err("supplier"))? as i32;
   let v:String=sqlx::query_scalar("SELECT to_jsonb(p)::text FROM suppliers p WHERE id=$1 FOR SHARE").bind(supplier).fetch_one(&mut *tx).await?;serde_json::from_str::<Value>(&v).map_err(|_|err("supplier"))?
  }else if matches!(mode,FirstMode::IncomingJasa|FirstMode::BebasTwo|FirstMode::CustomerReturn){
