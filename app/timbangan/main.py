@@ -104,6 +104,10 @@ async def health(response: Response = None) -> dict:
         from app.timbangan.barang_masuk.write.new_vehicle import available as queue_vehicle_ready
         response.headers['X-TeraFlow-Queued-External-Identity-Writer']='laravel-rust-ready' if queued_external_identity_available() and queue_vehicle_ready() and await queue_driver_ready() else 'native'
         from app.timbangan.timbang_kedua.write.writer import runtime_available
+        from app.timbangan.jasa_timbang.write import plain as bebas_plain
+        from app.timbangan.jasa_timbang.write import writer as bebas_once, first_two as bebas_two
+        response.headers['X-TeraFlow-Native-Plain-Bebas-Receipt']=bebas_plain.native_status()
+        response.headers['X-TeraFlow-Plain-Bebas-Writer']='laravel-rust-ready' if (bebas_once.runtime_available() and bebas_two.runtime_available() and await bebas_once.identity_ready() and all(bebas_plain.available(cap) for cap in ('first_bebas_plain_once_v1','first_bebas_plain_two_v1','second_bebas_plain_v1')) and runtime_available('sementara',bebas=True) and runtime_available('selesai',bebas=True)) else 'native'
         response.headers['X-TeraFlow-Second-Writer']='laravel-rust-ready' if runtime_available() else 'native'
         response.headers['X-TeraFlow-Second-Draft-Writer']='laravel-rust-ready' if runtime_available('sementara') else 'native'
         response.headers['X-TeraFlow-Second-Jasa-Draft-Writer']='laravel-rust-ready' if runtime_available('sementara',jasa=True) else 'native'
