@@ -91,6 +91,8 @@ async def health(response: Response = None) -> dict:
         response.headers['Cache-Control']='no-store'
         from app.timbangan.barang_masuk.write.native_plain import status as plain_status
         response.headers['X-TeraFlow-Native-Plain-Receipt']=plain_status()
+        from app.timbangan.barang_masuk.write.native_plain import external_status
+        response.headers['X-TeraFlow-Native-Plain-External-Receipt']=external_status()
         from app.timbangan.barang_masuk.write.first import plain_available as plain_first
         from app.timbangan.timbang_kedua.write.writer import plain_available as plain_draft
         response.headers['X-TeraFlow-Plain-Incoming-Writer']='laravel-rust-ready' if plain_first() and plain_draft() else 'native'
