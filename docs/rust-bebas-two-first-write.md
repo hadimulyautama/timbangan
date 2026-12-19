@@ -1,0 +1,17 @@
+# Menutup celah awal Jasa Bebas Dua Kali
+
+Pada base #86, penulis `jasa_timbang/write/writer.py` hanya menerima cara SEKALI. Unit model `simpan_sekali` juga mewajibkan SEKALI/SELESAI. Penulis kedua sudah menerima BEBAS/DUA_KALI untuk Simpan sementara dan Selesai. Karena gateway pertama lainnya hanya menerima MASUK/TRANSFER, timbang pertama BEBAS/DUA_KALI masih jatuh ke Native. Ini celah berbeda, bukan migrasi ulang Sekali atau penulis kedua yang sudah Rust.
+
+Paket melengkapi alur Beranda → Jasa timbang → Timbang Bebas/Dua kali → timbang pertama → Tiket Aktif → Simpan sementara → Selesai → Detail/Riwayat. Formulir dan perangkat dipertahankan, termasuk radio mode dan nopol opsional. Dua penulis lanjutan serta penulis Sekali dipakai ulang byte-identik. Titipan #86 tidak diperluas.
+
+Cakupan baru hanya antrean BEBAS/DUA_KALI, pelanggan aktif tersimpan, sopir kanonis tanpa alias, kendaraan tersimpan bila pelat diisi atau tanpa kendaraan, satu baris muatan, aturan BEBAS asli MANUAL/TIDAK_ADA. Tidak menerima nota/acuan nonnol, pesanan/pengiriman/batch/transfer, nama bebas, master baru, aturan kustom atau no-queue. Cabang di luar cakupan memilih Native sebelum RPC. Native aktif tidak dihapus.
+
+Controller memilih mode SQL BebasTwo, sehingga awalan BBS berasal dari server. Receipt, advisory lock intent, nomor resmi, tiket terbuka, muatan, audit pertama dan indeks proses commit atomik. Master pelanggan/jenis/kendaraan/sopir, konfigurasi serta akses dibandingkan ulang. Pemetaan lama dipertahankan: field formulir supplier_id menunjuk master pelanggan untuk arah BEBAS, disimpan sebagai pelanggan_id dengan supplier_id kosong dan jasa=false. Indeks proses tetap pemilik pabrik dengan pihak tercatat di metadata, bukan mengubah semantik menjadi Jasa/Titipan giling.
+
+Simpan sementara dan Selesai menggunakan fungsi/formula kanonis yang sudah ada; berat mentah, tara manual/karung/lain, pembulatan, status dan audit tetap sama. Dua formulir sah menghasilkan dua tiket. Retry intent sama mengembalikan receipt tiket asal. Mengganti mode Sekali/Dua Kali pada key yang sudah commit ditolak, bukan mengubah atau membuat tiket. Kedua mode berbagi counter BBS yang sama; tidak ada counter paralel atau nomor dari klien.
+
+Flag `TERAFLOW_RUST_BEBAS_DUA_PERTAMA` default aktif dan kapabilitas `first_bebas_two_save_v1` terpisah dari Sekali. Flag gateway mati atau sidecar lama memilih Native sebelum dispatch; flag backend mati menahan intent baru, receipt yang commit tetap dapat direplay. RPC ambigu/ACK hilang menghasilkan status belum terkonfirmasi dan retry key asal, tanpa fallback tulis. Exact source/binary #86 membaca/replay data baru; skema 0052 dipertahankan, tanpa downgrade atau penghapusan antrean/draf/storage.
+
+Audit Pengiriman/Retur/Transfer PK sebelumnya tidak diperluas: tidak ada perubahan kontrak PadiFlow, stok/pesanan/receipt PadiFlow atau aturan tiket Pengiriman. Paket memakai alur Bebas yang mandiri dan tidak memanggil PadiFlow.
+
+Uji delta menggunakan PostgreSQL sintetis terisolasi per perusahaan, Native–Rust loop penuh dua pelanggan/dengan dan tanpa kendaraan, input/karung/tara, snapshot/finalisasi, retry/ACK/paralel, konflik mode, counter BBS lintas penulis, rollback dan antrean first exact #86 dikirim setelah cutover di tab/origin/key sama. UI diuji pada 390/1280 Native/React dari entry point operator sampai Detail/Riwayat; bukan klaim iPhone/timbangan/printer fisik. Bukti yang identik digunakan ulang dan fixture milik pengujian dibersihkan. Pemeriksaan produksi hanya metadata/health/aset baca-saja.

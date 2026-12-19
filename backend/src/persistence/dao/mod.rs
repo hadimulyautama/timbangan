@@ -38,3 +38,5 @@ pub(crate) mod first_weigh;
 pub(crate) mod first_transfer;
 
 pub(crate) mod first_jasa;
+
+pub(crate) mod first_bebas_two;

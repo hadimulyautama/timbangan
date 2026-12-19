@@ -48,6 +48,7 @@ pub fn configure() -> ApplicationBuilder {
                 route.post("/v1/barang-masuk/simpan-pertama", crate::presentation::controllers::first_incoming::save);
                 route.post("/v1/transfer/simpan-pertama", crate::presentation::controllers::first_transfer::save);
                 route.post("/v1/jasa/simpan-pertama", crate::presentation::controllers::first_jasa::save);
+                route.post("/v1/jasa-timbang/simpan-pertama-dua", crate::presentation::controllers::first_bebas_two::save);
                 route.get("/v1/rekap", rekap);
                 route.get("/v1/pengaturan/akun", akun_saya);
                 route.get("/v1/pengiriman-form", pengiriman_form);

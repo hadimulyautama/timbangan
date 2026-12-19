@@ -36,3 +36,5 @@ pub(crate) mod first_incoming;
 pub(crate) mod transfer_manual;
 
 pub(crate) mod first_jasa;
+
+pub(crate) mod first_bebas_two;
