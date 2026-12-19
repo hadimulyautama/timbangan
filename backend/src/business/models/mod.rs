@@ -32,3 +32,5 @@ pub mod partai_add_finish;
 pub mod partai_create;
 
 pub(crate) mod first_incoming;
+
+pub(crate) mod transfer_manual;
