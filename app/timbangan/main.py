@@ -120,6 +120,8 @@ async def health(response: Response = None) -> dict:
         response.headers['X-TeraFlow-First-Incoming-Writer']='laravel-rust-ready' if first_incoming_available() else 'native'
         from app.timbangan.barang_masuk.write.first import external_available as first_external_available
         response.headers['X-TeraFlow-First-External-Writer']='laravel-rust-ready' if first_external_available() else 'native'
+        from app.timbangan.jasa_masuk.write.first import runtime_available as first_jasa_available
+        response.headers['X-TeraFlow-First-Jasa-Writer']='laravel-rust-ready' if first_jasa_available() else 'native'
         from app.timbangan.transfer_ui.write.first import runtime_available as transfer_first_available
         from app.timbangan.timbang_kedua.write.writer import runtime_available as transfer_second_available
         response.headers['X-TeraFlow-Transfer-First-Writer']='laravel-rust-ready' if transfer_first_available() else 'native'

@@ -36,3 +36,5 @@ pub(crate) mod first_incoming;
 pub(crate) mod first_weigh;
 
 pub(crate) mod first_transfer;
+
+pub(crate) mod first_jasa;

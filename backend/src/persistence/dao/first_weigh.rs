@@ -4,7 +4,7 @@ use laravel::prelude::StatusCode;
 use serde_json::{Value,json};
 fn err(s:&str)->sqlx::Error{sqlx::Error::Protocol(s.into())}
 #[derive(Clone,Copy,PartialEq)]
-pub(crate) enum FirstMode{Incoming,ManualTransfer}
+pub(crate) enum FirstMode{Incoming,ManualTransfer,IncomingJasa}
 pub(crate) async fn unit(p:&Value,claims:&Value,mode:FirstMode)->Result<(StatusCode,Value),sqlx::Error>{
  let pool=laravel::db::default_connection_for::<sqlx::Postgres>().map_err(|e|err(&e.to_string()))?.native_pool().await.map_err(|e|err(&e.to_string()))?;let mut tx=pool.begin().await?;
  for s in ["SET TRANSACTION ISOLATION LEVEL READ COMMITTED, READ WRITE","SET LOCAL statement_timeout='2000ms'","SET LOCAL lock_timeout='1500ms'","SET LOCAL TIME ZONE 'UTC'"]{sqlx::query(s).execute(&mut *tx).await?;}
@@ -20,17 +20,21 @@ pub(crate) async fn unit(p:&Value,claims:&Value,mode:FirstMode)->Result<(StatusC
  if receipt.try_get::<i32,_>("akun_id")?!=actor{return Ok((StatusCode::FORBIDDEN,json!({"tersimpan":false,"pesan":"Kunci ini milik akun lain."})))}
  if receipt.try_get::<String,_>("jalur")?!=path||receipt.try_get::<String,_>("sidik")?!=fp{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Isi berubah untuk kunci yang sudah dipakai. Periksa hasil sebelumnya; jangan buat kiriman pengganti."})))}
  if let Some(a)=receipt.try_get::<Option<String>,_>("jawaban")?{let a=serde_json::from_str(&a).map_err(|_|err("receipt"))?;tx.commit().await?;return Ok((StatusCode::OK,a))}
- let stem=if mode==FirstMode::Incoming{"MSK"}else{"TRF"};
+ let stem=if mode==FirstMode::ManualTransfer{"TRF"}else{"MSK"};
  let kind_code=p["ticket"]["jenis_kode"].as_str().ok_or_else(||err("kind"))?;let external=crate::business::models::first_incoming::external_kind(kind_code);
  if mode==FirstMode::Incoming&&external&&std::env::var("TERAFLOW_RUST_TIMBANG_PERTAMA_HASIL_SAMPING").as_deref()==Ok("0"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis hasil samping dinonaktifkan. Periksa status dengan kunci asal."})))}
- if std::env::var(if mode==FirstMode::Incoming{"TERAFLOW_RUST_TIMBANG_PERTAMA_MASUK"}else{"TERAFLOW_RUST_TRANSFER_SIMPAN"}).as_deref()==Ok("0"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis timbang pertama dinonaktifkan. Periksa status dengan kunci asal."})))}
+ if std::env::var(match mode{FirstMode::Incoming=>"TERAFLOW_RUST_TIMBANG_PERTAMA_MASUK",FirstMode::IncomingJasa=>"TERAFLOW_RUST_TIMBANG_PERTAMA_JASA",FirstMode::ManualTransfer=>"TERAFLOW_RUST_TRANSFER_SIMPAN"}).as_deref()==Ok("0"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis timbang pertama dinonaktifkan. Periksa status dengan kunci asal."})))}
  sqlx::query("SELECT pg_advisory_xact_lock($1)").bind(p["lock"].as_i64().ok_or_else(||err("lock"))?).execute(&mut *tx).await?;
  let exists:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM timbangan_transaksi WHERE kunci_kiriman=$1)").bind(key).fetch_one(&mut *tx).await?;
  if exists{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Tiket kunci ini sudah ada. Periksa status dan kirim ulang dengan kunci yang sama."})))}
  let master=if mode==FirstMode::Incoming{
   let supplier=p["ticket"]["supplier_id"].as_i64().ok_or_else(||err("supplier"))? as i32;
   let v:String=sqlx::query_scalar("SELECT to_jsonb(p)::text FROM suppliers p WHERE id=$1 FOR SHARE").bind(supplier).fetch_one(&mut *tx).await?;serde_json::from_str::<Value>(&v).map_err(|_|err("supplier"))?
+ }else if mode==FirstMode::IncomingJasa{
+  let customer=p["ticket"]["pelanggan_id"].as_i64().ok_or_else(||err("customer"))? as i32;
+  let v:Option<String>=sqlx::query_scalar("SELECT to_jsonb(p)::text FROM pelanggan p WHERE id=$1 FOR SHARE").bind(customer).fetch_optional(&mut *tx).await?;v.map(|raw|serde_json::from_str::<Value>(&raw)).transpose().map_err(|_|err("customer"))?.unwrap_or(Value::Null)
  }else{Value::Null};
+ let expected_master=if mode==FirstMode::IncomingJasa{&p["customer"]}else{&p["supplier"]};
  let kind:Option<String>=sqlx::query_scalar("SELECT to_jsonb(j)::text FROM timbangan_jenis j WHERE kode=$1 FOR SHARE").bind(kind_code).fetch_optional(&mut *tx).await?;
  let kind:Value=kind.map(|v|serde_json::from_str(&v)).transpose().map_err(|_|err("kind"))?.unwrap_or(Value::Null);
  let vehicle=if let Some(id)=p["vehicle"]["id"].as_i64(){
@@ -40,7 +44,7 @@ pub(crate) async fn unit(p:&Value,claims:&Value,mode:FirstMode)->Result<(StatusC
  let aliases:String=sqlx::query_scalar("SELECT coalesce(jsonb_agg(to_jsonb(a) ORDER BY kunci_nama),'[]'::jsonb)::text FROM timbangan_sopir_alias a WHERE kunci_nama=$1").bind(p["driver"]["kunci_nama"].as_str().ok_or_else(||err("driver key"))?).fetch_one(&mut *tx).await?;
  sqlx::query("SELECT kunci FROM timbangan_config FOR SHARE").fetch_all(&mut *tx).await?;
  let config:String=sqlx::query_scalar("SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.kunci),'[]'::jsonb)::text FROM timbangan_config c").fetch_one(&mut *tx).await?;
- if master!=p["supplier"]||kind!=p["kind"]||vehicle!=p["vehicle"]||serde_json::from_str::<Value>(&driver).map_err(|_|err("driver"))?!=p["driver"]||serde_json::from_str::<Value>(&aliases).map_err(|_|err("aliases"))?!=p["driver_aliases"]||serde_json::from_str::<Value>(&config).map_err(|_|err("config"))?!=p["config"]{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Pemasok, aturan atau setelan berubah. Periksa isian dengan kunci yang sama."})))}
+ if &master!=expected_master||kind!=p["kind"]||vehicle!=p["vehicle"]||serde_json::from_str::<Value>(&driver).map_err(|_|err("driver"))?!=p["driver"]||serde_json::from_str::<Value>(&aliases).map_err(|_|err("aliases"))?!=p["driver_aliases"]||serde_json::from_str::<Value>(&config).map_err(|_|err("config"))?!=p["config"]{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Pemasok, aturan atau setelan berubah. Periksa isian dengan kunci yang sama."})))}
  if mode==FirstMode::ManualTransfer{
   let route=&p["ticket"]["lintasan_transfer"];let ids=vec![route["asal"]["gudang_id"].as_i64().ok_or_else(||err("origin"))? as i32,route["tujuan"]["gudang_id"].as_i64().ok_or_else(||err("target"))? as i32];
   sqlx::query("SELECT id FROM warehouses WHERE id=ANY($1) ORDER BY id FOR SHARE").bind(&ids).fetch_all(&mut *tx).await?;
@@ -68,6 +72,7 @@ pub(crate) async fn unit(p:&Value,claims:&Value,mode:FirstMode)->Result<(StatusC
  let mut audit=p["audit"].clone();audit["entitas_id"]=json!(code);
  sqlx::query("INSERT INTO timbangan_audit(akun_id,akun_nama,aksi,entitas,entitas_id,ringkasan,nilai_sesudah,perangkat_kode,ip) SELECT x.akun_id,x.akun_nama,x.aksi,x.entitas,x.entitas_id,x.ringkasan,x.nilai_sesudah,x.perangkat_kode,x.ip FROM jsonb_populate_record(NULL::timbangan_audit,$1::text::jsonb) x").bind(audit.to_string()).execute(&mut *tx).await?;
  let mut process=p["process"].clone();process["kode"]=json!(code);sqlx::query(include_str!("simpan_kedua_process.sql")).bind(id.to_string()).bind(process.to_string()).execute(&mut *tx).await?;
- let answer=json!({"kunci":key,"tersimpan":true,"peringatan":false,"pesan":"Timbang pertama tersimpan.","tujuan":format!("/timbangan/transaksi/{id}?ok=Timbang+pertama+tersimpan.")});sqlx::query("UPDATE timbangan_kiriman SET jawaban=$2 WHERE kunci=$1").bind(key).bind(answer.to_string()).execute(&mut *tx).await?;
+ let message=if mode==FirstMode::IncomingJasa{"Timbang pertama jasa tersimpan."}else{"Timbang pertama tersimpan."};let encoded=if mode==FirstMode::IncomingJasa{"Timbang+pertama+jasa+tersimpan."}else{"Timbang+pertama+tersimpan."};
+ let answer=json!({"kunci":key,"tersimpan":true,"peringatan":false,"pesan":message,"tujuan":format!("/timbangan/transaksi/{id}?ok={encoded}")});sqlx::query("UPDATE timbangan_kiriman SET jawaban=$2 WHERE kunci=$1").bind(key).bind(answer.to_string()).execute(&mut *tx).await?;
  tx.commit().await?;Ok((StatusCode::OK,answer))
 }
