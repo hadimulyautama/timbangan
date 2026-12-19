@@ -23,12 +23,15 @@ pub(crate) async fn unit(p:&Value,claims:&Value,operation:crate::business::model
  sqlx::query("SELECT id FROM timbangan_akun WHERE id=$1 FOR SHARE").bind(actor).fetch_one(&mut *tx).await?;
  let auth:String=sqlx::query_scalar(include_str!("simpan_kedua_auth.sql")).bind(actor).bind(claims["company_id"].as_i64().ok_or_else(||err("company"))? as i32).fetch_one(&mut *tx).await?;
  if serde_json::from_str::<Value>(&auth).map_err(|_|err("auth"))?!=p["auth"]{return Ok((StatusCode::FORBIDDEN,json!({"tersimpan":false,"pesan":"Sesi/hak akses berubah. Masuk kembali sebelum mengirim."})))}
- sqlx::query("INSERT INTO timbangan_kiriman(kunci,akun_id,jalur,sidik) VALUES($1,$2,$3,$4) ON CONFLICT(kunci) DO NOTHING").bind(key).bind(actor).bind(path).bind(fingerprint).execute(&mut *tx).await?;
+ let reserved:Option<String>=sqlx::query_scalar("INSERT INTO timbangan_kiriman(kunci,akun_id,jalur,sidik) VALUES($1,$2,$3,$4) ON CONFLICT(kunci) DO NOTHING RETURNING kunci").bind(key).bind(actor).bind(path).bind(fingerprint).fetch_optional(&mut *tx).await?;
  let receipt=sqlx::query("SELECT akun_id,jalur,sidik,jawaban FROM timbangan_kiriman WHERE kunci=$1 FOR UPDATE").bind(key).fetch_one(&mut *tx).await?;
  if receipt.try_get::<i32,_>("akun_id")?!=actor{return Ok((StatusCode::FORBIDDEN,json!({"tersimpan":false,"pesan":"Kunci ini milik akun lain."})))}
  if receipt.try_get::<String,_>("jalur")?!=path||receipt.try_get::<String,_>("sidik")?!=fingerprint{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Isi berubah untuk kunci yang sudah dipakai. Periksa hasil sebelumnya; jangan buat kiriman pengganti."})))}
  if let Some(answer)=receipt.try_get::<Option<String>,_>("jawaban")?{let answer=serde_json::from_str(&answer).map_err(|_|err("receipt"))?;tx.commit().await?;return Ok((StatusCode::OK,answer))}
+ if operation==crate::business::models::simpan_kedua::Operation::DraftPlain&&reserved.is_none(){return Ok((StatusCode::SERVICE_UNAVAILABLE,json!({"tersimpan":false,"pesan":"Receipt masih pending. Periksa dengan kunci asal; jangan membuat kiriman pengganti."})))}
  if std::env::var(operation.flag()).as_deref()==Ok("0"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis Rust dinonaktifkan. Periksa status kiriman."})))}
+ let plain=operation==crate::business::models::simpan_kedua::Operation::DraftPlain;
+ if plain&&(std::env::var("TERAFLOW_RUST_SIMPAN_SEMENTARA").as_deref()==Ok("0")||std::env::var("TERAFLOW_NATIVE_PLAIN_RECEIPT").as_deref()==Ok("0")){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis HTML Rust ditahan. Periksa receipt dengan kunci asal."})))}
  let row=sqlx::query("SELECT to_jsonb(t)::text AS ticket FROM timbangan_transaksi t WHERE id=$1 FOR UPDATE").bind(id).fetch_one(&mut *tx).await?;
  let ticket:Value=serde_json::from_str(&row.try_get::<String,_>("ticket")?).map_err(|_|err("ticket"))?;
  let owner=match operation {
@@ -42,6 +45,7 @@ pub(crate) async fn unit(p:&Value,claims:&Value,operation:crate::business::model
  let customer_return=matches!(operation,crate::business::models::simpan_kedua::Operation::DraftReturn|crate::business::models::simpan_kedua::Operation::FinishReturn);
  let supplier_return=matches!(operation,crate::business::models::simpan_kedua::Operation::DraftSupplierReturn|crate::business::models::simpan_kedua::Operation::FinishSupplierReturn);
  let scoped=if supplier_return{crate::business::models::return_outgoing::ticket(&ticket)}else if customer_return{crate::business::models::return_incoming::ticket(&ticket)}else if manual{crate::business::models::transfer_manual::ticket(&ticket)}else{(if free{free_scope}else{ticket["arah"]=="MASUK"&&owner})&&ticket["cara_timbang"]=="DUA_KALI"&&["jasa_id","pengiriman_pk_id","pengiriman_snapshot","lintasan_transfer","purchase_batch_id","pk_purchase_batch_id"].iter().all(|k|ticket[*k].is_null())};
+ if plain&&(!["GABAH_BASAH","GABAH_KERING","BERAS_PK","BROKEN_MASUK","BERAS_MASUK"].contains(&ticket["jenis_kode"].as_str().unwrap_or(""))||!ticket["supplier_id"].as_i64().is_some_and(|x|x>0)){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Tiket di luar scope HTML reguler."})))}
  let binding:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM timbangan_siklus_pengiriman WHERE transaksi_id=$1)").bind(id).fetch_one(&mut *tx).await?;
  let cargo:String=sqlx::query_scalar("SELECT coalesce(jsonb_agg(to_jsonb(m) ORDER BY m.urutan,m.id),'[]'::jsonb)::text FROM timbangan_muatan m WHERE m.transaksi_id=$1").bind(id).fetch_one(&mut *tx).await?;
  let cargo:Value=serde_json::from_str(&cargo).map_err(|_|err("cargo"))?;
@@ -62,6 +66,18 @@ pub(crate) async fn unit(p:&Value,claims:&Value,operation:crate::business::model
   if !cargo.as_array().is_some_and(|a|a.len()==1&&a[0]["jenis_kode"]=="RETUR_SUPPLIER"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Muatan retur supplier berubah. Periksa kunci asal."})))}
   let exists:bool=sqlx::query_scalar("SELECT to_regclass('retur_supplier') IS NOT NULL").fetch_one(&mut *tx).await?;
   if exists{let linked:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM retur_supplier WHERE timbangan_transaksi_id=$1 OR penerimaan_tiket_id=$1)").bind(id).fetch_one(&mut *tx).await?;if linked{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Retur supplier sudah tertaut. Periksa ulang kunci yang sama melalui jalur Native."})))}}
+ }
+ if plain{
+  // Same linked exclusion as the #96 Native rollback floor, under ticket lock.
+  for(table,query)in[
+   ("purchase_batches","SELECT EXISTS(SELECT 1 FROM purchase_batches WHERE timbangan_transaksi_id=$1)"),
+   ("pk_purchase_batches","SELECT EXISTS(SELECT 1 FROM pk_purchase_batches WHERE timbangan_transaksi_id=$1)"),
+   ("retur_supplier","SELECT EXISTS(SELECT 1 FROM retur_supplier WHERE timbangan_transaksi_id=$1 OR penerimaan_tiket_id=$1)"),
+   ("customer_returns","SELECT EXISTS(SELECT 1 FROM customer_returns WHERE timbangan_transaksi_id=$1)"),
+   ("retur_rincian","SELECT EXISTS(SELECT 1 FROM retur_rincian WHERE timbangan_transaksi_id=$1)")]{
+   let exists:bool=sqlx::query_scalar("SELECT to_regclass($1) IS NOT NULL").bind(table).fetch_one(&mut *tx).await?;
+   if exists{let linked:bool=sqlx::query_scalar(query).bind(id).fetch_one(&mut *tx).await?;if linked{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Tiket sudah tertaut. Periksa ulang key asal melalui Native."})))}}
+  }
  }
  let updates=p["updates"].to_string();
  sqlx::query(include_str!("simpan_kedua_update.sql")).bind(id).bind(&updates).execute(&mut *tx).await?;

@@ -80,6 +80,11 @@ def runtime_available(action='selesai', *, jasa=False, bebas=False, transfer=Fal
             and rr._KEMAMPUAN.get(capability) is True
             and bool(klaim_sesi()))
 
+def plain_available():
+    return (runtime_available('sementara') and os.getenv('TERAFLOW_RUST_PLAIN_INCOMING','1')=='1'
+            and os.getenv('TERAFLOW_NATIVE_PLAIN_RECEIPT','1')=='1'
+            and rr._KEMAMPUAN.get('second_regular_plain_draft_v1') is True)
+
 def ready(db):
     return ((runtime_available() or runtime_available('sementara') or runtime_available('sementara',jasa=True) or runtime_available('selesai',jasa=True) or runtime_available('sementara',bebas=True) or runtime_available('selesai',bebas=True) or runtime_available('sementara',transfer=True) or runtime_available('selesai',transfer=True) or runtime_available('sementara',retur=True) or runtime_available('selesai',retur=True) or runtime_available('sementara',retur_keluar=True) or runtime_available('selesai',retur_keluar=True)) and db.bind.dialect.name == 'postgresql'
             and not db.in_transaction() and not db.new and not db.dirty and not db.deleted)
@@ -146,15 +151,22 @@ async def attempt(kw):
     if not (runtime_available(action) or runtime_available(action,jasa=True) or runtime_available(action,bebas=True) or runtime_available(action,transfer=True) or runtime_available(action,retur=True) or runtime_available(action,retur_keluar=True)):return None
     temporary=action=='sementara'
     # Old #67 can replay queued receipts; its plain temporary path cannot.
-    if temporary and not request.headers.get(kiriman.HEADER):return None
+    plain=temporary and not request.headers.get(kiriman.HEADER)
+    if plain and not plain_available():return None
     if db.in_transaction() or db.new or db.dirty or db.deleted:return None
     # The plan and its comparison snapshot must describe the SAME DB view.
     await db.connection(execution_options={'isolation_level':'REPEATABLE READ'})
+    native_form_snapshot=None
+    if plain:
+        from app.timbangan.barang_masuk.write import native_plain
+        # Compare the form in Native's DB timezone before the Rust UTC plan.
+        native_form_snapshot=await native_plain._snapshot(db,ident)
     await db.execute(text("SET LOCAL TIME ZONE 'UTC'"))
     # Snapshot, header validation and plan are entirely before any write.
     t = await service.ambil_transaksi(db, ident)
     t = t.trx if t else None
     if not t or not supported(t,temporary=temporary): return None
+    if plain and (not native_plain._regular(native_form_snapshot) or await native_plain._linked(db,ident)):return None
     # #69 only replays Jasa receipts on the queued transport.
     if (t.jasa or t.arah in (logic.BEBAS,logic.TRANSFER,logic.RETUR_MASUK,logic.RETUR_KELUAR)) and not request.headers.get(kiriman.HEADER):return None
     if not runtime_available(action,jasa=bool(t.jasa),bebas=t.arah==logic.BEBAS,transfer=t.arah==logic.TRANSFER,retur=t.arah==logic.RETUR_MASUK,retur_keluar=t.arah==logic.RETUR_KELUAR):return None
@@ -169,9 +181,13 @@ async def attempt(kw):
     supplier_return=t.arah==logic.RETUR_KELUAR
     def answer(data, status=200):
         if queued: response = JSONResponse(data, status_code=status)
+        elif plain and status==200:response=native_plain._answer(data)
+        elif plain and status!=200:
+            response=native_plain._hold(request,list(form.multi_items()),message=data.get('pesan'),status_code=status,ident=ident,retry=status==503)
         else:
             response = redirect(f'/tiket/{ident}',err=data['pesan']) if status != 200 else redirect(f'/tiket/{ident}' if temporary else f'/transaksi/{ident}',ok=data['pesan'])
         response.headers['X-TeraFlow-Second-Writer']='laravel-rust'
+        if plain:response.headers['X-TeraFlow-Plain-Incoming-Writer']='laravel-rust'
         if manual_transfer:response.headers['X-TeraFlow-Transfer-'+('Draft'if temporary else'Second')+'-Writer']='laravel-rust'
         if customer_return:response.headers['X-TeraFlow-Return-Incoming-'+('Draft'if temporary else'Second')+'-Writer']='laravel-rust'
         if supplier_return:response.headers['X-TeraFlow-Return-Outgoing-'+('Draft'if temporary else'Second')+'-Writer']='laravel-rust'
@@ -199,6 +215,13 @@ async def attempt(kw):
         if receipt.jawaban:return answer(json.loads(receipt.jawaban))
         # Never send an unconfirmed reservation to a second writer.
         return answer({'tersimpan':False,'pesan':'Kiriman belum dikonfirmasi. Periksa status dengan kunci yang sama.'},503)
+    if plain:
+        supplied=str(form.get('native_receipt_proof',''))
+        if supplied:
+            expected=native_plain.form_proof(native_form_snapshot,actor,key,ident)
+            if not expected or not hmac.compare_digest(supplied,expected):return answer({'tersimpan':False,'pesan':'Versi formulir/tiket berubah. Periksa tiket sebelum membuat aksi baru.'},409)
+        elif native_form_snapshot['ticket']['timbang2_kg'] is not None:
+            return native_plain._hold(request,list(form.multi_items()),ident=ident,retry=False,message='Formulir lama belum memiliki versi receipt yang dapat dibuktikan. Periksa hasil tiket; jangan membuat kiriman pengganti untuk konfirmasi yang belum pasti.')
     if t.status_tiket != 'TERBUKA' or t.status_transaksi != 'AKTIF':return None # Native canonical finished-ticket comparator
     if customer_return:
         from app.timbangan.retur_masuk.write.policy import linked
@@ -242,6 +265,7 @@ async def attempt(kw):
             service._terapkan_hasil(clone,logic.hitung(aturan=service.aturan_dari_snapshot(t),berat_bermuatan_kg=gross,berat_kosong_kg=tare,muatan=service._baris_logic(rows),tara_lain_kg=float(t.tara_lain_kg or 0),kapasitas_kg=config['kapasitas_jembatan_kg']))
             clone.status_tiket='SELESAI'
     except (service.LayananError,logic.ValidasiError) as exc:
+        if plain:return None
         return answer({'tersimpan':False,'pesan':str(exc)},422)
     columns=['timbang2_kg','timbang2_waktu','timbang2_waktu_sistem','timbang2_petugas_id','diubah_oleh_id','dikirim_pada','tanggal','catatan','berat_bermuatan_kg','berat_kosong_kg','netto_timbangan_kg','jumlah_karung','total_tara_kg','berat_barang_kg','berat_acuan_kg','selisih_kg','selisih_persen','batas_bawah_kg','batas_atas_kg','status_kontrol','keterangan','status_tiket']
     from sqlalchemy import Numeric
@@ -267,6 +291,7 @@ async def attempt(kw):
           'updates':updates,'cargo':cargo,'process':process,'audit':audit,
           'inspection':not temporary and clone.status_kontrol in logic.STATUS_WAJIB_PERIKSA,
           'answer':{'kunci':key,'tersimpan':True,'peringatan':False,'pesan':message,'tujuan':destination+'?'+urlencode({'ok':message})}}
+    if plain:plan['plain']=True
     if t.arah==logic.RETUR_KELUAR:plan['retur_keluar']=True
     if t.arah==logic.RETUR_MASUK:plan['retur']=True
     if t.arah==logic.TRANSFER:plan['transfer']=True
@@ -296,5 +321,6 @@ async def attempt(kw):
         response.status_code=503
         response.headers['Cache-Control']='no-store'
         response.headers['X-TeraFlow-Second-Writer']='laravel-rust'
+        if plain:response.headers['X-TeraFlow-Plain-Incoming-Writer']='laravel-rust'
         return response
     return answer({'kunci':key,'tersimpan':False,'pesan':'Server belum mengonfirmasi penyimpanan. Periksa status/kirim ulang dengan kunci yang sama; jangan membuat kiriman pengganti.'},503)
