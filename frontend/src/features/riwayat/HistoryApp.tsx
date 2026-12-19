@@ -89,7 +89,7 @@ export function HistoryApp(){
  const all=items.length>0&&items.every(i=>selected.has(i.row.id)),canDelete=!!data?.can_delete;
  const query={...q,...(data?.filter||{})};
  const error=context.error||(feed.error&&(!first||denied)?feed.error:null);
- return <TeraFlowShell context={data} activePath="/timbangan/transaksi" title="Riwayat Timbang" subtitle={data?data.pagination.total+' transaksi':'Transaksi'} wide>
+ return <TeraFlowShell context={data} loading={visible&&!error&&!denied&&!data} activePath="/timbangan/transaksi" title="Riwayat Timbang" subtitle={data?data.pagination.total+' transaksi':'Transaksi'} wide>
  <main className="isi"><header className="rh-heading"><div><h1>Riwayat Timbang</h1><div className="tf-sub">{data?data.periode_tampil+' · semua petugas':'Semua petugas'}</div></div><div className="rh-heading-actions"><Guide data={data}/>{data?.can_csv&&<a className="tbl halus rh-csv" target="_blank" rel="noopener" download href={historyCsv(data.filter)}>CSV periode</a>}</div></header>
  {error?<Failure error={error} retry={()=>context.isError?void context.refetch():refresh()}/>:!data?<p role="status">Memuat riwayat timbang…</p>:<>
   <Filters key={data.context} data={data} query={query} onChange={change}/><Chips data={data}/>
