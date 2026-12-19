@@ -523,9 +523,11 @@ async def simpan_jasa_masuk(
 
 
 from app.timbangan.jasa_timbang.write.writer import entry as bebas_once_writer
+from app.timbangan.barang_masuk.write.first import entry as first_incoming_writer
 
 
 @router.post("/timbang/{jenis_kode}")
+@first_incoming_writer
 @bebas_once_writer
 @kiriman.terima_kiriman
 async def simpan_timbang_pertama(
