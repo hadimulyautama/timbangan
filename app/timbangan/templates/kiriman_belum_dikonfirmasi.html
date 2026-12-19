@@ -3,12 +3,14 @@
 {% block isi %}
 <section class="kartu">
   <h1>Konfirmasi penyimpanan belum diterima</h1>
-  <p>Timbang mungkin sudah tersimpan. Periksa hasil tiket sebelum mengubah isian.</p>
-  <p><a class="tbl halus" href="/timbangan/transaksi/{{ ident }}">Periksa hasil tiket</a></p>
-  <form method="post" action="/timbangan/tiket/{{ ident }}">
+  <p>{{ pesan or "Timbang mungkin sudah tersimpan. Periksa hasil tiket sebelum mengubah isian." }}</p>
+  <p><a class="tbl halus" href="{{ status_href or ('/timbangan/transaksi/' ~ ident) }}">Periksa hasil tiket</a></p>
+  {% if boleh_coba is not defined or boleh_coba %}
+  <form method="post" action="{{ action or ('/timbangan/tiket/' ~ ident) }}">
     {% for name,value in fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
     <button class="tbl" type="submit">Coba lagi kiriman yang sama</button>
   </form>
+  {% endif %}
   <p class="bantu">Percobaan ulang mempertahankan isian dan identitas kiriman ini.</p>
 </section>
 {% endblock %}

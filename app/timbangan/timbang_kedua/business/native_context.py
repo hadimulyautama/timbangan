@@ -42,8 +42,13 @@ async def build(request,akun,db,baris):
     if not asal_truk and baris.trx.arah == logic.BEBAS and request.query_params.get('kembali'):
         from app.timbangan.detail.business.services import kembali as kembali_baca
         asal_detail_baca = kembali_baca(request.query_params['kembali'])
-    return dict( muatan_curah=service.samping_curah(aturan),
-        kunci=str(uuid4()), b=baris, aturan=aturan, sekarang=jam_form,
+    key = str(uuid4())
+    native_receipt_proof = None
+    if db.bind.dialect.name == 'postgresql':
+        from app.timbangan.barang_masuk.write.native_plain import _snapshot, form_proof
+        native_receipt_proof = form_proof(await _snapshot(db, transaksi_id), akun, key, transaksi_id)
+    return dict( native_receipt_proof=native_receipt_proof, muatan_curah=service.samping_curah(aturan),
+        kunci=key, b=baris, aturan=aturan, sekarang=jam_form,
         tara=tara, asal_tara_id=asal_id,
         retur_curah=await retur_supplier_curah(db, baris.trx),
         integrasi_muatan=integrasi_muatan, integrasi_error=integrasi_error,cycle_binding=cycle_binding,cycle_binding_status=cycle_binding_status,
