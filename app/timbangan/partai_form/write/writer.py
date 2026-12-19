@@ -26,6 +26,11 @@ def runtime_available():
             and rr._KUNCI is not None and rr._PROSES is not None and rr._PROSES.returncode is None
             and isinstance(rr._KEMAMPUAN,dict) and rr._KEMAMPUAN.get('partai_append_save_v1') is True and bool(klaim_sesi()))
 
+def batch_available():
+    return (os.getenv('TERAFLOW_RUST_PARTAI_BATCH_LANJUT','1')=='1' and rr._aktif() and rr._KLIEN is not None
+            and rr._KUNCI is not None and rr._PROSES is not None and rr._PROSES.returncode is None
+            and isinstance(rr._KEMAMPUAN,dict) and rr._KEMAMPUAN.get('partai_existing_batch_v1') is True and bool(klaim_sesi()))
+
 def proof(params):
     p={**klaim_sesi(),'actor':params['actor'],'role':params['role'],'exp':int(time.time())+2,'path':PATH,'contract':1,'params':params}
     raw=base64.urlsafe_b64encode(json.dumps(p,separators=(',',':')).encode()).decode().rstrip('=')
@@ -63,6 +68,7 @@ async def attempt(kw):
     except ValueError:return None
     def answer(data,status=200):
         response=JSONResponse(data,status_code=status)
+        if sum(bool(str(v).strip()) for v in form.getlist('berat_kg'))>1:response.headers['X-TeraFlow-Partai-Batch-Writer']='laravel-rust'
         response.headers['X-TeraFlow-Partai-Writer']='laravel-rust';response.headers['Cache-Control']='no-store'
         return response
     if request.headers.get(kiriman.HEADER)!=key:return answer({'tersimpan':False,'pesan':'Kunci formulir dan kiriman berbeda.'},409)
@@ -91,15 +97,16 @@ async def attempt(kw):
     from app.timbangan.routes.pos import _daftar_berat,_karung
     try:weights=_daftar_berat(form.getlist('berat_kg'))
     except logic.ValidasiError:return None
-    if len(weights)!=1:return None
+    if not weights or (len(weights)>1 and not batch_available()):return None
     kg=weights[0]
     try:
-        if kg<=0:raise service.LayananError('Berat timbang harus lebih dari 0 kg.')
+        if any(kg<=0 for kg in weights):raise service.LayananError('Berat timbang harus lebih dari 0 kg.')
         config=await service.setelan.semua(db)
         if when and sekarang()-berzona(when)>timedelta(hours=float(config['jam_mundur_maksimum'])):return None
         await service.pastikan_waktu_wajar(db,akun=actor,waktu=when,sesudah=t.timbang1_waktu,kode=t.kode,ip=request.client.host if request.client else None)
         capacity=config['kapasitas_timbangan_kecil_kg']
-        if kg>capacity:raise service.LayananError(f'{kg:g} kg melebihi kapasitas timbangan kecil ({capacity:g} kg) — periksa lagi angkanya.')
+        over=[kg for kg in weights if kg>capacity]
+        if over:raise service.LayananError(f'{over[0]:g} kg melebihi kapasitas timbangan kecil ({capacity:g} kg) — periksa lagi angkanya.')
         clone=TimbanganTransaksi(**{c.name:getattr(t,c.name) for c in t.__table__.columns})
         clone.muatan=[TimbanganMuatan(**{c.name:getattr(m,c.name) for c in m.__table__.columns}) for m in t.muatan]
         clone.penimbangan=[TimbanganPenimbangan(**{c.name:getattr(s,c.name) for c in s.__table__.columns}) for s in t.penimbangan]
@@ -108,15 +115,20 @@ async def attempt(kw):
             load=service.muatan_partai_dengan_karung(clone,_karung(form.get('jumlah_karung')))
             service.periksa_muatan(load);clone.muatan=service._baris_muatan_baru(clone,load)
             cargo=[{c.name:numeric(getattr(m,c.name),c.type.scale) if isinstance(c.type,Numeric) and getattr(m,c.name) is not None else serial(getattr(m,c.name)) for c in TimbanganMuatan.__table__.columns if c.name not in ('id','transaksi_id')} for m in clone.muatan]
-        now=sekarang();step=TimbanganPenimbangan(urutan=len(clone.penimbangan)+1,berat_kg=kg,waktu=when or now,petugas_id=actor.id,catatan=None,kunci_baris=key+'#0')
-        clone.penimbangan.append(step);service._jumlahkan_partai(clone)
+        now=sekarang();added=[]
+        for i,kg in enumerate(weights):
+            step=TimbanganPenimbangan(urutan=len(clone.penimbangan)+1,berat_kg=kg,waktu=when or now,petugas_id=actor.id,catatan=None,kunci_baris=key+f'#{i}')
+            clone.penimbangan.append(step);added.append(step)
+        service._jumlahkan_partai(clone)
     except (service.LayananError,logic.ValidasiError) as exc:return answer({'tersimpan':False,'pesan':str(exc)},422)
-    row={c.name:numeric(getattr(step,c.name),c.type.scale) if isinstance(c.type,Numeric) and getattr(step,c.name) is not None else serial(getattr(step,c.name)) for c in TimbanganPenimbangan.__table__.columns if c.name not in ('id','transaksi_id','waktu_sistem')}
+    def values(step):return {c.name:numeric(getattr(step,c.name),c.type.scale) if isinstance(c.type,Numeric) and getattr(step,c.name) is not None else serial(getattr(step,c.name)) for c in TimbanganPenimbangan.__table__.columns if c.name not in ('id','transaksi_id','waktu_sistem')}
+    row=values(added[0]);extra=[values(step) for step in added[1:]]
     creator=await db.scalar(text('SELECT user_id FROM timbangan_akun WHERE id=:id'),{'id':t.dibuat_oleh_id}) if t.dibuat_oleh_id else None
     process={k:serial(v) for k,v in service._nilai_proses_bersama(clone,creator).items()}
     message=f'Tersimpan sementara. Total {clone.timbang1_kg:g} kg.'
-    audit={'akun_id':actor.id,'akun_nama':actor.nama,'aksi':'TAMBAH_PENIMBANGAN','entitas':'transaksi','entitas_id':t.kode,'ringkasan':f'+{kg:g} kg → total {clone.timbang1_kg:g} kg ({len(clone.penimbangan)} baris)','nilai_sesudah':json.dumps({'berat_kg':[kg],'total_kg':float(clone.timbang1_kg)},ensure_ascii=False),'perangkat_kode':t.perangkat_kode,'ip':request.client.host if request.client else None}
+    audit={'akun_id':actor.id,'akun_nama':actor.nama,'aksi':'TAMBAH_PENIMBANGAN','entitas':'transaksi','entitas_id':t.kode,'ringkasan':f'+{" + ".join(f"{kg:g}" for kg in weights)} kg → total {clone.timbang1_kg:g} kg ({len(clone.penimbangan)} baris)','nilai_sesudah':json.dumps({'berat_kg':weights,'total_kg':float(clone.timbang1_kg)},ensure_ascii=False),'perangkat_kode':t.perangkat_kode,'ip':request.client.host if request.client else None}
     plan={'action':'append','queued':True,'actor':actor.id,'role':actor.role,'id':ident,'key':key,'path':request.url.path,'fingerprint':fp,'snapshot':json.loads(await db.scalar(text(SNAP_SQL),{'id':ident})),'auth':json.loads(await db.scalar(text(AUTH_SQL),{'company':klaim_sesi()['company_id'],'actor':actor.id})),'config':json.loads(await db.scalar(text(CONFIG_SQL))),'step':row,'total':numeric(clone.timbang1_kg,3),'cargo':cargo,'audit':audit,'process':process,'answer':{'kunci':key,'tersimpan':True,'peringatan':False,'pesan':message,'tujuan':f'/timbangan/partai/{ident}?'+urlencode({'ok':message})}}
+    if extra:plan.update(batch=True,extra_steps=extra)
     from app.timbangan.security import butuh_akun
     fresh=await butuh_akun(request)
     if fresh.id!=actor.id or fresh.role!=actor.role:return answer({'tersimpan':False,'pesan':'Sesi/hak akses berubah. Periksa sesi sebelum mengirim.'},403)

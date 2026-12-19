@@ -19,6 +19,7 @@ pub(crate) async fn unit(p:&Value,claims:&Value)->Result<(StatusCode,Value),sqlx
  if receipt.try_get::<String,_>("jalur")?!=path||receipt.try_get::<String,_>("sidik")?!=fp{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Isi berubah untuk kunci yang sudah dipakai. Periksa hasil sebelumnya; jangan buat kiriman pengganti."})))}
  if let Some(a)=receipt.try_get::<Option<String>,_>("jawaban")?{let a=serde_json::from_str(&a).map_err(|_|err("receipt"))?;tx.commit().await?;return Ok((StatusCode::OK,a))}
  if std::env::var("TERAFLOW_RUST_PARTAI_TAMBAH").as_deref()==Ok("0"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis Rust dinonaktifkan. Periksa status kiriman."})))}
+ if p["batch"]==true && std::env::var("TERAFLOW_RUST_PARTAI_BATCH_LANJUT").as_deref()==Ok("0"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis batch lanjutan dinonaktifkan. Periksa status dengan kunci asal."})))}
  let id=p["id"].as_i64().ok_or_else(||err("id"))? as i32;
  let raw:String=sqlx::query_scalar("SELECT to_jsonb(t)::text FROM timbangan_transaksi t WHERE id=$1 FOR UPDATE").bind(id).fetch_one(&mut *tx).await?;
  let ticket:Value=serde_json::from_str(&raw).map_err(|_|err("ticket"))?;
@@ -39,6 +40,9 @@ pub(crate) async fn unit(p:&Value,claims:&Value)->Result<(StatusCode,Value),sqlx
   sqlx::query("INSERT INTO timbangan_muatan(transaksi_id,urutan,jenis_kode,nomor_acuan,jumlah_karung,tara_per_karung_kg,berat_acuan_kg,tara_standar_id,catatan,kualitas_id,merek_produk_id,packaging_material_id,package_size_id) SELECT $1,x.urutan,x.jenis_kode,x.nomor_acuan,x.jumlah_karung,x.tara_per_karung_kg,x.berat_acuan_kg,x.tara_standar_id,x.catatan,x.kualitas_id,x.merek_produk_id,x.packaging_material_id,x.package_size_id FROM jsonb_populate_recordset(NULL::timbangan_muatan,$2::text::jsonb) x").bind(id).bind(p["cargo"].to_string()).execute(&mut *tx).await?;
  }
  sqlx::query("INSERT INTO timbangan_penimbangan(transaksi_id,urutan,berat_kg,waktu,petugas_id,catatan,kunci_baris) SELECT $1,x.urutan,x.berat_kg,x.waktu,x.petugas_id,x.catatan,x.kunci_baris FROM jsonb_populate_record(NULL::timbangan_penimbangan,$2::text::jsonb) x").bind(id).bind(p["step"].to_string()).execute(&mut *tx).await?;
+ if p["batch"]==true{
+ sqlx::query("INSERT INTO timbangan_penimbangan(transaksi_id,urutan,berat_kg,waktu,petugas_id,catatan,kunci_baris) SELECT $1,x.urutan,x.berat_kg,x.waktu,x.petugas_id,x.catatan,x.kunci_baris FROM jsonb_populate_recordset(NULL::timbangan_penimbangan,$2::text::jsonb) x").bind(id).bind(p["extra_steps"].to_string()).execute(&mut *tx).await?;
+ }
  sqlx::query("UPDATE timbangan_transaksi SET timbang1_kg=$2::text::numeric,updated_at=now() WHERE id=$1").bind(id).bind(p["total"].as_str().ok_or_else(||err("total"))?).execute(&mut *tx).await?;
  sqlx::query("INSERT INTO timbangan_audit(akun_id,akun_nama,aksi,entitas,entitas_id,ringkasan,nilai_sesudah,perangkat_kode,ip) SELECT x.akun_id,x.akun_nama,x.aksi,x.entitas,x.entitas_id,x.ringkasan,x.nilai_sesudah,x.perangkat_kode,x.ip FROM jsonb_populate_record(NULL::timbangan_audit,$1::text::jsonb) x").bind(p["audit"].to_string()).execute(&mut *tx).await?;
  sqlx::query(include_str!("simpan_kedua_process.sql")).bind(id.to_string()).bind(p["process"].to_string()).execute(&mut *tx).await?;
