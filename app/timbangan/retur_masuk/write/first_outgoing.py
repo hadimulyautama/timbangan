@@ -39,7 +39,10 @@ async def attempt(kw):
  request,db,actor=kw['request'],kw['db'],kw['akun'];form=await request.form()
  kind=str(kw['jenis_kode'])
  if kind not in KINDS:return None
- if request.url.path!=f'/timbangan/timbang/{kind}'or str(form.get('cara_timbang','DUA_KALI'))!='DUA_KALI'or not request.headers.get(kiriman.HEADER):return None
+ if request.url.path!=f'/timbangan/timbang/{kind}'or str(form.get('cara_timbang','DUA_KALI'))!='DUA_KALI':return None
+ queued=bool(request.headers.get(kiriman.HEADER))
+ from app.timbangan.retur_masuk.write import plain as plain_transport
+ if not queued and(not plain_transport.available('return_outgoing')or not plain_transport.first_scope(kw,form,'return_outgoing')):return None
  if any(str(form.get(k,'')).strip()for k in ['kode','pihak_nama','transfer_asal','transfer_tujuan','lintasan_format','pengiriman_pk_id','siklus_pengiriman_id','segel_siklus']):return None
  if actor.perangkat_kode and(not actor.perangkat_kode.isascii()or not all(c.isalnum()or c in '_-'for c in actor.perangkat_kode)):return None
  party=str(form.get('supplier_id',''));key=str(form.get('kunci',''))
@@ -48,12 +51,14 @@ async def attempt(kw):
   if str(UUID(key))!=key:return None
  except ValueError:return None
  def answer(data,status=200):
-  response=JSONResponse(data,status_code=status);response.headers['X-TeraFlow-Return-Outgoing-First-Writer']='laravel-rust';response.headers['Cache-Control']='no-store'
-  return response
- if request.headers.get(kiriman.HEADER)!=key:return answer({'tersimpan':False,'pesan':'Kunci formulir dan kiriman berbeda.'},409)
- if request.headers.get('x-timbangan-akun')!=str(actor.id):return answer({'tersimpan':False,'pesan':'Akun kiriman berbeda. Masuk kembali dengan akun pembuatnya.'},403)
+  response=JSONResponse(data,status_code=status)if queued else plain_transport.response(request,form,data,status)
+  response.headers['X-TeraFlow-Return-Outgoing-First-Writer']='laravel-rust'
+  if not queued:response.headers['X-TeraFlow-Plain-Return-Writer']='laravel-rust'
+  response.headers['Cache-Control']='no-store';return response
+ if queued and request.headers.get(kiriman.HEADER)!=key:return answer({'tersimpan':False,'pesan':'Kunci formulir dan kiriman berbeda.'},409)
+ if queued and request.headers.get('x-timbangan-akun')!=str(actor.id):return answer({'tersimpan':False,'pesan':'Akun kiriman berbeda. Masuk kembali dengan akun pembuatnya.'},403)
  from datetime import datetime
- cap=request.headers.get('x-timbangan-waktu','')
+ cap=request.headers.get('x-timbangan-waktu','')if queued else ''
  try:
   stamp=datetime.fromisoformat(cap.replace('Z','+00:00'))if cap else None
   if stamp is not None and stamp.tzinfo is None:raise ValueError()
@@ -114,12 +119,13 @@ async def attempt(kw):
  audit={'akun_id':actor.id,'akun_nama':actor.nama,'aksi':'SIMPAN_TIMBANG_1','entitas':'transaksi','ringkasan':f'{t.arah} {t.jenis_kode} {t.nomor_polisi or ""} {t.timbang1_kg:.0f} kg'.strip(),'nilai_sesudah':json.dumps({'timbang1_kg':float(t.timbang1_kg),'isian_awal':{'muatan':[dataclasses.asdict(m)for m in data.muatan],'pemilik':{k:getattr(t,k)for k in ('supplier_id','pelanggan_id','jasa','jasa_id')},'tara_lain_kg':data.tara_lain_kg,'catatan':data.catatan}},ensure_ascii=False),'perangkat_kode':t.perangkat_kode,'ip':request.client.host if request.client else None}
  process={k:serial(v)for k,v in service._nilai_proses_bersama(t,actor.user_id).items()}
  master=await db.scalar(text('SELECT to_jsonb(p)::text FROM suppliers p WHERE id=:id'),{'id':data.supplier_id});kind_snapshot=await db.scalar(text('SELECT to_jsonb(j)::text FROM timbangan_jenis j WHERE kode=:kode'),{'kode':kind})
- plan={'action':'first','queued':True,'actor':actor.id,'role':actor.role,'key':key,'path':request.url.path,'fingerprint':fp,'lock':int.from_bytes(hashlib.blake2b(key.encode(),digest_size=8,person=b'timbang1').digest(),'big',signed=True),'auth':json.loads(await db.scalar(text(AUTH_SQL),{'company':klaim_sesi()['company_id'],'actor':actor.id})),'config':json.loads(await db.scalar(text(CONFIG_SQL))),'supplier':json.loads(master),'customer':None, 'vehicle':json.loads(await db.scalar(text('SELECT to_jsonb(v)::text FROM timbangan_kendaraan v WHERE id=:id'),{'id':vehicle.id}))if vehicle else None, 'catalog':None,'kind':json.loads(kind_snapshot)if kind_snapshot else None,'driver':identity['driver'],'driver_aliases':identity['aliases'],'ticket':ticket,'cargo':cargo,'audit':audit,'process':process,'series':{'prefix':f'RTS-{now:%Y%m%d}-{(actor.perangkat_kode or "P0")[:8].upper()}-','date':now.date().isoformat(),'device':(actor.perangkat_kode or 'P0')[:8].upper(),'timezone':settings.app_timezone}}
+ plan={'action':'first','queued':queued,'actor':actor.id,'role':actor.role,'key':key,'path':request.url.path,'fingerprint':fp,'lock':int.from_bytes(hashlib.blake2b(key.encode(),digest_size=8,person=b'timbang1').digest(),'big',signed=True),'auth':json.loads(await db.scalar(text(AUTH_SQL),{'company':klaim_sesi()['company_id'],'actor':actor.id})),'config':json.loads(await db.scalar(text(CONFIG_SQL))),'supplier':json.loads(master),'customer':None, 'vehicle':json.loads(await db.scalar(text('SELECT to_jsonb(v)::text FROM timbangan_kendaraan v WHERE id=:id'),{'id':vehicle.id}))if vehicle else None, 'catalog':None,'kind':json.loads(kind_snapshot)if kind_snapshot else None,'driver':identity['driver'],'driver_aliases':identity['aliases'],'ticket':ticket,'cargo':cargo,'audit':audit,'process':process,'series':{'prefix':f'RTS-{now:%Y%m%d}-{(actor.perangkat_kode or "P0")[:8].upper()}-','date':now.date().isoformat(),'device':(actor.perangkat_kode or 'P0')[:8].upper(),'timezone':settings.app_timezone}}
  from app.timbangan.security import butuh_akun
  fresh=await butuh_akun(request)
  if fresh.id!=actor.id or fresh.role!=actor.role:return answer({'tersimpan':False,'pesan':'Sesi/hak akses berubah. Periksa sesi sebelum mengirim.'},403)
  if identity['resolution']is not None:plan['driver_resolution']=identity['resolution']
  if new_vehicle is not None:plan['new_vehicle']=new_vehicle
+ if not queued:plan['plain_return']='return_outgoing'
  wire=json.dumps(plan,separators=(',',':'),allow_nan=False)
  if len(wire.encode())>131072:return None
  await db.rollback()

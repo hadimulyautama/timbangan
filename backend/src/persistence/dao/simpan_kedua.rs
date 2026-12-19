@@ -23,6 +23,7 @@ pub(crate) async fn unit(p:&Value,claims:&Value,operation:crate::business::model
  sqlx::query("SELECT id FROM timbangan_akun WHERE id=$1 FOR SHARE").bind(actor).fetch_one(&mut *tx).await?;
  let auth:String=sqlx::query_scalar(include_str!("simpan_kedua_auth.sql")).bind(actor).bind(claims["company_id"].as_i64().ok_or_else(||err("company"))? as i32).fetch_one(&mut *tx).await?;
  if serde_json::from_str::<Value>(&auth).map_err(|_|err("auth"))?!=p["auth"]{return Ok((StatusCode::FORBIDDEN,json!({"tersimpan":false,"pesan":"Sesi/hak akses berubah. Masuk kembali sebelum mengirim."})))}
+ let plain_return=matches!(operation,crate::business::models::simpan_kedua::Operation::DraftPlainReturn|crate::business::models::simpan_kedua::Operation::FinishPlainReturn|crate::business::models::simpan_kedua::Operation::DraftPlainSupplierReturn|crate::business::models::simpan_kedua::Operation::FinishPlainSupplierReturn);
  let plain_jasa=matches!(operation,crate::business::models::simpan_kedua::Operation::DraftPlainJasa|crate::business::models::simpan_kedua::Operation::FinishPlainJasa);
  let plain_transfer=matches!(operation,crate::business::models::simpan_kedua::Operation::DraftPlainTransfer|crate::business::models::simpan_kedua::Operation::FinishPlainTransfer);
  let plain_mandiri=plain_jasa||plain_transfer;
@@ -32,12 +33,16 @@ pub(crate) async fn unit(p:&Value,claims:&Value,operation:crate::business::model
  if receipt.try_get::<i32,_>("akun_id")?!=actor{return Ok((StatusCode::FORBIDDEN,json!({"tersimpan":false,"pesan":"Kunci ini milik akun lain."})))}
  if receipt.try_get::<String,_>("jalur")?!=path||receipt.try_get::<String,_>("sidik")?!=fingerprint{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Isi berubah untuk kunci yang sudah dipakai. Periksa hasil sebelumnya; jangan buat kiriman pengganti."})))}
  if let Some(answer)=receipt.try_get::<Option<String>,_>("jawaban")?{let answer=serde_json::from_str(&answer).map_err(|_|err("receipt"))?;tx.commit().await?;return Ok((StatusCode::OK,answer))}
- if (plain_mandiri||plain_bebas||matches!(operation,crate::business::models::simpan_kedua::Operation::DraftPlain|crate::business::models::simpan_kedua::Operation::DraftPlainExternal))&&reserved.is_none(){return Ok((StatusCode::SERVICE_UNAVAILABLE,json!({"tersimpan":false,"pesan":"Receipt masih pending. Periksa dengan kunci asal; jangan membuat kiriman pengganti."})))}
+ if (plain_return||plain_mandiri||plain_bebas||matches!(operation,crate::business::models::simpan_kedua::Operation::DraftPlain|crate::business::models::simpan_kedua::Operation::DraftPlainExternal))&&reserved.is_none(){return Ok((StatusCode::SERVICE_UNAVAILABLE,json!({"tersimpan":false,"pesan":"Receipt masih pending. Periksa dengan kunci asal; jangan membuat kiriman pengganti."})))}
  if std::env::var(operation.flag()).as_deref()==Ok("0"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis Rust dinonaktifkan. Periksa status kiriman."})))}
  if plain_bebas&&(std::env::var("TERAFLOW_NATIVE_PLAIN_BEBAS_RECEIPT").as_deref()==Ok("0")||std::env::var(if operation==crate::business::models::simpan_kedua::Operation::DraftPlainBebas{"TERAFLOW_RUST_SIMPAN_SEMENTARA_BEBAS"}else{"TERAFLOW_RUST_SIMPAN_KEDUA_BEBAS"}).as_deref()==Ok("0")){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis HTML Bebas ditahan. Periksa kunci asal."})))}
  if plain_mandiri{
   let flag=match operation{crate::business::models::simpan_kedua::Operation::DraftPlainJasa=>"TERAFLOW_RUST_SIMPAN_SEMENTARA_JASA",crate::business::models::simpan_kedua::Operation::FinishPlainJasa=>"TERAFLOW_RUST_SIMPAN_KEDUA_JASA",_=>"TERAFLOW_RUST_TRANSFER_SIMPAN"};
   if std::env::var(flag).as_deref()==Ok("0")||std::env::var("TERAFLOW_NATIVE_PLAIN_MANDIRI_RECEIPT").as_deref()==Ok("0"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis HTML mandiri ditahan. Periksa kunci asal."})))}
+ }
+ if plain_return{
+  let incoming=matches!(operation,crate::business::models::simpan_kedua::Operation::DraftPlainReturn|crate::business::models::simpan_kedua::Operation::FinishPlainReturn);
+  if std::env::var(if incoming{"TERAFLOW_RUST_RETUR_MASUK"}else{"TERAFLOW_RUST_RETUR_KELUAR"}).as_deref()==Ok("0")||std::env::var("TERAFLOW_NATIVE_PLAIN_RETURN_RECEIPT").as_deref()==Ok("0"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis HTML retur ditahan. Periksa kunci asal."})))}
  }
  let external_plain=operation==crate::business::models::simpan_kedua::Operation::DraftPlainExternal;
  let plain=external_plain||operation==crate::business::models::simpan_kedua::Operation::DraftPlain;
@@ -52,8 +57,8 @@ pub(crate) async fn unit(p:&Value,claims:&Value,operation:crate::business::model
  let rule:Value=if free{serde_json::from_str(ticket["aturan_snapshot"].as_str().unwrap_or("")).unwrap_or(Value::Null)}else{Value::Null};
  let free_scope=ticket["arah"]=="BEBAS"&&ticket["jenis_kode"]=="BEBAS"&&ticket["jasa"]==false&&ticket["supplier_id"].is_null()&&(ticket["pelanggan_id"].is_null()||ticket["pelanggan_id"].as_i64().is_some_and(|id|id>0))&&rule["kode"]=="BEBAS"&&rule["arah"]=="BEBAS"&&rule["sumber_tara"]=="MANUAL"&&rule["acuan"]=="TIDAK_ADA"&&rule["ambang_jenis"]=="TIDAK_ADA";
  let manual=plain_transfer||matches!(operation,crate::business::models::simpan_kedua::Operation::DraftTransfer|crate::business::models::simpan_kedua::Operation::FinishTransfer);
- let customer_return=matches!(operation,crate::business::models::simpan_kedua::Operation::DraftReturn|crate::business::models::simpan_kedua::Operation::FinishReturn);
- let supplier_return=matches!(operation,crate::business::models::simpan_kedua::Operation::DraftSupplierReturn|crate::business::models::simpan_kedua::Operation::FinishSupplierReturn);
+ let customer_return=matches!(operation,crate::business::models::simpan_kedua::Operation::DraftPlainReturn|crate::business::models::simpan_kedua::Operation::FinishPlainReturn|crate::business::models::simpan_kedua::Operation::DraftReturn|crate::business::models::simpan_kedua::Operation::FinishReturn);
+ let supplier_return=matches!(operation,crate::business::models::simpan_kedua::Operation::DraftPlainSupplierReturn|crate::business::models::simpan_kedua::Operation::FinishPlainSupplierReturn|crate::business::models::simpan_kedua::Operation::DraftSupplierReturn|crate::business::models::simpan_kedua::Operation::FinishSupplierReturn);
  let scoped=if supplier_return{crate::business::models::return_outgoing::ticket(&ticket)}else if customer_return{crate::business::models::return_incoming::ticket(&ticket)}else if manual{crate::business::models::transfer_manual::ticket(&ticket)}else{(if free{free_scope}else{ticket["arah"]=="MASUK"&&owner})&&ticket["cara_timbang"]=="DUA_KALI"&&["jasa_id","pengiriman_pk_id","pengiriman_snapshot","lintasan_transfer","purchase_batch_id","pk_purchase_batch_id"].iter().all(|k|ticket[*k].is_null())};
  if external_plain&&std::env::var("TERAFLOW_NATIVE_PLAIN_EXTERNAL_RECEIPT").as_deref()==Ok("0"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Receipt Native hasil samping ditahan. Periksa kunci asal."})))}
  if plain&&(!(if external_plain{crate::business::models::first_incoming::external_kind(ticket["jenis_kode"].as_str().unwrap_or(""))}else{["GABAH_BASAH","GABAH_KERING","BERAS_PK","BROKEN_MASUK","BERAS_MASUK"].contains(&ticket["jenis_kode"].as_str().unwrap_or(""))})||!ticket["supplier_id"].as_i64().is_some_and(|x|x>0)){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Tiket di luar scope HTML reguler."})))}
@@ -80,7 +85,7 @@ pub(crate) async fn unit(p:&Value,claims:&Value,operation:crate::business::model
   let exists:bool=sqlx::query_scalar("SELECT to_regclass('retur_supplier') IS NOT NULL").fetch_one(&mut *tx).await?;
   if exists{let linked:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM retur_supplier WHERE timbangan_transaksi_id=$1 OR penerimaan_tiket_id=$1)").bind(id).fetch_one(&mut *tx).await?;if linked{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Retur supplier sudah tertaut. Periksa ulang kunci yang sama melalui jalur Native."})))}}
  }
- if plain||plain_bebas||plain_mandiri{
+ if plain||plain_bebas||plain_mandiri||plain_return{
   // Same linked exclusion as the #96 Native rollback floor, under ticket lock.
   for(table,query)in[
    ("purchase_batches","SELECT EXISTS(SELECT 1 FROM purchase_batches WHERE timbangan_transaksi_id=$1)"),
