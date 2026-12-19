@@ -15,11 +15,13 @@ pub(crate) async fn unit(p:&Value,claims:&Value,mode:FirstMode)->Result<(StatusC
  let auth:String=sqlx::query_scalar(include_str!("simpan_kedua_auth.sql")).bind(actor).bind(claims["company_id"].as_i64().ok_or_else(||err("company"))? as i32).fetch_one(&mut *tx).await?;
  if serde_json::from_str::<Value>(&auth).map_err(|_|err("auth"))?!=p["auth"]{return Ok((StatusCode::FORBIDDEN,json!({"tersimpan":false,"pesan":"Sesi/hak akses berubah. Masuk kembali sebelum mengirim."})))}
  // Same order as queued Native: receipt lock, then first-weigh advisory lock.
- sqlx::query("INSERT INTO timbangan_kiriman(kunci,akun_id,jalur,sidik) VALUES($1,$2,$3,$4) ON CONFLICT(kunci) DO NOTHING").bind(key).bind(actor).bind(path).bind(fp).execute(&mut *tx).await?;
+ let reserved:Option<String>=sqlx::query_scalar("INSERT INTO timbangan_kiriman(kunci,akun_id,jalur,sidik) VALUES($1,$2,$3,$4) ON CONFLICT(kunci) DO NOTHING RETURNING kunci").bind(key).bind(actor).bind(path).bind(fp).fetch_optional(&mut *tx).await?;
  let receipt=sqlx::query("SELECT akun_id,jalur,sidik,jawaban FROM timbangan_kiriman WHERE kunci=$1 FOR UPDATE").bind(key).fetch_one(&mut *tx).await?;
  if receipt.try_get::<i32,_>("akun_id")?!=actor{return Ok((StatusCode::FORBIDDEN,json!({"tersimpan":false,"pesan":"Kunci ini milik akun lain."})))}
  if receipt.try_get::<String,_>("jalur")?!=path||receipt.try_get::<String,_>("sidik")?!=fp{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Isi berubah untuk kunci yang sudah dipakai. Periksa hasil sebelumnya; jangan buat kiriman pengganti."})))}
  if let Some(a)=receipt.try_get::<Option<String>,_>("jawaban")?{let a=serde_json::from_str(&a).map_err(|_|err("receipt"))?;tx.commit().await?;return Ok((StatusCode::OK,a))}
+ if p["plain"]==true&&reserved.is_none(){return Ok((StatusCode::SERVICE_UNAVAILABLE,json!({"tersimpan":false,"pesan":"Receipt masih pending. Periksa dengan kunci asal; jangan membuat kiriman pengganti."})))}
+ if p["plain"]==true&&(std::env::var("TERAFLOW_RUST_PLAIN_INCOMING").as_deref()==Ok("0")||std::env::var("TERAFLOW_NATIVE_PLAIN_RECEIPT").as_deref()==Ok("0")){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis HTML Rust dinonaktifkan. Periksa receipt dengan kunci asal."})))}
  let stem=match mode{FirstMode::ManualTransfer=>"TRF",FirstMode::BebasTwo=>"BBS",FirstMode::CustomerReturn=>"RTP",FirstMode::SupplierReturn=>"RTS",_=>"MSK"};
  let kind_code=p["ticket"]["jenis_kode"].as_str().ok_or_else(||err("kind"))?;let external=crate::business::models::first_incoming::external_kind(kind_code);
  if mode==FirstMode::Incoming&&external&&std::env::var("TERAFLOW_RUST_TIMBANG_PERTAMA_HASIL_SAMPING").as_deref()==Ok("0"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis hasil samping dinonaktifkan. Periksa status dengan kunci asal."})))}
