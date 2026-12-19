@@ -110,6 +110,8 @@ async def health(response: Response = None) -> dict:
         response.headers['X-TeraFlow-Partai-Variants-Writer']='laravel-rust-ready' if variants_available() else 'native'
         from app.timbangan.partai_form.write.create import multi_available
         response.headers['X-TeraFlow-Partai-Multi-Writer']='laravel-rust-ready' if multi_available() else 'native'
+        from app.timbangan.partai_form.write.create import direct_finish_available
+        response.headers['X-TeraFlow-Partai-Direct-Finish-Writer']='laravel-rust-ready' if direct_finish_available() else 'native'
     from app.timbangan.skema import keadaan
 
     from app.timbangan.identitas_build import identitas

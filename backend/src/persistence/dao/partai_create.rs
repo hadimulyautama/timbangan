@@ -19,6 +19,7 @@ pub(crate) async fn unit(p:&Value,claims:&Value)->Result<(StatusCode,Value),sqlx
  if receipt.try_get::<String,_>("jalur")?!=path||receipt.try_get::<String,_>("sidik")?!=fp{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Isi berubah untuk kunci yang sudah dipakai. Periksa hasil sebelumnya; jangan buat kiriman pengganti."})))}
  if let Some(a)=receipt.try_get::<Option<String>,_>("jawaban")?{let a=serde_json::from_str(&a).map_err(|_|err("receipt"))?;tx.commit().await?;return Ok((StatusCode::OK,a))}
  let kind_code=p["ticket"]["jenis_kode"].as_str().ok_or_else(||err("kind"))?;
+ if p["finish"]==true && std::env::var("TERAFLOW_RUST_PARTAI_BUAT_SELESAI").as_deref()==Ok("0"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis langsung selesai dinonaktifkan. Periksa status dengan kunci asal."})))}
  if p["multi"]==true && std::env::var("TERAFLOW_RUST_PARTAI_BUAT_MULTI").as_deref()==Ok("0"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis batch dinonaktifkan. Periksa status dengan kunci asal."})))}
  if (kind_code!="GABAH_BASAH" && std::env::var("TERAFLOW_RUST_PARTAI_BUAT_VARIAN").as_deref()==Ok("0")) || std::env::var("TERAFLOW_RUST_PARTAI_BUAT").as_deref()==Ok("0"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis Rust dinonaktifkan. Periksa status kiriman."})))}
  sqlx::query("SELECT pg_advisory_xact_lock($1)").bind(p["lock"].as_i64().ok_or_else(||err("lock"))?).execute(&mut *tx).await?;
@@ -58,7 +59,15 @@ pub(crate) async fn unit(p:&Value,claims:&Value)->Result<(StatusCode,Value),sqlx
  sqlx::query("INSERT INTO timbangan_audit(akun_id,akun_nama,aksi,entitas,entitas_id,ringkasan,nilai_sesudah,perangkat_kode,ip) SELECT x.akun_id,x.akun_nama,x.aksi,x.entitas,x.entitas_id,x.ringkasan,x.nilai_sesudah,x.perangkat_kode,x.ip FROM jsonb_populate_record(NULL::timbangan_audit,$1::text::jsonb) x").bind(append_audit.to_string()).execute(&mut *tx).await?;
   let mut append_process=p["append_process"].clone();append_process["kode"]=json!(code);sqlx::query(include_str!("simpan_kedua_process.sql")).bind(id.to_string()).bind(append_process.to_string()).execute(&mut *tx).await?;
  }
+ if p["finish"]==true{
+  sqlx::query("DELETE FROM timbangan_muatan WHERE transaksi_id=$1").bind(id).execute(&mut *tx).await?;
+ sqlx::query("INSERT INTO timbangan_muatan(transaksi_id,urutan,jenis_kode,nomor_acuan,jumlah_karung,tara_per_karung_kg,berat_acuan_kg,tara_standar_id,catatan,kualitas_id,merek_produk_id,packaging_material_id,package_size_id) SELECT $1,x.urutan,x.jenis_kode,x.nomor_acuan,x.jumlah_karung,x.tara_per_karung_kg,x.berat_acuan_kg,x.tara_standar_id,x.catatan,x.kualitas_id,x.merek_produk_id,x.packaging_material_id,x.package_size_id FROM jsonb_populate_recordset(NULL::timbangan_muatan,$2::text::jsonb) x").bind(id).bind(p["final_cargo"].to_string()).execute(&mut *tx).await?;
+  sqlx::query(include_str!("partai_finish_update.sql")).bind(id).bind(p["final_updates"].to_string()).execute(&mut *tx).await?;
+  let mut final_audit=p["final_audit"].clone();final_audit["entitas_id"]=json!(code);
+ sqlx::query("INSERT INTO timbangan_audit(akun_id,akun_nama,aksi,entitas,entitas_id,ringkasan,nilai_sesudah,perangkat_kode,ip) SELECT x.akun_id,x.akun_nama,x.aksi,x.entitas,x.entitas_id,x.ringkasan,x.nilai_sesudah,x.perangkat_kode,x.ip FROM jsonb_populate_record(NULL::timbangan_audit,$1::text::jsonb) x").bind(final_audit.to_string()).execute(&mut *tx).await?;
+  let mut final_process=p["final_process"].clone();final_process["kode"]=json!(code);sqlx::query(include_str!("simpan_kedua_process.sql")).bind(id.to_string()).bind(final_process.to_string()).execute(&mut *tx).await?;
+ }
  let message=p["message"].as_str().ok_or_else(||err("message"))?;let query=p["query"].as_str().ok_or_else(||err("query"))?;
- let answer=json!({"kunci":key,"tersimpan":true,"peringatan":false,"pesan":message,"tujuan":format!("/timbangan/partai/{id}?{query}")});sqlx::query("UPDATE timbangan_kiriman SET jawaban=$2 WHERE kunci=$1").bind(key).bind(answer.to_string()).execute(&mut *tx).await?;
+ let answer=json!({"kunci":key,"tersimpan":true,"peringatan":false,"pesan":message,"tujuan":format!("/timbangan/{}/{id}?{query}",if p["finish"]==true{"transaksi"}else{"partai"})});sqlx::query("UPDATE timbangan_kiriman SET jawaban=$2 WHERE kunci=$1").bind(key).bind(answer.to_string()).execute(&mut *tx).await?;
  tx.commit().await?;Ok((StatusCode::OK,answer))
 }
