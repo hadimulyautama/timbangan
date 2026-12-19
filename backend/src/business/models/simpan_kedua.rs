@@ -1,13 +1,13 @@
 use serde_json::Value;
 #[derive(Clone,Copy,Debug,PartialEq)]
-pub(crate) enum Operation { Finish, Draft, DraftPlain, DraftJasa, FinishJasa, DraftBebas, FinishBebas, DraftTransfer, FinishTransfer, DraftReturn, FinishReturn, DraftSupplierReturn, FinishSupplierReturn }
+pub(crate) enum Operation { Finish, Draft, DraftPlain, DraftPlainExternal, DraftJasa, FinishJasa, DraftBebas, FinishBebas, DraftTransfer, FinishTransfer, DraftReturn, FinishReturn, DraftSupplierReturn, FinishSupplierReturn }
 impl Operation {
     // Missing action is exactly the #67 finish-only wire contract.
     pub(crate) fn parse(plan:&Value)->Option<Self>{
         let action=match plan.get("action") { None=>"selesai",Some(v)=>v.as_str()? };
         if plan["plain"]==true {
             if plan["queued"]!=false||plan["jasa"]==true||plan["bebas"]==true||plan["transfer"]==true||plan["retur"]==true||plan["retur_keluar"]==true{return None}
-            return if action=="sementara"&&plan["updates"]["status_tiket"]=="TERBUKA"&&plan["inspection"]==false{Some(Self::DraftPlain)}else{None}
+            return if action=="sementara"&&plan["updates"]["status_tiket"]=="TERBUKA"&&plan["inspection"]==false{Some(if plan["plain_external"]==true{Self::DraftPlainExternal}else{Self::DraftPlain})}else{None}
         }
         if plan["retur_keluar"]==true {
             if plan["jasa"]==true||plan["bebas"]==true||plan["transfer"]==true||plan["retur"]==true||plan["queued"]!=true{return None}
@@ -47,7 +47,7 @@ impl Operation {
             _=>None,
         }
     }
-    pub(crate) fn flag(self)->&'static str {match self{Self::DraftPlain=>"TERAFLOW_RUST_PLAIN_INCOMING",Self::DraftSupplierReturn|Self::FinishSupplierReturn=>"TERAFLOW_RUST_RETUR_KELUAR",Self::DraftReturn|Self::FinishReturn=>"TERAFLOW_RUST_RETUR_MASUK",Self::Finish=>"TERAFLOW_RUST_SIMPAN_KEDUA",Self::Draft=>"TERAFLOW_RUST_SIMPAN_SEMENTARA",Self::DraftJasa=>"TERAFLOW_RUST_SIMPAN_SEMENTARA_JASA",Self::FinishJasa=>"TERAFLOW_RUST_SIMPAN_KEDUA_JASA",Self::DraftBebas=>"TERAFLOW_RUST_SIMPAN_SEMENTARA_BEBAS",Self::FinishBebas=>"TERAFLOW_RUST_SIMPAN_KEDUA_BEBAS",Self::DraftTransfer|Self::FinishTransfer=>"TERAFLOW_RUST_TRANSFER_SIMPAN"}}
+    pub(crate) fn flag(self)->&'static str {match self{Self::DraftPlainExternal=>"TERAFLOW_RUST_PLAIN_EXTERNAL_INCOMING",Self::DraftPlain=>"TERAFLOW_RUST_PLAIN_INCOMING",Self::DraftSupplierReturn|Self::FinishSupplierReturn=>"TERAFLOW_RUST_RETUR_KELUAR",Self::DraftReturn|Self::FinishReturn=>"TERAFLOW_RUST_RETUR_MASUK",Self::Finish=>"TERAFLOW_RUST_SIMPAN_KEDUA",Self::Draft=>"TERAFLOW_RUST_SIMPAN_SEMENTARA",Self::DraftJasa=>"TERAFLOW_RUST_SIMPAN_SEMENTARA_JASA",Self::FinishJasa=>"TERAFLOW_RUST_SIMPAN_KEDUA_JASA",Self::DraftBebas=>"TERAFLOW_RUST_SIMPAN_SEMENTARA_BEBAS",Self::FinishBebas=>"TERAFLOW_RUST_SIMPAN_KEDUA_BEBAS",Self::DraftTransfer|Self::FinishTransfer=>"TERAFLOW_RUST_TRANSFER_SIMPAN"}}
 }
 #[cfg(test)] mod tests {
  use super::*;use serde_json::json;
@@ -74,3 +74,5 @@ impl Operation {
 #[cfg(test)]mod supplier_return_tests{use super::*;use serde_json::json;#[test]fn supplier_return_is_separate_from_customer_return(){let p=json!({"retur_keluar":true,"queued":true,"action":"sementara","inspection":false,"updates":{"status_tiket":"TERBUKA"}});assert_eq!(Operation::parse(&p),Some(Operation::DraftSupplierReturn));let mut f=p.clone();f["action"]=json!("selesai");f["updates"]["status_tiket"]=json!("SELESAI");f["inspection"]=json!(true);assert_eq!(Operation::parse(&f),Some(Operation::FinishSupplierReturn));for(k,v)in[("retur",json!(true)),("queued",json!(false)),("jasa",json!(true)),("transfer",json!(true)),("bebas",json!(true))]{let mut q=f.clone();q[k]=v;assert_eq!(Operation::parse(&q),None);}}}
 
 #[cfg(test)]mod plain_tests{use super::*;use serde_json::json;#[test]fn plain_draft_is_explicit_and_regular_only(){let p=json!({"plain":true,"queued":false,"action":"sementara","inspection":false,"updates":{"status_tiket":"TERBUKA"}});assert_eq!(Operation::parse(&p),Some(Operation::DraftPlain));for(k,v)in[("queued",json!(true)),("jasa",json!(true)),("bebas",json!(true)),("transfer",json!(true)),("retur",json!(true)),("retur_keluar",json!(true)),("inspection",json!(true)),("action",json!("selesai"))]{let mut q=p.clone();q[k]=v;assert_eq!(Operation::parse(&q),None);}}}
+
+#[cfg(test)]mod external_plain_tests{use super::*;use serde_json::json;#[test]fn external_draft_is_explicit_and_separate(){let p=json!({"plain":true,"plain_external":true,"queued":false,"action":"sementara","inspection":false,"updates":{"status_tiket":"TERBUKA"}});assert_eq!(Operation::parse(&p),Some(Operation::DraftPlainExternal));let mut q=p.clone();q["queued"]=json!(true);assert_eq!(Operation::parse(&q),None);q=p;q["action"]=json!("selesai");assert_eq!(Operation::parse(&q),None);}}

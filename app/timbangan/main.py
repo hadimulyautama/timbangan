@@ -96,6 +96,9 @@ async def health(response: Response = None) -> dict:
         from app.timbangan.barang_masuk.write.first import plain_available as plain_first
         from app.timbangan.timbang_kedua.write.writer import plain_available as plain_draft
         response.headers['X-TeraFlow-Plain-Incoming-Writer']='laravel-rust-ready' if plain_first() and plain_draft() else 'native'
+        from app.timbangan.barang_masuk.write.first import plain_external_available as external_first
+        from app.timbangan.timbang_kedua.write.writer import plain_external_available as external_draft
+        response.headers['X-TeraFlow-Plain-External-Incoming-Writer']='laravel-rust-ready' if external_first() and external_draft() else 'native'
         from app.timbangan.timbang_kedua.write.writer import runtime_available
         response.headers['X-TeraFlow-Second-Writer']='laravel-rust-ready' if runtime_available() else 'native'
         response.headers['X-TeraFlow-Second-Draft-Writer']='laravel-rust-ready' if runtime_available('sementara') else 'native'

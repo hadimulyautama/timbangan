@@ -85,6 +85,12 @@ def plain_available():
             and os.getenv('TERAFLOW_NATIVE_PLAIN_RECEIPT','1')=='1'
             and rr._KEMAMPUAN.get('second_regular_plain_draft_v1') is True)
 
+def plain_external_available():
+    return (runtime_available('sementara') and os.getenv('TERAFLOW_RUST_PLAIN_EXTERNAL_INCOMING','1')=='1'
+            and os.getenv('TERAFLOW_NATIVE_PLAIN_RECEIPT','1')=='1'
+            and os.getenv('TERAFLOW_NATIVE_PLAIN_EXTERNAL_RECEIPT','1')=='1'
+            and rr._KEMAMPUAN.get('second_regular_plain_external_draft_v1') is True)
+
 def ready(db):
     return ((runtime_available() or runtime_available('sementara') or runtime_available('sementara',jasa=True) or runtime_available('selesai',jasa=True) or runtime_available('sementara',bebas=True) or runtime_available('selesai',bebas=True) or runtime_available('sementara',transfer=True) or runtime_available('selesai',transfer=True) or runtime_available('sementara',retur=True) or runtime_available('selesai',retur=True) or runtime_available('sementara',retur_keluar=True) or runtime_available('selesai',retur_keluar=True)) and db.bind.dialect.name == 'postgresql'
             and not db.in_transaction() and not db.new and not db.dirty and not db.deleted)
@@ -152,7 +158,7 @@ async def attempt(kw):
     temporary=action=='sementara'
     # Old #67 can replay queued receipts; its plain temporary path cannot.
     plain=temporary and not request.headers.get(kiriman.HEADER)
-    if plain and not plain_available():return None
+    if plain and not(plain_available()or plain_external_available()):return None
     if db.in_transaction() or db.new or db.dirty or db.deleted:return None
     # The plan and its comparison snapshot must describe the SAME DB view.
     await db.connection(execution_options={'isolation_level':'REPEATABLE READ'})
@@ -166,7 +172,10 @@ async def attempt(kw):
     t = await service.ambil_transaksi(db, ident)
     t = t.trx if t else None
     if not t or not supported(t,temporary=temporary): return None
-    if plain and (not native_plain._regular(native_form_snapshot) or await native_plain._linked(db,ident)):return None
+    plain_external=plain and not native_plain._regular(native_form_snapshot)
+    if plain and (not native_plain._regular(native_form_snapshot,external=True)
+                  or not(plain_external_available()if plain_external else plain_available())
+                  or await native_plain._linked(db,ident)):return None
     # #69 only replays Jasa receipts on the queued transport.
     if (t.jasa or t.arah in (logic.BEBAS,logic.TRANSFER,logic.RETUR_MASUK,logic.RETUR_KELUAR)) and not request.headers.get(kiriman.HEADER):return None
     if not runtime_available(action,jasa=bool(t.jasa),bebas=t.arah==logic.BEBAS,transfer=t.arah==logic.TRANSFER,retur=t.arah==logic.RETUR_MASUK,retur_keluar=t.arah==logic.RETUR_KELUAR):return None
@@ -188,6 +197,7 @@ async def attempt(kw):
             response = redirect(f'/tiket/{ident}',err=data['pesan']) if status != 200 else redirect(f'/tiket/{ident}' if temporary else f'/transaksi/{ident}',ok=data['pesan'])
         response.headers['X-TeraFlow-Second-Writer']='laravel-rust'
         if plain:response.headers['X-TeraFlow-Plain-Incoming-Writer']='laravel-rust'
+        if plain_external:response.headers['X-TeraFlow-Plain-External-Incoming-Writer']='laravel-rust'
         if manual_transfer:response.headers['X-TeraFlow-Transfer-'+('Draft'if temporary else'Second')+'-Writer']='laravel-rust'
         if customer_return:response.headers['X-TeraFlow-Return-Incoming-'+('Draft'if temporary else'Second')+'-Writer']='laravel-rust'
         if supplier_return:response.headers['X-TeraFlow-Return-Outgoing-'+('Draft'if temporary else'Second')+'-Writer']='laravel-rust'
@@ -292,6 +302,7 @@ async def attempt(kw):
           'inspection':not temporary and clone.status_kontrol in logic.STATUS_WAJIB_PERIKSA,
           'answer':{'kunci':key,'tersimpan':True,'peringatan':False,'pesan':message,'tujuan':destination+'?'+urlencode({'ok':message})}}
     if plain:plan['plain']=True
+    if plain_external:plan['plain_external']=True
     if t.arah==logic.RETUR_KELUAR:plan['retur_keluar']=True
     if t.arah==logic.RETUR_MASUK:plan['retur']=True
     if t.arah==logic.TRANSFER:plan['transfer']=True
@@ -322,5 +333,6 @@ async def attempt(kw):
         response.headers['Cache-Control']='no-store'
         response.headers['X-TeraFlow-Second-Writer']='laravel-rust'
         if plain:response.headers['X-TeraFlow-Plain-Incoming-Writer']='laravel-rust'
+        if plain_external:response.headers['X-TeraFlow-Plain-External-Incoming-Writer']='laravel-rust'
         return response
     return answer({'kunci':key,'tersimpan':False,'pesan':'Server belum mengonfirmasi penyimpanan. Periksa status/kirim ulang dengan kunci yang sama; jangan membuat kiriman pengganti.'},503)
