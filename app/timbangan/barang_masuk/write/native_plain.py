@@ -23,6 +23,20 @@ from app.timbangan.web import render
 
 KINDS = frozenset(("GABAH_BASAH", "GABAH_KERING", "BERAS_PK", "BROKEN_MASUK", "BERAS_MASUK"))
 FLAG = "TERAFLOW_NATIVE_PLAIN_RECEIPT"
+EXTERNAL_FLAG = "TERAFLOW_NATIVE_PLAIN_EXTERNAL_RECEIPT"
+
+
+def _kind(kind, *, external=False):
+    if kind in KINDS:
+        return True
+    if not external:
+        return False
+    from app.timbangan.barang_masuk.write.first import external_kind
+    return external_kind(kind)
+
+
+def external_status():
+    return "native-ready" if all(os.getenv(f, "1") == "1" for f in (FLAG, EXTERNAL_FLAG)) else "replay-only"
 
 
 def status():
@@ -110,12 +124,12 @@ async def _snapshot(db, ident, *, lock=False):
     return json.loads(raw) if raw else None
 
 
-def _regular(snapshot):
+def _regular(snapshot, *, external=False):
     if not snapshot:
         return False
     t = snapshot["ticket"]
     return (
-        t["arah"] == logic.MASUK and t["jenis_kode"] in KINDS
+        t["arah"] == logic.MASUK and _kind(t["jenis_kode"], external=external)
         and t["cara_timbang"] == "DUA_KALI" and not t["jasa"]
         and t["pelanggan_id"] is None and (t["supplier_id"] or 0) > 0
         and all(t.get(k) is None for k in (
@@ -136,7 +150,7 @@ def _digest(snapshot):
 
 def form_proof(snapshot, actor, key, ident):
     """Versi snapshot untuk aksi baru, bukan bukti sukses kiriman lama."""
-    if not _regular(snapshot):
+    if not _regular(snapshot, external=True):
         return None
     from app.timbangan.security import _kunci
     from hmu_identitas.ruang_data import klaim_sesi
@@ -161,7 +175,7 @@ def _entry(stage):
             if stage == "first":
                 kind = str(kw["jenis_kode"])
                 if (
-                    kind not in KINDS or request.url.path != f"/timbangan/timbang/{kind}"
+                    not _kind(kind, external=True) or request.url.path != f"/timbangan/timbang/{kind}"
                     or form.get("cara_timbang", "DUA_KALI") != "DUA_KALI"
                     or not str(form.get("supplier_id", "")).isdigit()
                     or int(form["supplier_id"]) <= 0
@@ -188,7 +202,7 @@ def _entry(stage):
                 snapshot = None
                 if stage == "second":
                     snapshot = await _snapshot(db, ident)
-                    if not _regular(snapshot):
+                    if not _regular(snapshot, external=True):
                         await db.rollback()
                         return await function(*args, **kw)
                 item, error = await _existing(db, key, actor, request.url.path, fingerprint)
@@ -219,7 +233,8 @@ def _entry(stage):
                         # membedakan ACK lama hilang dari aksi baru melalui angka.
                         await db.rollback()
                         return _hold(request, fields, ident=ident, retry=False, message="Formulir lama belum memiliki versi receipt yang dapat dibuktikan. Angka kedua sudah tercatat; periksa hasil tiket. Jangan buat kiriman pengganti untuk konfirmasi yang belum pasti.")
-                if os.getenv(FLAG, "1") != "1":
+                external = (str(kw["jenis_kode"]) if stage == "first" else snapshot["ticket"]["jenis_kode"]) not in KINDS
+                if os.getenv(FLAG, "1") != "1" or (external and os.getenv(EXTERNAL_FLAG, "1") != "1"):
                     await db.rollback()
                     return _hold(request, fields, ident=ident, message="Penyimpanan intent baru sedang ditahan. Hasil yang sudah tersimpan tetap dapat diperiksa dengan kunci yang sama.")
                 item, error = await _reserve(db, key, actor, request.url.path, fingerprint)
