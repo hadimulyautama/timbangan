@@ -529,9 +529,11 @@ from app.timbangan.jasa_timbang.write.first_two import entry as bebas_two_first_
 from app.timbangan.jasa_timbang.write.writer import entry as bebas_once_writer
 from app.timbangan.barang_masuk.write.first import entry as first_incoming_writer
 from app.timbangan.transfer_ui.write.first import entry as transfer_first_writer
+from app.timbangan.retur_masuk.write.first import entry as return_first_writer
 
 
 @router.post("/timbang/{jenis_kode}")
+@return_first_writer
 @transfer_first_writer
 @first_incoming_writer
 @bebas_two_first_writer

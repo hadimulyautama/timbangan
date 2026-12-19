@@ -1,0 +1,10 @@
+use serde_json::Value;
+fn id(v:&Value)->bool{v.as_i64().is_some_and(|x|x>0&&x<=i32::MAX.into())}
+pub(crate) fn ticket(t:&Value)->bool{
+ let r:Value=serde_json::from_str(t["aturan_snapshot"].as_str().unwrap_or("")).unwrap_or(Value::Null);
+ t["arah"]=="RETUR_MASUK"&&t["jenis_kode"]=="RETUR_PELANGGAN"&&t["cara_timbang"]=="DUA_KALI"&&t["jasa"]==false&&t["terkunci"]!=true&&id(&t["pelanggan_id"])&&["supplier_id","jasa_id","pengiriman_pk_id","pengiriman_snapshot","lintasan_transfer","purchase_batch_id","pk_purchase_batch_id"].iter().all(|k|t[*k].is_null())&&r["kode"]=="RETUR_PELANGGAN"&&r["arah"]=="RETUR_MASUK"&&r["sumber_tara"]=="MANUAL"&&r["acuan"]=="SURAT_JALAN"&&r["ambang_jenis"]=="PER_TON"&&r["ambang_nilai"]==2.0&&r["ambang_arah"]=="SIMETRIS"
+}
+pub(crate) fn first(p:&Value)->bool{let t=&p["ticket"];p["action"]=="first"&&p["queued"]==true&&p["path"]=="/timbangan/timbang/RETUR_PELANGGAN"&&t["kunci_kiriman"]==p["key"]&&ticket(t)&&t["status_tiket"]=="TERBUKA"&&t["status_transaksi"]=="AKTIF"&&t["timbang2_kg"].is_null()&&t["tara_lain_kg"]=="0.000"&&t["pihak_nama"].is_null()&&p["supplier"].is_null()&&p["customer"]["id"]==t["pelanggan_id"]&&super::first_vehicle::valid(p,false)&&super::first_driver::valid(p)&&p["cargo"].as_array().is_some_and(|a|a.len()==1&&a[0]["jenis_kode"]=="RETUR_PELANGGAN"&&a[0]["tara_per_karung_kg"]=="0.0000")&&p["audit"]["aksi"]=="SIMPAN_TIMBANG_1"&&p["audit"]["akun_id"]==p["actor"]}
+#[cfg(test)]mod tests{use super::*;use serde_json::json;
+ #[test]fn return_direction_customer_and_rule_are_distinct(){let t=json!({"arah":"RETUR_MASUK","jenis_kode":"RETUR_PELANGGAN","cara_timbang":"DUA_KALI","jasa":false,"pelanggan_id":1,"aturan_snapshot":"{\"kode\":\"RETUR_PELANGGAN\",\"arah\":\"RETUR_MASUK\",\"sumber_tara\":\"MANUAL\",\"acuan\":\"SURAT_JALAN\",\"ambang_jenis\":\"PER_TON\",\"ambang_nilai\":2.0,\"ambang_arah\":\"SIMETRIS\"}"});assert!(ticket(&t));for(k,v)in[("supplier_id",json!(1)),("arah",json!("RETUR_KELUAR")),("jasa",json!(true)),("pengiriman_pk_id",json!(1)),("pelanggan_id",Value::Null)]{let mut q=t.clone();q[k]=v;assert!(!ticket(&q));}}
+}

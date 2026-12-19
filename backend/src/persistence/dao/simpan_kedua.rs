@@ -39,13 +39,23 @@ pub(crate) async fn unit(p:&Value,claims:&Value,operation:crate::business::model
  let rule:Value=if free{serde_json::from_str(ticket["aturan_snapshot"].as_str().unwrap_or("")).unwrap_or(Value::Null)}else{Value::Null};
  let free_scope=ticket["arah"]=="BEBAS"&&ticket["jenis_kode"]=="BEBAS"&&ticket["jasa"]==false&&ticket["supplier_id"].is_null()&&(ticket["pelanggan_id"].is_null()||ticket["pelanggan_id"].as_i64().is_some_and(|id|id>0))&&rule["kode"]=="BEBAS"&&rule["arah"]=="BEBAS"&&rule["sumber_tara"]=="MANUAL"&&rule["acuan"]=="TIDAK_ADA"&&rule["ambang_jenis"]=="TIDAK_ADA";
  let manual=matches!(operation,crate::business::models::simpan_kedua::Operation::DraftTransfer|crate::business::models::simpan_kedua::Operation::FinishTransfer);
- let scoped=if manual{crate::business::models::transfer_manual::ticket(&ticket)}else{(if free{free_scope}else{ticket["arah"]=="MASUK"&&owner})&&ticket["cara_timbang"]=="DUA_KALI"&&["jasa_id","pengiriman_pk_id","pengiriman_snapshot","lintasan_transfer","purchase_batch_id","pk_purchase_batch_id"].iter().all(|k|ticket[*k].is_null())};
+ let customer_return=matches!(operation,crate::business::models::simpan_kedua::Operation::DraftReturn|crate::business::models::simpan_kedua::Operation::FinishReturn);
+ let scoped=if customer_return{crate::business::models::return_incoming::ticket(&ticket)}else if manual{crate::business::models::transfer_manual::ticket(&ticket)}else{(if free{free_scope}else{ticket["arah"]=="MASUK"&&owner})&&ticket["cara_timbang"]=="DUA_KALI"&&["jasa_id","pengiriman_pk_id","pengiriman_snapshot","lintasan_transfer","purchase_batch_id","pk_purchase_batch_id"].iter().all(|k|ticket[*k].is_null())};
  let binding:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM timbangan_siklus_pengiriman WHERE transaksi_id=$1)").bind(id).fetch_one(&mut *tx).await?;
  let cargo:String=sqlx::query_scalar("SELECT coalesce(jsonb_agg(to_jsonb(m) ORDER BY m.urutan,m.id),'[]'::jsonb)::text FROM timbangan_muatan m WHERE m.transaksi_id=$1").bind(id).fetch_one(&mut *tx).await?;
  let cargo:Value=serde_json::from_str(&cargo).map_err(|_|err("cargo"))?;
  let config:String=sqlx::query_scalar("SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.kunci),'[]'::jsonb)::text FROM timbangan_config c").fetch_one(&mut *tx).await?;
  if (manual&&!cargo.as_array().is_some_and(|a|a.len()==1&&a[0]["jenis_kode"]=="TRANSFER"))||!scoped||binding||ticket["status_tiket"]!="TERBUKA"||ticket["status_transaksi"]!="AKTIF"||ticket!=p["snapshot"]["ticket"]||cargo!=p["snapshot"]["cargo"]||serde_json::from_str::<Value>(&config).map_err(|_|err("config"))?!=p["config"]{
   return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Tiket atau acuan berubah. Periksa status tiket dengan kunci yang sama sebelum melanjutkan."})))
+ }
+ if customer_return{
+  if !cargo.as_array().is_some_and(|a|a.len()==1&&a[0]["jenis_kode"]=="RETUR_PELANGGAN"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Muatan retur berubah. Periksa tiket dengan kunci asal."})))}
+  // The PadiFlow writer also takes this ticket FOR UPDATE before linking.
+  // Read only: no stock, return receipt or callback is owned by this unit.
+  for table in ["retur_rincian","customer_returns"]{
+   let exists:bool=sqlx::query_scalar("SELECT to_regclass($1) IS NOT NULL").bind(table).fetch_one(&mut *tx).await?;
+   if exists{let linked:bool=sqlx::query_scalar(if table=="retur_rincian"{"SELECT EXISTS(SELECT 1 FROM retur_rincian WHERE timbangan_transaksi_id=$1)"}else{"SELECT EXISTS(SELECT 1 FROM customer_returns WHERE timbangan_transaksi_id=$1)"}).bind(id).fetch_one(&mut *tx).await?;if linked{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Retur sudah tertaut ke PadiFlow. Periksa ulang dengan kunci yang sama melalui jalur Native."})))}}
+  }
  }
  let updates=p["updates"].to_string();
  sqlx::query(include_str!("simpan_kedua_update.sql")).bind(id).bind(&updates).execute(&mut *tx).await?;

@@ -1,10 +1,18 @@
 use serde_json::Value;
 #[derive(Clone,Copy,Debug,PartialEq)]
-pub(crate) enum Operation { Finish, Draft, DraftJasa, FinishJasa, DraftBebas, FinishBebas, DraftTransfer, FinishTransfer }
+pub(crate) enum Operation { Finish, Draft, DraftJasa, FinishJasa, DraftBebas, FinishBebas, DraftTransfer, FinishTransfer, DraftReturn, FinishReturn }
 impl Operation {
     // Missing action is exactly the #67 finish-only wire contract.
     pub(crate) fn parse(plan:&Value)->Option<Self>{
         let action=match plan.get("action") { None=>"selesai",Some(v)=>v.as_str()? };
+        if plan["retur"]==true {
+            if plan["jasa"]==true||plan["bebas"]==true||plan["transfer"]==true||plan["queued"]!=true{return None}
+            return match action{
+                "sementara" if plan["updates"]["status_tiket"]=="TERBUKA"&&plan["inspection"]==false=>Some(Self::DraftReturn),
+                "selesai" if plan["updates"]["status_tiket"]=="SELESAI"=>Some(Self::FinishReturn),
+                _=>None,
+            }
+        }
         if plan["transfer"]==true {
             if plan["jasa"]==true||plan["bebas"]==true||plan["queued"]!=true||plan["inspection"]!=false{return None}
             return match action{
@@ -27,7 +35,7 @@ impl Operation {
             _=>None,
         }
     }
-    pub(crate) fn flag(self)->&'static str {match self{Self::Finish=>"TERAFLOW_RUST_SIMPAN_KEDUA",Self::Draft=>"TERAFLOW_RUST_SIMPAN_SEMENTARA",Self::DraftJasa=>"TERAFLOW_RUST_SIMPAN_SEMENTARA_JASA",Self::FinishJasa=>"TERAFLOW_RUST_SIMPAN_KEDUA_JASA",Self::DraftBebas=>"TERAFLOW_RUST_SIMPAN_SEMENTARA_BEBAS",Self::FinishBebas=>"TERAFLOW_RUST_SIMPAN_KEDUA_BEBAS",Self::DraftTransfer|Self::FinishTransfer=>"TERAFLOW_RUST_TRANSFER_SIMPAN"}}
+    pub(crate) fn flag(self)->&'static str {match self{Self::DraftReturn|Self::FinishReturn=>"TERAFLOW_RUST_RETUR_MASUK",Self::Finish=>"TERAFLOW_RUST_SIMPAN_KEDUA",Self::Draft=>"TERAFLOW_RUST_SIMPAN_SEMENTARA",Self::DraftJasa=>"TERAFLOW_RUST_SIMPAN_SEMENTARA_JASA",Self::FinishJasa=>"TERAFLOW_RUST_SIMPAN_KEDUA_JASA",Self::DraftBebas=>"TERAFLOW_RUST_SIMPAN_SEMENTARA_BEBAS",Self::FinishBebas=>"TERAFLOW_RUST_SIMPAN_KEDUA_BEBAS",Self::DraftTransfer|Self::FinishTransfer=>"TERAFLOW_RUST_TRANSFER_SIMPAN"}}
 }
 #[cfg(test)] mod tests {
  use super::*;use serde_json::json;
@@ -48,3 +56,5 @@ impl Operation {
 }
 
 #[cfg(test)]mod transfer_tests{use super::*;use serde_json::json;#[test]fn transfer_is_queued_and_independent(){let p=json!({"transfer":true,"queued":true,"action":"sementara","inspection":false,"updates":{"status_tiket":"TERBUKA"}});assert_eq!(Operation::parse(&p),Some(Operation::DraftTransfer));let mut f=p.clone();f["action"]=json!("selesai");f["updates"]["status_tiket"]=json!("SELESAI");assert_eq!(Operation::parse(&f),Some(Operation::FinishTransfer));for(k,v)in[("queued",json!(false)),("jasa",json!(true)),("bebas",json!(true)),("inspection",json!(true))]{let mut q=p.clone();q[k]=v;assert_eq!(Operation::parse(&q),None);}}}
+
+#[cfg(test)]mod return_tests{use super::*;use serde_json::json;#[test]fn only_queued_return_draft_or_finish_can_inspect(){let p=json!({"retur":true,"queued":true,"action":"sementara","inspection":false,"updates":{"status_tiket":"TERBUKA"}});assert_eq!(Operation::parse(&p),Some(Operation::DraftReturn));let mut f=p.clone();f["action"]=json!("selesai");f["updates"]["status_tiket"]=json!("SELESAI");f["inspection"]=json!(true);assert_eq!(Operation::parse(&f),Some(Operation::FinishReturn));for(k,v)in[("queued",json!(false)),("jasa",json!(true)),("transfer",json!(true)),("bebas",json!(true))]{let mut q=f.clone();q[k]=v;assert_eq!(Operation::parse(&q),None);}}}
