@@ -139,6 +139,25 @@ def _regular(snapshot, *, external=False):
         and bool(t["aturan_snapshot"])
     )
 
+def _free(snapshot):
+    if not snapshot:
+        return False
+    t=snapshot["ticket"]
+    try:
+        rule=json.loads(t["aturan_snapshot"])
+    except (ValueError,TypeError):
+        return False
+    return (
+        t["arah"]==logic.BEBAS and t["jenis_kode"]=="BEBAS"
+        and t["cara_timbang"] in ("SEKALI","DUA_KALI") and not t["jasa"]
+        and t["supplier_id"] is None and (t["pelanggan_id"] or 0)>0
+        and all(t.get(k) is None for k in ("jasa_id","pengiriman_pk_id","pengiriman_snapshot",
+            "lintasan_transfer","purchase_batch_id","pk_purchase_batch_id","pihak_nama"))
+        and isinstance(rule,dict) and rule.get("kode")=="BEBAS" and rule.get("arah")==logic.BEBAS
+        and rule.get("sumber_tara")==logic.TARA_MANUAL and rule.get("acuan")==logic.ACUAN_TIDAK_ADA
+        and rule.get("ambang_jenis")==logic.AMBANG_TIDAK_ADA
+    )
+
 
 async def _commit(db):
     await db.commit()
@@ -150,7 +169,7 @@ def _digest(snapshot):
 
 def form_proof(snapshot, actor, key, ident):
     """Versi snapshot untuk aksi baru, bukan bukti sukses kiriman lama."""
-    if not _regular(snapshot, external=True):
+    if not (_regular(snapshot, external=True) or _free(snapshot)):
         return None
     from app.timbangan.security import _kunci
     from hmu_identitas.ruang_data import klaim_sesi
@@ -161,11 +180,13 @@ def form_proof(snapshot, actor, key, ident):
     return "v1." + version + "." + seal
 
 
-def _entry(stage):
+def _entry(stage, *, bebas=False):
     def decorate(function):
         @wraps(function)
         async def wrapped(*args, **kw):
             request, db, actor = kw["request"], kw["db"], kw["akun"]
+            if getattr(request.state,"native_plain_receipt_owned",False):
+                return await function(*args,**kw)
             if request.headers.get(kiriman.HEADER) or db.bind.dialect.name != "postgresql":
                 return await function(*args, **kw)
             form = await request.form()
@@ -175,8 +196,8 @@ def _entry(stage):
             if stage == "first":
                 kind = str(kw["jenis_kode"])
                 if (
-                    not _kind(kind, external=True) or request.url.path != f"/timbangan/timbang/{kind}"
-                    or form.get("cara_timbang", "DUA_KALI") != "DUA_KALI"
+                    not (kind=="BEBAS" if bebas else _kind(kind, external=True)) or request.url.path != f"/timbangan/timbang/{kind}"
+                    or form.get("cara_timbang", "DUA_KALI") not in (("SEKALI","DUA_KALI") if bebas else ("DUA_KALI",))
                     or not str(form.get("supplier_id", "")).isdigit()
                     or int(form["supplier_id"]) <= 0
                     or any(str(form.get(k, "")).strip() for k in (
@@ -198,11 +219,12 @@ def _entry(stage):
             fields = list(form.multi_items())
             fingerprint = sha256(json.dumps([sorted(fields, key=lambda p: p[0]), ""], ensure_ascii=False).encode()).hexdigest()
             saved_state = getattr(request.state, "kiriman", None)
+            saved_owner = getattr(request.state,"native_plain_receipt_owned",False)
             try:
                 snapshot = None
                 if stage == "second":
                     snapshot = await _snapshot(db, ident)
-                    if not _regular(snapshot, external=True):
+                    if not (_free(snapshot) and snapshot["ticket"]["cara_timbang"]=="DUA_KALI" if bebas else _regular(snapshot, external=True)):
                         await db.rollback()
                         return await function(*args, **kw)
                 item, error = await _existing(db, key, actor, request.url.path, fingerprint)
@@ -213,6 +235,12 @@ def _entry(stage):
                     answer = json.loads(item.jawaban)
                     await db.rollback()
                     return _answer(answer)
+                if stage == "first" and bebas:
+                    rule=await service.aturan_untuk(db,"BEBAS")
+                    if (rule.arah!=logic.BEBAS or rule.sumber_tara!=logic.TARA_MANUAL
+                        or rule.acuan!=logic.ACUAN_TIDAK_ADA or rule.ambang_jenis!=logic.AMBANG_TIDAK_ADA):
+                        await db.rollback()
+                        return await function(*args,**kw)
                 if stage == "first":
                     original_actor = await db.scalar(text("SELECT dibuat_oleh_id FROM timbangan_transaksi WHERE kunci_kiriman=:key"), {"key": key})
                     if original_actor is not None and original_actor != actor.id:
@@ -221,7 +249,7 @@ def _entry(stage):
                 if stage == "second" and await _linked(db, ident):
                     await db.rollback()
                     return await function(*args, **kw)
-                if stage == "second" and form.get("aksi", "selesai") == "sementara":
+                if stage == "second" and (bebas or form.get("aksi", "selesai") == "sementara"):
                     supplied = str(form.get("native_receipt_proof", ""))
                     if supplied:
                         expected = form_proof(snapshot, actor, key, ident)
@@ -233,8 +261,9 @@ def _entry(stage):
                         # membedakan ACK lama hilang dari aksi baru melalui angka.
                         await db.rollback()
                         return _hold(request, fields, ident=ident, retry=False, message="Formulir lama belum memiliki versi receipt yang dapat dibuktikan. Angka kedua sudah tercatat; periksa hasil tiket. Jangan buat kiriman pengganti untuk konfirmasi yang belum pasti.")
-                external = (str(kw["jenis_kode"]) if stage == "first" else snapshot["ticket"]["jenis_kode"]) not in KINDS
-                if os.getenv(FLAG, "1") != "1" or (external and os.getenv(EXTERNAL_FLAG, "1") != "1"):
+                external = not bebas and (str(kw["jenis_kode"]) if stage == "first" else snapshot["ticket"]["jenis_kode"]) not in KINDS
+                flags = ("TERAFLOW_NATIVE_PLAIN_BEBAS_RECEIPT",) if bebas else (FLAG, EXTERNAL_FLAG) if external else (FLAG,)
+                if any(os.getenv(flag,"1")!="1" for flag in flags):
                     await db.rollback()
                     return _hold(request, fields, ident=ident, message="Penyimpanan intent baru sedang ditahan. Hasil yang sudah tersimpan tetap dapat diperiksa dengan kunci yang sama.")
                 item, error = await _reserve(db, key, actor, request.url.path, fingerprint)
@@ -257,6 +286,7 @@ def _entry(stage):
                     return _hold(request, fields, ident=ident, status_code=403, retry=False, message="Sesi/hak akses berubah. Periksa sesi sebelum mengirim.")
                 # Handler/layanan Native yang sama menulis dengan komit=False.
                 request.state.kiriman = item
+                request.state.native_plain_receipt_owned = True
                 response = await function(*args, **kw)
                 result = kiriman._hasil(response, key)
                 if not result["tersimpan"]:
@@ -284,6 +314,7 @@ def _entry(stage):
                 raise
             finally:
                 request.state.kiriman = saved_state
+                request.state.native_plain_receipt_owned = saved_owner
         wrapped.__signature__ = signature(function, eval_str=True)
         return wrapped
     return decorate
@@ -291,3 +322,5 @@ def _entry(stage):
 
 first = _entry("first")
 second = _entry("second")
+bebas_first = _entry("first", bebas=True)
+bebas_second = _entry("second", bebas=True)
