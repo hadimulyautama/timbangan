@@ -54,23 +54,27 @@ def entry(function):
 async def attempt(kw):
     request,db,actor,ident=kw['request'],kw['db'],kw['akun'],kw['transaksi_id']
     form=await request.form()
-    if form.get('aksi','sementara')!='selesai' or not request.headers.get(kiriman.HEADER):return None
+    if form.get('aksi','sementara')!='selesai':return None
     from .writer import batch_available
     reading_count=sum(bool(str(v).strip()) for v in form.getlist('berat_kg'))
     if reading_count<1 or (reading_count>1 and not batch_available()):return None
     if request.url.path!=f'/timbangan/partai/{ident}':return None
+    queued=bool(request.headers.get(kiriman.HEADER))
+    from . import plain as plain_transport
+    if not queued and not plain_transport.transport_ready(kw,form,'add_finish'):return None
     key=str(form.get('kunci',''))
     try:
         if str(UUID(key))!=key:return None
     except ValueError:return None
     def answer(data,status=200):
-        response=JSONResponse(data,status_code=status)
+        response=JSONResponse(data,status_code=status)if queued else plain_transport.response(request,form,data,status,ident)
+        if not queued:response.headers['X-TeraFlow-Plain-Partai-Writer']='laravel-rust'
         if reading_count>1:response.headers['X-TeraFlow-Partai-Batch-Writer']='laravel-rust'
         response.headers['X-TeraFlow-Partai-Add-Finish-Writer']='laravel-rust';response.headers['Cache-Control']='no-store'
         return response
-    if request.headers.get(kiriman.HEADER)!=key:return answer({'tersimpan':False,'pesan':'Kunci formulir dan kiriman berbeda.'},409)
-    if request.headers.get('x-timbangan-akun')!=str(actor.id):return answer({'tersimpan':False,'pesan':'Akun kiriman berbeda. Masuk kembali dengan akun pembuatnya.'},403)
-    cap=request.headers.get('x-timbangan-waktu','')
+    if queued and request.headers.get(kiriman.HEADER)!=key:return answer({'tersimpan':False,'pesan':'Kunci formulir dan kiriman berbeda.'},409)
+    if queued and request.headers.get('x-timbangan-akun')!=str(actor.id):return answer({'tersimpan':False,'pesan':'Akun kiriman berbeda. Masuk kembali dengan akun pembuatnya.'},403)
+    cap=request.headers.get('x-timbangan-waktu','')if queued else ''
     try:
         stamp=datetime.fromisoformat(cap.replace('Z','+00:00')) if cap else None
         if stamp is not None and stamp.tzinfo is None:raise ValueError()
@@ -78,7 +82,6 @@ async def attempt(kw):
     except ValueError:return answer({'tersimpan':False,'pesan':'Waktu kiriman tidak sah.'},422)
     fp=hashlib.sha256(json.dumps([sorted(form.multi_items(),key=lambda p:p[0]),cap],ensure_ascii=False).encode()).hexdigest()
     await db.connection(execution_options={'isolation_level':'REPEATABLE READ'})
-    await db.execute(text("SET LOCAL TIME ZONE 'UTC'"))
     from app.timbangan.models import TimbanganKiriman,TimbanganTransaksi,TimbanganMuatan,TimbanganPenimbangan
     receipt=await db.get(TimbanganKiriman,key)
     if receipt is not None:
@@ -86,6 +89,11 @@ async def attempt(kw):
         if receipt.jalur!=request.url.path or receipt.sidik!=fp:return answer({'tersimpan':False,'pesan':'Isi berubah untuk kunci yang sudah dipakai. Periksa hasil sebelumnya; jangan buat kiriman pengganti.'},409)
         if receipt.jawaban:return answer(json.loads(receipt.jawaban))
         return answer({'tersimpan':False,'pesan':'Kiriman belum dikonfirmasi. Periksa status dengan kunci yang sama.'},503)
+    if not queued:
+        invalid=await plain_transport.validate(db,request,actor,form,ident)
+        if invalid is None:return None
+        if invalid:return invalid
+    await db.execute(text("SET LOCAL TIME ZONE 'UTC'"))
     t=await db.get(TimbanganTransaksi,ident)
     if t is None or not supported(t):return None
     if await db.scalar(text('SELECT EXISTS(SELECT 1 FROM timbangan_siklus_pengiriman WHERE transaksi_id=:id)'),{'id':ident}):return None
@@ -137,11 +145,12 @@ async def attempt(kw):
     message='Timbangan selesai.'
     audit={'akun_id':actor.id,'akun_nama':actor.nama,'aksi':'SELESAI_PARTAI','entitas':'transaksi','entitas_id':t.kode,'ringkasan':f'{len(clone.penimbangan)} kali timbang → {clone.timbang1_kg:g} kg','nilai_sesudah':json.dumps({'total_kg':float(clone.timbang1_kg),'jumlah_baris':len(clone.penimbangan)},ensure_ascii=False),'perangkat_kode':t.perangkat_kode,'ip':request.client.host if request.client else None}
     append_audit={**audit,'aksi':'TAMBAH_PENIMBANGAN','ringkasan':f'+{" + ".join(f"{kg:g}" for kg in weights)} kg → total {append_total:g} kg ({len(clone.penimbangan)} baris)','nilai_sesudah':json.dumps({'berat_kg':weights,'total_kg':float(append_total)},ensure_ascii=False)}
-    plan={'action':'add_finish','queued':True,'actor':actor.id,'role':actor.role,'id':ident,'key':key,'path':request.url.path,'fingerprint':fp,'snapshot':json.loads(await db.scalar(text(SNAP_SQL),{'id':ident})),'auth':json.loads(await db.scalar(text(AUTH_SQL),{'company':klaim_sesi()['company_id'],'actor':actor.id})),'config':json.loads(await db.scalar(text(CONFIG_SQL))),'updates':updates,'cargo':cargo,'step':row,'append_audit':append_audit,'audit':audit,'process':process,'answer':{'kunci':key,'tersimpan':True,'peringatan':False,'pesan':message,'tujuan':f'/timbangan/transaksi/{ident}?'+urlencode({'ok':message})}}
+    plan={'action':'add_finish','queued':queued,'actor':actor.id,'role':actor.role,'id':ident,'key':key,'path':request.url.path,'fingerprint':fp,'snapshot':json.loads(await db.scalar(text(SNAP_SQL),{'id':ident})),'auth':json.loads(await db.scalar(text(AUTH_SQL),{'company':klaim_sesi()['company_id'],'actor':actor.id})),'config':json.loads(await db.scalar(text(CONFIG_SQL))),'updates':updates,'cargo':cargo,'step':row,'append_audit':append_audit,'audit':audit,'process':process,'answer':{'kunci':key,'tersimpan':True,'peringatan':False,'pesan':message,'tujuan':f'/timbangan/transaksi/{ident}?'+urlencode({'ok':message})}}
     if extra:plan.update(batch=True,extra_steps=extra)
     from app.timbangan.security import butuh_akun
     fresh=await butuh_akun(request)
     if fresh.id!=actor.id or fresh.role!=actor.role:return answer({'tersimpan':False,'pesan':'Sesi/hak akses berubah. Periksa sesi sebelum mengirim.'},403)
+    if not queued:plan['plain_partai']=True
     wire=json.dumps(plan,separators=(',',':'),allow_nan=False)
     if len(wire.encode())>131072:return None
     await db.rollback()

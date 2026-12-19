@@ -13,16 +13,18 @@ pub(crate) async fn unit(p:&Value,claims:&Value)->Result<(StatusCode,Value),sqlx
  let auth:String=sqlx::query_scalar(include_str!("simpan_kedua_auth.sql")).bind(actor).bind(claims["company_id"].as_i64().ok_or_else(||err("company"))? as i32).fetch_one(&mut *tx).await?;
  if serde_json::from_str::<Value>(&auth).map_err(|_|err("auth"))?!=p["auth"]{return Ok((StatusCode::FORBIDDEN,json!({"tersimpan":false,"pesan":"Sesi/hak akses berubah. Masuk kembali sebelum mengirim."})))}
  // Same order as queued Native: receipt lock, then the existing Partai ticket lock.
- sqlx::query("INSERT INTO timbangan_kiriman(kunci,akun_id,jalur,sidik) VALUES($1,$2,$3,$4) ON CONFLICT(kunci) DO NOTHING").bind(key).bind(actor).bind(path).bind(fp).execute(&mut *tx).await?;
+ let reserved:Option<String>=sqlx::query_scalar("INSERT INTO timbangan_kiriman(kunci,akun_id,jalur,sidik) VALUES($1,$2,$3,$4) ON CONFLICT(kunci) DO NOTHING RETURNING kunci").bind(key).bind(actor).bind(path).bind(fp).fetch_optional(&mut *tx).await?;
  let receipt=sqlx::query("SELECT akun_id,jalur,sidik,jawaban FROM timbangan_kiriman WHERE kunci=$1 FOR UPDATE").bind(key).fetch_one(&mut *tx).await?;
  if receipt.try_get::<i32,_>("akun_id")?!=actor{return Ok((StatusCode::FORBIDDEN,json!({"tersimpan":false,"pesan":"Kunci ini milik akun lain."})))}
  if receipt.try_get::<String,_>("jalur")?!=path||receipt.try_get::<String,_>("sidik")?!=fp{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Isi berubah untuk kunci yang sudah dipakai. Periksa hasil sebelumnya; jangan buat kiriman pengganti."})))}
  if let Some(a)=receipt.try_get::<Option<String>,_>("jawaban")?{let a=serde_json::from_str(&a).map_err(|_|err("receipt"))?;tx.commit().await?;return Ok((StatusCode::OK,a))}
+ if let Some(held)=super::partai_plain::hold(p,reserved.is_some()){return Ok(held)}
  if std::env::var("TERAFLOW_RUST_PARTAI_TAMBAH_SELESAI").as_deref()==Ok("0"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis Rust dinonaktifkan. Periksa status kiriman."})))}
  if p["batch"]==true && std::env::var("TERAFLOW_RUST_PARTAI_BATCH_LANJUT").as_deref()==Ok("0"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis batch lanjutan dinonaktifkan. Periksa status dengan kunci asal."})))}
  let id=p["id"].as_i64().ok_or_else(||err("id"))? as i32;
  let raw:String=sqlx::query_scalar("SELECT to_jsonb(t)::text FROM timbangan_transaksi t WHERE id=$1 FOR UPDATE").bind(id).fetch_one(&mut *tx).await?;
  let ticket:Value=serde_json::from_str(&raw).map_err(|_|err("ticket"))?;
+ if p["plain_partai"]==true&&super::partai_plain::linked(&mut tx,id).await?{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Tiket Partai sudah tertaut. Periksa tiket melalui jalur existing."})))}
  let rows=sqlx::query("SELECT id FROM timbangan_muatan WHERE transaksi_id=$1 FOR UPDATE").bind(id).fetch_all(&mut *tx).await?;let _=rows;
  sqlx::query("SELECT id FROM timbangan_penimbangan WHERE transaksi_id=$1 FOR UPDATE").bind(id).fetch_all(&mut *tx).await?;
  let cargo:String=sqlx::query_scalar("SELECT coalesce(jsonb_agg(to_jsonb(m) ORDER BY m.urutan,m.id),'[]'::jsonb)::text FROM timbangan_muatan m WHERE transaksi_id=$1").bind(id).fetch_one(&mut *tx).await?;
