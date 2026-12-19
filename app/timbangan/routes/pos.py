@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.timbangan import logic, service, kiriman, klien_produksi, sopir
-from app.timbangan.barang_masuk.write.native_plain import first as native_plain_first, second as native_plain_second, bebas_first as native_bebas_first, bebas_second as native_bebas_second
+from app.timbangan.barang_masuk.write.native_plain import first as native_plain_first, second as native_plain_second, bebas_first as native_bebas_first, bebas_second as native_bebas_second, jasa_first as native_jasa_first, transfer_first as native_transfer_first, mandiri_second as native_mandiri_second
 from app.timbangan import format as fmt
 from app.timbangan.db import get_db, hari_ini, sekarang
 from app.timbangan.models import (
@@ -457,6 +457,7 @@ from app.timbangan.jasa_masuk.write.first import entry as jasa_first_writer
 
 @router.post("/jasa/{jenis_kode}")
 @jasa_first_writer
+@native_jasa_first
 @kiriman.terima_kiriman
 async def simpan_jasa_masuk(
     jenis_kode: str,
@@ -541,6 +542,7 @@ from app.timbangan.retur_masuk.write.first_outgoing import entry as return_outgo
 @first_incoming_writer
 @bebas_two_first_writer
 @bebas_once_writer
+@native_transfer_first
 @native_bebas_first
 @native_plain_first
 @kiriman.terima_kiriman
@@ -1049,6 +1051,7 @@ from app.timbangan.timbang_kedua.write.writer import entry as regular_second_wri
 
 @router.post("/tiket/{transaksi_id}")
 @regular_second_writer
+@native_mandiri_second
 @native_bebas_second
 @native_plain_second
 @kiriman.terima_kiriman

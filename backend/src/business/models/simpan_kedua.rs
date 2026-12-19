@@ -1,10 +1,21 @@
 use serde_json::Value;
 #[derive(Clone,Copy,Debug,PartialEq)]
-pub(crate) enum Operation { Finish, Draft, DraftPlainBebas, FinishPlainBebas, DraftPlain, DraftPlainExternal, DraftJasa, FinishJasa, DraftBebas, FinishBebas, DraftTransfer, FinishTransfer, DraftReturn, FinishReturn, DraftSupplierReturn, FinishSupplierReturn }
+pub(crate) enum Operation { Finish, Draft, DraftPlainJasa, FinishPlainJasa, DraftPlainTransfer, FinishPlainTransfer, DraftPlainBebas, FinishPlainBebas, DraftPlain, DraftPlainExternal, DraftJasa, FinishJasa, DraftBebas, FinishBebas, DraftTransfer, FinishTransfer, DraftReturn, FinishReturn, DraftSupplierReturn, FinishSupplierReturn }
 impl Operation {
     // Missing action is exactly the #67 finish-only wire contract.
     pub(crate) fn parse(plan:&Value)->Option<Self>{
         let action=match plan.get("action") { None=>"selesai",Some(v)=>v.as_str()? };
+        if let Some(family)=plan["plain_mandiri"].as_str(){
+            if plan["queued"]!=false||plan["bebas"]==true||plan["retur"]==true||plan["retur_keluar"]==true||plan["plain"]==true||plan["plain_external"]==true||plan["plain_bebas"]==true{return None}
+            let jasa=family=="jasa"&&plan["jasa"]==true&&plan["transfer"]!=true;
+            let transfer=family=="transfer"&&plan["transfer"]==true&&plan["jasa"]!=true&&plan["inspection"]==false;
+            if !jasa&&!transfer{return None}
+            return match action{
+                "sementara" if plan["updates"]["status_tiket"]=="TERBUKA"&&plan["inspection"]==false=>Some(if jasa{Self::DraftPlainJasa}else{Self::DraftPlainTransfer}),
+                "selesai" if plan["updates"]["status_tiket"]=="SELESAI"=>Some(if jasa{Self::FinishPlainJasa}else{Self::FinishPlainTransfer}),
+                _=>None,
+            }
+        }
         if plan["plain_bebas"]==true {
             if plan["queued"]!=false||plan["bebas"]!=true||plan["jasa"]==true||plan["transfer"]==true||plan["retur"]==true||plan["retur_keluar"]==true||plan["plain"]==true||plan["plain_external"]==true||plan["inspection"]!=false{return None}
             return match action{
@@ -55,7 +66,7 @@ impl Operation {
             _=>None,
         }
     }
-    pub(crate) fn flag(self)->&'static str {match self{Self::DraftPlainBebas|Self::FinishPlainBebas=>"TERAFLOW_RUST_PLAIN_BEBAS",Self::DraftPlainExternal=>"TERAFLOW_RUST_PLAIN_EXTERNAL_INCOMING",Self::DraftPlain=>"TERAFLOW_RUST_PLAIN_INCOMING",Self::DraftSupplierReturn|Self::FinishSupplierReturn=>"TERAFLOW_RUST_RETUR_KELUAR",Self::DraftReturn|Self::FinishReturn=>"TERAFLOW_RUST_RETUR_MASUK",Self::Finish=>"TERAFLOW_RUST_SIMPAN_KEDUA",Self::Draft=>"TERAFLOW_RUST_SIMPAN_SEMENTARA",Self::DraftJasa=>"TERAFLOW_RUST_SIMPAN_SEMENTARA_JASA",Self::FinishJasa=>"TERAFLOW_RUST_SIMPAN_KEDUA_JASA",Self::DraftBebas=>"TERAFLOW_RUST_SIMPAN_SEMENTARA_BEBAS",Self::FinishBebas=>"TERAFLOW_RUST_SIMPAN_KEDUA_BEBAS",Self::DraftTransfer|Self::FinishTransfer=>"TERAFLOW_RUST_TRANSFER_SIMPAN"}}
+    pub(crate) fn flag(self)->&'static str {match self{Self::DraftPlainJasa|Self::FinishPlainJasa|Self::DraftPlainTransfer|Self::FinishPlainTransfer=>"TERAFLOW_RUST_PLAIN_MANDIRI",Self::DraftPlainBebas|Self::FinishPlainBebas=>"TERAFLOW_RUST_PLAIN_BEBAS",Self::DraftPlainExternal=>"TERAFLOW_RUST_PLAIN_EXTERNAL_INCOMING",Self::DraftPlain=>"TERAFLOW_RUST_PLAIN_INCOMING",Self::DraftSupplierReturn|Self::FinishSupplierReturn=>"TERAFLOW_RUST_RETUR_KELUAR",Self::DraftReturn|Self::FinishReturn=>"TERAFLOW_RUST_RETUR_MASUK",Self::Finish=>"TERAFLOW_RUST_SIMPAN_KEDUA",Self::Draft=>"TERAFLOW_RUST_SIMPAN_SEMENTARA",Self::DraftJasa=>"TERAFLOW_RUST_SIMPAN_SEMENTARA_JASA",Self::FinishJasa=>"TERAFLOW_RUST_SIMPAN_KEDUA_JASA",Self::DraftBebas=>"TERAFLOW_RUST_SIMPAN_SEMENTARA_BEBAS",Self::FinishBebas=>"TERAFLOW_RUST_SIMPAN_KEDUA_BEBAS",Self::DraftTransfer|Self::FinishTransfer=>"TERAFLOW_RUST_TRANSFER_SIMPAN"}}
 }
 #[cfg(test)] mod tests {
  use super::*;use serde_json::json;
@@ -93,4 +104,15 @@ impl Operation {
  let mut final_plan=p.clone();final_plan["action"]=json!("selesai");final_plan["updates"]["status_tiket"]=json!("SELESAI");
  assert_eq!(Operation::parse(&final_plan),Some(Operation::FinishPlainBebas));
  for(k,v)in[("queued",json!(true)),("bebas",json!(false)),("jasa",json!(true)),("transfer",json!(true)),("retur",json!(true)),("retur_keluar",json!(true)),("plain",json!(true)),("plain_external",json!(true)),("inspection",json!(true)),("action",json!("lain"))]{let mut invalid=p.clone();invalid[k]=v;assert_eq!(Operation::parse(&invalid),None);}
+}}
+
+#[cfg(test)]mod plain_mandiri_tests{use super::*;use serde_json::json;
+#[test]fn plain_pair_keeps_family_transport_and_inspection(){
+ for family in ["jasa","transfer"]{
+  let mut p=json!({"plain_mandiri":family,"queued":false,"action":"sementara","inspection":false,"updates":{"status_tiket":"TERBUKA"}});
+  p[family]=json!(true);assert_eq!(Operation::parse(&p),Some(if family=="jasa"{Operation::DraftPlainJasa}else{Operation::DraftPlainTransfer}));
+  let mut f=p.clone();f["action"]=json!("selesai");f["updates"]["status_tiket"]=json!("SELESAI");assert_eq!(Operation::parse(&f),Some(if family=="jasa"{Operation::FinishPlainJasa}else{Operation::FinishPlainTransfer}));
+  f["inspection"]=json!(true);assert_eq!(Operation::parse(&f),if family=="jasa"{Some(Operation::FinishPlainJasa)}else{None});
+  for(k,v)in[("queued",json!(true)),("plain_mandiri",json!("other")),("bebas",json!(true)),("retur",json!(true)),("retur_keluar",json!(true)),("plain",json!(true)),("plain_bebas",json!(true)),("inspection",json!(true)),("action",json!("other"))]{let mut q=p.clone();q[k]=v;assert_eq!(Operation::parse(&q),None);}
+ }
 }}

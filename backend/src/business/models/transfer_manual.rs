@@ -10,7 +10,7 @@ pub(crate) fn ticket(t:&Value)->bool{
 }
 pub(crate) fn first(p:&Value)->bool{
  let t=&p["ticket"];let v=&t["lintasan_transfer"];let label=format!("{} → {}",v["asal"]["nama"].as_str().unwrap_or(""),v["tujuan"]["nama"].as_str().unwrap_or("")).chars().take(100).collect::<String>();
- p["action"]=="first"&&p["queued"]==true&&p["path"]=="/timbangan/timbang/TRANSFER"&&t["kunci_kiriman"]==p["key"]&&ticket(t)&&t["status_tiket"]=="TERBUKA"&&t["status_transaksi"]=="AKTIF"&&t["timbang2_kg"].is_null()&&t["pihak_nama"]==label&&super::first_driver::valid(p)&&super::first_vehicle::valid(p,true)&&p["supplier"].is_null()&&p["cargo"].as_array().is_some_and(|a|a.len()==1&&a[0]["jenis_kode"]=="TRANSFER")&&p["audit"]["aksi"]=="SIMPAN_TIMBANG_1"&&p["audit"]["akun_id"]==p["actor"]
+ p["action"]=="first"&&((p["queued"]==true&&p["plain_mandiri"].is_null())||(p["queued"]==false&&p["plain_mandiri"]=="transfer"&&p["plain"]!=true&&p["plain_external"]!=true&&p["plain_bebas"]!=true))&&p["path"]=="/timbangan/timbang/TRANSFER"&&t["kunci_kiriman"]==p["key"]&&ticket(t)&&t["status_tiket"]=="TERBUKA"&&t["status_transaksi"]=="AKTIF"&&t["timbang2_kg"].is_null()&&t["pihak_nama"]==label&&super::first_driver::valid(p)&&super::first_vehicle::valid(p,true)&&p["supplier"].is_null()&&p["cargo"].as_array().is_some_and(|a|a.len()==1&&a[0]["jenis_kode"]=="TRANSFER")&&p["audit"]["aksi"]=="SIMPAN_TIMBANG_1"&&p["audit"]["akun_id"]==p["actor"]
 }
 #[cfg(test)]mod tests{use super::*;use serde_json::json;#[test]fn manual_route_rejects_pk_shape(){let v=json!({"versi":1,"asal":{"gudang_id":1,"nama":"G1"},"tujuan":{"gudang_id":2,"silo_id":null,"pilihan":"gudang:2","nama":"G2"}});assert!(route(&v));let mut silo=v.clone();silo["tujuan"]["silo_id"]=json!(3);silo["tujuan"]["pilihan"]=json!("silo:3");assert!(route(&silo));let mut bad=v;bad["_pengiriman_pk"]=json!({"id":1});assert!(!route(&bad));}}
 
@@ -18,6 +18,9 @@ pub(crate) fn first(p:&Value)->bool{
  let route=json!({"versi":1,"asal":{"gudang_id":1,"nama":"G1"},"tujuan":{"gudang_id":2,"silo_id":null,"pilihan":"gudang:2","nama":"G2"}});
  let t=json!({"arah":"TRANSFER","jenis_kode":"TRANSFER","cara_timbang":"DUA_KALI","jasa":false,"status_tiket":"TERBUKA","status_transaksi":"AKTIF","kunci_kiriman":"k","nama_sopir":"Sopir sintetis","pihak_nama":"G1 → G2","aturan_snapshot":"{\"kode\":\"TRANSFER\",\"arah\":\"TRANSFER\",\"acuan\":\"TIDAK_ADA\",\"sumber_tara\":\"MANUAL\",\"ambang_jenis\":\"TIDAK_ADA\"}","lintasan_transfer":route});
  let p=json!({"action":"first","queued":true,"path":"/timbangan/timbang/TRANSFER","key":"k","actor":101,"ticket":t,"driver":{"nama":"Sopir sintetis"},"cargo":[{"jenis_kode":"TRANSFER"}],"audit":{"aksi":"SIMPAN_TIMBANG_1","akun_id":101}});assert!(first(&p));
+ let mut html=p.clone();html["queued"]=json!(false);html["plain_mandiri"]=json!("transfer");assert!(first(&html));
+ for(k,v)in[("queued",json!(true)),("plain_mandiri",json!("wrong")),("plain",json!(true)),("plain_bebas",json!(true))]{let mut q=html.clone();q[k]=v;assert!(!first(&q));}
+
  for(k,v)in[("pengiriman_pk_id",json!(1)),("pengiriman_snapshot",json!({})),("supplier_id",json!(1)),("pelanggan_id",json!(1)),("jasa",json!(true)),("terkunci",json!(true)),("arah",json!("KELUAR"))]{let mut q=p.clone();q["ticket"][k]=v;assert!(!first(&q));}
  let mut q=p;q["queued"]=json!(false);assert!(!first(&q));
 }}
