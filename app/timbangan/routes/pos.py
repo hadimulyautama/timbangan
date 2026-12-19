@@ -32,6 +32,7 @@ from app.timbangan.models import (
 from app.timbangan.security import butuh_akun
 from app.timbangan import pengiriman
 from app.timbangan.partai_form.write.writer import entry as partai_write
+from app.timbangan.partai_form.write.finish import entry as partai_finish_write
 from app.timbangan.tautan_produksi import retur_supplier_curah
 from app.timbangan.web import ARAH_LABEL, PREFIX, galat_db, redirect, render
 from app.timbangan.business.services.legacy_input import _angka, _karung, _waktu_operator
@@ -756,6 +757,7 @@ async def layar_partai(
 
 
 @router.post("/partai/{transaksi_id:int}")
+@partai_finish_write
 @partai_write
 @kiriman.terima_kiriman
 async def lanjut_partai(

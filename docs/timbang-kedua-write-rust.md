@@ -349,3 +349,48 @@ Partai/Detail/Riwayat pada Native/React390/1280, no-JS, ACK503 dan antrean#73
 yang dibuat sebelum update lalu dikirim dari tab/origin/dokumen lama.
 Semua fixture terisolasi, tanpa panggilan PadiFlow atau perubahan stok,
 perintah, kuantitas tercatat dimuat, receipt maupun kontrak siklus bersama.
+
+
+## Selesai Partai Kecil MASUK tanpa tambahan berat melalui antrean
+
+Dari#74, mode `partai_finish_save_v1` dan flag independen
+`TERAFLOW_RUST_PARTAI_SELESAI` default1 hanya menutup tiket MASUK/PARTAI
+reguler terbuka/aktif tidak terkunci yang telah memiliki semua baris timbang.
+Pemasok tersimpan, satu muatan sejenis, snapshot aturan sah, tidak ada bacaan
+timbang kedua atau jasa/pesanan/batch/pengiriman/transfer/binding. Input berat
+harus kosong seluruhnya. Simpan tambahan#74 tetap pada unit lamanya; Create,
+Hapus, penutupan sambil menambah berat, arah lain dan tanpa antrean tetap Native.
+
+Jumlah karung wajib sesuai aturan MASUK. Validasi, snapshot tara/aturan,
+penjumlahan dari baris tersimpan dan hasil final memakai helper Native yang
+sama. Total dapat melampaui kapasitas satu kali angkat: kapasitas telah
+berlaku per baris dan helper final tetap memakai math.inf seperti Native.
+Waktu/tanggal penutupan mengikuti input operator; identitas tiket, nomor,
+bacaan/waktu asli tiap baris, tara historis dan pemilik proses tetap.
+
+Rust mengunci receipt lalu tiket/muatan/baris/setelan, membandingkan snapshot
+serta izin/perusahaan; satu transaksi mengganti muatan kanonis bila diminta,
+menulis total/hasil/status/tanggal final, satu audit SELESAI_PARTAI, indeks
+proses dan receipt. Tidak insert penimbangan/tiket/nomor atau arus stok.
+Endpoint internal `/api/v1/partai/selesai`; health
+X-TeraFlow-Partai-Finish-Writer. Penulis lama dan kontrak siklus tidak berubah.
+
+Jika tambahan menang race, penutupan stale409 lalu retry kunci sama menghitung
+seluruh baris yang sudah sah. Jika penutupan menang, tambahan stale ditolak;
+tiket selesai tidak dibuka ulang. Dua intent penutupan tidak dapat membuat
+final/audit kedua. Retry identik/ACK hilang membaca receipt sebelum scope
+tertutup. Tidak ada fallback setelah POST ambigu.
+
+Flag0 dan source/binary lokal exact#74 membaca/replay receipt baru tanpa
+downgrade skema0052/0136. Penutupan Native queued bersamaan berbagi receipt
+yang sama. Penutupan plain legacy tidak punya receipt/tautan intent: bila ia
+menang race, Rust memberi409; retry mengikuti penolakan Native atas tiket
+tertutup422. Jangan mengarang konfirmasi intent atau membuat tiket pengganti;
+lihat Detail tiket kanonis. Jalur plain tidak dimigrasikan oleh irisan ini.
+
+Runner `UJI_SAVE_ENTRY=partai_finish_entry.py`: fase transactions/browser/
+recovery, paritas hasil/karung/desimal/tara historis/total besar/lintas tanggal,
+race tambahan-penutupan dua arah, retry/paralel/ACK, rollback seluruh final,
+Native/React390/1280 dari Tiket Aktif hingga Detail/Riwayat dan antrean#74
+pada tab/origin/dokumen lama. Semua fixture sintetis dan dibersihkan; tabel
+PadiFlow berisi stok/pesanan/receipt dipertahankan tanpa callback/mutasi.

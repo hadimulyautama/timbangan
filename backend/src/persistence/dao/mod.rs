@@ -24,3 +24,5 @@ pub mod simpan_kedua;
 pub mod simpan_sekali;
 
 pub mod partai_append;
+
+pub mod partai_finish;

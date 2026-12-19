@@ -24,3 +24,5 @@ pub(crate) mod simpan_kedua;
 pub(crate) mod simpan_sekali;
 
 pub mod partai_append;
+
+pub mod partai_finish;
