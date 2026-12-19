@@ -1,4 +1,4 @@
-# Penulis timbang kedua reguler
+# Penulis timbang kedua
 
 Satu unit kerja Laravel for Rust menyelesaikan tiket Barang Masuk reguler:
 MASUK, DUA_KALI, nonjasa/nonpartai, pelanggan/jasa/batch kosong, tanpa snapshot
@@ -36,7 +36,7 @@ migrasi/downgrade skema atau pemulihan data bisnis. Jangan mengaktifkan fallback
 setelah POST ambigu, mengganti kunci, atau membuat tiket pengganti.
 
 Masih Native: semua timbang pertama; Simpan sementara tanpa antrean atau di luar
-irisan reguler; penyelesaian jasa,
+dua irisan ini; penyelesaian jasa,
 Bebas, partai, Pengiriman/Retur/Transfer dan tiket tertaut; koreksi, void,
 tutup paksa, cetak, foto, master/akun/setelan dan integrasi PadiFlow. Kandidat
 ini hanya memindahkan unit tulis reguler di atas, bukan mesin rumus atau seluruh
@@ -81,7 +81,7 @@ rollback cukup kode/flag, tanpa downgrade atau penghapusan data.
 | Reguler DUA_KALI MASUK, Simpan sementara via antrean | Irisan ini; satu tiket, audit/proses/receipt atomik |
 | Reguler DUA_KALI MASUK, Selesai | Sudah #67; regresi diuji setelah Simpan sementara |
 | HTML sementara tanpa antrean | Native; batas kompatibilitas receipt #67 |
-| Barang Masuk Jasa/titipan | Native; identitas pelanggan/pemilik dan tanda titipan perlu kajian terpisah |
+| Barang Masuk Jasa/titipan | Simpan sementara antrean pelanggan tersimpan tanpa pesanan: irisan di bawah; Selesai tetap Native |
 | Jasa Timbang Bebas | Native; sesi/perusahaan dan acuan layanan berbeda dari Barang Masuk |
 | Partai, tambah/hapus baris, penyelesaian partai | Native; akumulasi beberapa bacaan/baris, bukan satu bacaan kedua |
 | Pengiriman/Retur/Transfer, tiket tertaut, binding siklus | Native; kontrak bersama tidak disentuh |
@@ -95,3 +95,53 @@ lokal di `tools/native67`; binary #67 di `tools/release67-reader` untuk uji
 campuran. Keduanya disiapkan dari rilis resmi, tidak dimasukkan ke publikasi.
 Bukti fisik alat/iPhone tidak diklaim; UI Chromium 390/1280, dua perusahaan,
 Native/React, offline→online dan transaksi PostgreSQL sintetis menguji delta.
+
+
+## Simpan sementara Jasa/titipan melalui antrean
+
+Satu perluasan mode sementara, bukan penyelesaian jasa: MASUK/DUA_KALI,
+TERBUKA/AKTIF, `jasa=true`, pelanggan tersimpan bernilai positif, pemasok kosong,
+`jasa_id` kosong, tanpa partai/batch/pengiriman/transfer/binding siklus, dan
+aturan snapshot tersedia. Pelanggan yang belum tersimpan, pesanan jasa tertaut,
+Jasa Timbang Bebas serta varian lain tetap Native. Identitas pemilik tidak
+dibaca dari field formulir; identitas tiket tersimpan dan snapshot yang dibandingkan
+ulang di Rust menjadi sumbernya. Owner berubah atau tiket ditutup/dibatalkan
+setelah rencana disiapkan berarti stale, tanpa penulisan atau receipt parsial.
+
+`TERAFLOW_RUST_SIMPAN_SEMENTARA_JASA` (bawaan1) dan capability
+`second_jasa_draft_v1` terpisah dari mode reguler. Health menambahkan
+`X-TeraFlow-Second-Jasa-Draft-Writer`. Rencana internal bertanda tangan menandai
+mode jasa; DAO memeriksa pemilik sebenarnya pada tiket terkunci, bukan hanya
+klaim rencana. Tanpa capability atau flag0, pilih Native sebelum POST. Plan
+lama tanpa penanda jasa tetap reguler; koordinator baru dengan sidecar #68
+memilih Native untuk sementara jasa dan mempertahankan Rust reguler.
+
+Bacaan kedua, waktu, catatan/muatan sementara, audit `SIMPAN_SEMENTARA`, proses
+milik pelanggan dan receipt disahkan atomik pada tiket yang sama. Tanda titipan,
+pelanggan, jasa, pemasok, bacaan pertama, tara lain dan hasil asli tidak ditukar.
+Hasil resmi dikosongkan dengan helper Native yang sama; tiket tetap terbuka dan
+tidak membuka pemeriksaan. Selesai berikutnya tetap memakai Native. Formulir,
+parser, perhitungan, perangkat/offline dan kontrak siklus bersama tidak diubah.
+
+Retry identik mengembalikan receipt yang sama; isi berbeda dengan kunci lama
+ditolak. Maksud sementara baru memakai kunci baru pada tiket yang sama dan
+memiliki satu audit sendiri. Setelah POST ambigu tidak ada fallback penulis.
+Flag0 dan source exact #68 membaca ulang receipt antrean jasa baru, tanpa
+skema baru/downgrade atau pemulihan data bisnis.
+
+**Mengapa tanpa antrean belum dipindahkan:** source exact #68 pada fixture
+sintetis menerima dua POST plain sementara identik, menghasilkan dua audit pada
+tiket yang sama dan tidak membuat receipt. Mengizinkan penulis Rust plain pada
+rilis ini lalu rollback #68 tidak bisa menjaga replay satu maksud. Diperlukan
+fase kompatibilitas Native plain/receipt dan batas minimum versi rollback yang
+membacanya sebelum aktivasi Rust plain; itu bukan bagian patch ini. Riwayat lama
+atau draf/kiriman perangkat tidak dihapus atau diubah untuk mengatasi batas ini.
+
+Uji delta memakai `UJI_SAVE_ENTRY=jasa_draft_entry.py` dengan runner PostgreSQL
+loopback yang sama. `SAVE_PHASE=boundaries` menjalankan hanya tambahan kontrol
+source exact #68 plain, plain jasa Native, dan penolakan mode jasa pada tiket
+reguler. Arsip source/binary #68 lokal berada di `tools/native68` dan
+`tools/release68-reader`, di luar publikasi. Gate mencakup owner dua pelanggan,
+dua perusahaan, parity Native/Rust, flag/versi campuran, timeout/ACK, stale,
+rollback audit, serta Native/React390/1280 dari Tiket Aktif sampai Riwayat dan
+offline→online. Tidak memerlukan CI penuh, transaksi Beta/produksi atau skema baru.

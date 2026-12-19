@@ -31,7 +31,11 @@ pub(crate) async fn unit(p:&Value,claims:&Value,operation:crate::business::model
  if std::env::var(operation.flag()).as_deref()==Ok("0"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis Rust dinonaktifkan. Periksa status kiriman."})))}
  let row=sqlx::query("SELECT to_jsonb(t)::text AS ticket FROM timbangan_transaksi t WHERE id=$1 FOR UPDATE").bind(id).fetch_one(&mut *tx).await?;
  let ticket:Value=serde_json::from_str(&row.try_get::<String,_>("ticket")?).map_err(|_|err("ticket"))?;
- let scoped=ticket["arah"]=="MASUK"&&ticket["cara_timbang"]=="DUA_KALI"&&ticket["jasa"]==false&&["jasa_id","pelanggan_id","pengiriman_pk_id","pengiriman_snapshot","lintasan_transfer","purchase_batch_id","pk_purchase_batch_id"].iter().all(|k|ticket[*k].is_null());
+ let owner=match operation {
+  crate::business::models::simpan_kedua::Operation::DraftJasa=>ticket["jasa"]==true&&ticket["supplier_id"].is_null()&&ticket["pelanggan_id"].as_i64().is_some_and(|id|id>0),
+  _=>ticket["jasa"]==false&&ticket["pelanggan_id"].is_null(),
+ };
+ let scoped=ticket["arah"]=="MASUK"&&ticket["cara_timbang"]=="DUA_KALI"&&owner&&["jasa_id","pengiriman_pk_id","pengiriman_snapshot","lintasan_transfer","purchase_batch_id","pk_purchase_batch_id"].iter().all(|k|ticket[*k].is_null());
  let binding:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM timbangan_siklus_pengiriman WHERE transaksi_id=$1)").bind(id).fetch_one(&mut *tx).await?;
  let cargo:String=sqlx::query_scalar("SELECT coalesce(jsonb_agg(to_jsonb(m) ORDER BY m.urutan,m.id),'[]'::jsonb)::text FROM timbangan_muatan m WHERE m.transaksi_id=$1").bind(id).fetch_one(&mut *tx).await?;
  let cargo:Value=serde_json::from_str(&cargo).map_err(|_|err("cargo"))?;
