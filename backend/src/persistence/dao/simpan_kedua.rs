@@ -32,7 +32,7 @@ pub(crate) async fn unit(p:&Value,claims:&Value,operation:crate::business::model
  let row=sqlx::query("SELECT to_jsonb(t)::text AS ticket FROM timbangan_transaksi t WHERE id=$1 FOR UPDATE").bind(id).fetch_one(&mut *tx).await?;
  let ticket:Value=serde_json::from_str(&row.try_get::<String,_>("ticket")?).map_err(|_|err("ticket"))?;
  let owner=match operation {
-  crate::business::models::simpan_kedua::Operation::DraftJasa=>ticket["jasa"]==true&&ticket["supplier_id"].is_null()&&ticket["pelanggan_id"].as_i64().is_some_and(|id|id>0),
+  crate::business::models::simpan_kedua::Operation::DraftJasa|crate::business::models::simpan_kedua::Operation::FinishJasa=>ticket["jasa"]==true&&ticket["supplier_id"].is_null()&&ticket["pelanggan_id"].as_i64().is_some_and(|id|id>0),
   _=>ticket["jasa"]==false&&ticket["pelanggan_id"].is_null(),
  };
  let scoped=ticket["arah"]=="MASUK"&&ticket["cara_timbang"]=="DUA_KALI"&&owner&&["jasa_id","pengiriman_pk_id","pengiriman_snapshot","lintasan_transfer","purchase_batch_id","pk_purchase_batch_id"].iter().all(|k|ticket[*k].is_null());

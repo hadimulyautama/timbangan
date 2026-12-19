@@ -44,8 +44,10 @@ def runtime_available(action='selesai', *, jasa=False):
     modes={'selesai':('TERAFLOW_RUST_SIMPAN_KEDUA','second_regular_save_v1'),
            'sementara':('TERAFLOW_RUST_SIMPAN_SEMENTARA','second_regular_draft_v1')}
     if jasa:
-        if action!='sementara':return False
-        flag,capability='TERAFLOW_RUST_SIMPAN_SEMENTARA_JASA','second_jasa_draft_v1'
+        modes={'selesai':('TERAFLOW_RUST_SIMPAN_KEDUA_JASA','second_jasa_save_v1'),
+               'sementara':('TERAFLOW_RUST_SIMPAN_SEMENTARA_JASA','second_jasa_draft_v1')}
+        if action not in modes:return False
+        flag,capability=modes[action]
     else:
         if action not in modes:return False
         flag,capability=modes[action]
@@ -57,14 +59,14 @@ def runtime_available(action='selesai', *, jasa=False):
             and bool(klaim_sesi()))
 
 def ready(db):
-    return ((runtime_available() or runtime_available('sementara') or runtime_available('sementara',jasa=True)) and db.bind.dialect.name == 'postgresql'
+    return ((runtime_available() or runtime_available('sementara') or runtime_available('sementara',jasa=True) or runtime_available('selesai',jasa=True)) and db.bind.dialect.name == 'postgresql'
             and not db.in_transaction() and not db.new and not db.dirty and not db.deleted)
 
-def supported(t, *, temporary=False):
+def supported(t):
     return (t.arah == logic.MASUK and t.cara_timbang == 'DUA_KALI'
             and t.jasa_id is None
             and ((not t.jasa and t.pelanggan_id is None) or
-                 (temporary and t.jasa and t.supplier_id is None and (t.pelanggan_id or 0)>0))
+                 (t.jasa and t.supplier_id is None and (t.pelanggan_id or 0)>0))
             and t.pengiriman_pk_id is None and t.pengiriman_snapshot is None
             and t.lintasan_transfer is None and t.purchase_batch_id is None
             and t.pk_purchase_batch_id is None and bool(t.aturan_snapshot))
@@ -113,7 +115,9 @@ async def attempt(kw):
     # Snapshot, header validation and plan are entirely before any write.
     t = await service.ambil_transaksi(db, ident)
     t = t.trx if t else None
-    if not t or not supported(t,temporary=temporary): return None
+    if not t or not supported(t): return None
+    # #69 only replays Jasa receipts on the queued transport.
+    if t.jasa and not request.headers.get(kiriman.HEADER):return None
     if not runtime_available(action,jasa=bool(t.jasa)):return None
     if await db.scalar(text('SELECT EXISTS(SELECT 1 FROM timbangan_siklus_pengiriman WHERE transaksi_id=:id)'),{'id':ident}): return None
     key = str(form.get('kunci',''))
