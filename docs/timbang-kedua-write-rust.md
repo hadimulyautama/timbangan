@@ -309,3 +309,43 @@ Fixture PadiFlow berisi stok/pesanan/receipt;146tabel di luar unit ini tidak
 berubah (timbangan_nomor kini termasuk unit insert). Saldo pabrik900kg dan
 pelanggan250kg, perintah200kg dan kuantitas tercatat dimuat100kg tetap.
 Tidak memanggil PadiFlow dan tidak menyentuh kontrak siklus bersama.
+
+
+## Satu tambahan Partai Kecil MASUK melalui antrean
+
+Dari #73, mode `partai_append_save_v1` dan flag independen
+`TERAFLOW_RUST_PARTAI_TAMBAH` default1 hanya memindahkan Simpan sementara
+satu berat baru pada tiket PARTAI MASUK reguler yang sudah terbuka/aktif dan
+tidak terkunci. Pemasok tersimpan, satu baris muatan sejenis, urutan timbang
+kanonis, tanpa jasa/pesanan/pengiriman/transfer/binding. Pembuatan, Selesai,
+Hapus, beberapa berat sekaligus, jenis arah lain, tiket besar di luar batas
+plan dan seluruh jalur tanpa antrean tetap Native sebelum POST.
+
+Adapter menjalankan parser berat/karung, batas kapasitas timbangan kecil,
+jam dan helper jumlah Native. Karung total boleh kosong saat sementara;
+jika diisi harus memenuhi aturan kanonis dan metadata muatan historis tetap.
+Tidak menerapkan kelipatan pembulatan jembatan truk atau menghitung hasil
+final sebelum tiket ditutup. Baris fisik/tara/hasil lama tidak ditulis ulang.
+
+Rust mengunci receipt, tiket, baris timbang/muatan serta setelan; membandingkan
+snapshot dan izin/perusahaan; lalu insert satu penimbangan berkunci `UUID#0`,
+update total timbang pertama kanonis, penggantian muatan bila diminta Native,
+satu audit TAMBAH_PENIMBANGAN, indeks proses dan receipt secara atomik. Nomor
+atau tiket baru tidak dibuat. Dua intent baru sama berat tetap dua tambahan
+sah pada tiket yang sama; retry masing-masing tidak menambah lagi. Perubahan
+bersamaan ditolak409 agar dihitung ulang dengan kunci sama, bukan ditimpa.
+
+Tidak ada fallback setelah POST ambigu. ACK hilang memakai receipt kanonis.
+Kiriman Native tanpa antrean yang sudah memiliki kunci baris tetap memakai
+pembanding Native sebelum dispatch; jika commit terjadi setelah preflight,
+Rust menolak dan rollback reservation, lalu retry kunci sama mengonfirmasi.
+Flag0 dan source/binary lokal exact#73 mempertahankan read/replay tanpa
+menurunkan skema0052/0136. Endpoint internal terpisah
+`/api/v1/partai/tambah-sementara`; health X-TeraFlow-Partai-Append-Writer.
+
+Runner `UJI_SAVE_ENTRY=partai_append_entry.py` terpisah fase transaksi,
+browser dan recovery. UI memakai Tiket Aktif Partai → Simpan sementara →
+Partai/Detail/Riwayat pada Native/React390/1280, no-JS, ACK503 dan antrean#73
+yang dibuat sebelum update lalu dikirim dari tab/origin/dokumen lama.
+Semua fixture terisolasi, tanpa panggilan PadiFlow atau perubahan stok,
+perintah, kuantitas tercatat dimuat, receipt maupun kontrak siklus bersama.

@@ -22,3 +22,5 @@ pub mod timbang_kedua;
 pub mod simpan_kedua;
 
 pub mod simpan_sekali;
+
+pub mod partai_append;
