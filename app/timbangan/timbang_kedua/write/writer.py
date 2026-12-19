@@ -44,8 +44,11 @@ def runtime_available(action='selesai', *, jasa=False, bebas=False):
     modes={'selesai':('TERAFLOW_RUST_SIMPAN_KEDUA','second_regular_save_v1'),
            'sementara':('TERAFLOW_RUST_SIMPAN_SEMENTARA','second_regular_draft_v1')}
     if bebas:
-        if jasa or action!='sementara':return False
-        flag,capability='TERAFLOW_RUST_SIMPAN_SEMENTARA_BEBAS','second_bebas_draft_v1'
+        if jasa:return False
+        modes={'sementara':('TERAFLOW_RUST_SIMPAN_SEMENTARA_BEBAS','second_bebas_draft_v1'),
+               'selesai':('TERAFLOW_RUST_SIMPAN_KEDUA_BEBAS','second_bebas_save_v1')}
+        if action not in modes:return False
+        flag,capability=modes[action]
     elif jasa:
         modes={'selesai':('TERAFLOW_RUST_SIMPAN_KEDUA_JASA','second_jasa_save_v1'),
                'sementara':('TERAFLOW_RUST_SIMPAN_SEMENTARA_JASA','second_jasa_draft_v1')}
@@ -62,7 +65,7 @@ def runtime_available(action='selesai', *, jasa=False, bebas=False):
             and bool(klaim_sesi()))
 
 def ready(db):
-    return ((runtime_available() or runtime_available('sementara') or runtime_available('sementara',jasa=True) or runtime_available('selesai',jasa=True) or runtime_available('sementara',bebas=True)) and db.bind.dialect.name == 'postgresql'
+    return ((runtime_available() or runtime_available('sementara') or runtime_available('sementara',jasa=True) or runtime_available('selesai',jasa=True) or runtime_available('sementara',bebas=True) or runtime_available('selesai',bebas=True)) and db.bind.dialect.name == 'postgresql'
             and not db.in_transaction() and not db.new and not db.dirty and not db.deleted)
 
 def supported(t, *, temporary=False):
@@ -74,7 +77,7 @@ def supported(t, *, temporary=False):
     if t.arah==logic.BEBAS:
         try:rule=json.loads(t.aturan_snapshot)
         except (ValueError,TypeError):return False
-        return (temporary and t.jenis_kode=='BEBAS' and not t.jasa and t.supplier_id is None
+        return (t.jenis_kode=='BEBAS' and not t.jasa and t.supplier_id is None
                 and (t.pelanggan_id is None or t.pelanggan_id>0) and isinstance(rule,dict)
                 and rule.get('kode')=='BEBAS' and rule.get('arah')==logic.BEBAS
                 and rule.get('sumber_tara')==logic.TARA_MANUAL and rule.get('acuan')==logic.ACUAN_TIDAK_ADA
@@ -128,7 +131,7 @@ async def attempt(kw):
     t = t.trx if t else None
     if not t or not supported(t,temporary=temporary): return None
     # #69 only replays Jasa receipts on the queued transport.
-    if t.jasa and not request.headers.get(kiriman.HEADER):return None
+    if (t.jasa or t.arah==logic.BEBAS) and not request.headers.get(kiriman.HEADER):return None
     if not runtime_available(action,jasa=bool(t.jasa),bebas=t.arah==logic.BEBAS):return None
     if await db.scalar(text('SELECT EXISTS(SELECT 1 FROM timbangan_siklus_pengiriman WHERE transaksi_id=:id)'),{'id':ident}): return None
     key = str(form.get('kunci',''))
