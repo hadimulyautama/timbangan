@@ -40,3 +40,5 @@ pub mod first_jasa;
 pub mod first_bebas_two;
 
 pub(crate) mod first_return;
+
+pub(crate) mod first_return_outgoing;
