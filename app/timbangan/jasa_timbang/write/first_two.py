@@ -80,7 +80,11 @@ async def attempt(kw):
  try:plate=service._format_nopol(str(form.get('nomor_polisi','')).strip())
  except service.LayananError:return None
  vehicle=await db.scalar(select(TimbanganKendaraan).where(TimbanganKendaraan.nomor_polisi==plate))if plate else None
- if plate and vehicle is None:return None
+ new_vehicle=None
+ if plate and vehicle is None:
+  from app.timbangan.barang_masuk.write.new_vehicle import supported as new_vehicle_supported
+  if not new_vehicle_supported(kind,plate):return None
+  new_vehicle={'nomor_polisi':plate}
  rule=await service.aturan_untuk(db,kind)
  if rule.kode!='BEBAS'or rule.arah!=logic.BEBAS or rule.sumber_tara!=logic.TARA_MANUAL or rule.acuan!=logic.ACUAN_TIDAK_ADA or rule.ambang_jenis!=logic.AMBANG_TIDAK_ADA:return None
  from app.timbangan.routes.pos import _angka,_karung,_waktu_operator
@@ -114,6 +118,7 @@ async def attempt(kw):
  from app.timbangan.security import butuh_akun
  fresh=await butuh_akun(request)
  if fresh.id!=actor.id or fresh.role!=actor.role:return answer({'tersimpan':False,'pesan':'Sesi/hak akses berubah. Periksa sesi sebelum mengirim.'},403)
+ if new_vehicle is not None:plan['new_vehicle']=new_vehicle
  wire=json.dumps(plan,separators=(',',':'),allow_nan=False)
  if len(wire.encode())>131072:return None
  await db.rollback()

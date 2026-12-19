@@ -1,7 +1,7 @@
 use serde_json::Value;
 pub(crate) fn valid(p:&Value)->bool{
  let t=&p["ticket"];let rule:Value=serde_json::from_str(t["aturan_snapshot"].as_str().unwrap_or("")).unwrap_or(Value::Null);
- let vehicle=if t["kendaraan_id"].is_null(){p["vehicle"].is_null()&&t["nomor_polisi"].is_null()}else{t["kendaraan_id"].as_i64().is_some_and(|i|i>0)&&t["kendaraan_id"]==p["vehicle"]["id"]&&t["nomor_polisi"]==p["vehicle"]["nomor_polisi"]};
+ let vehicle=super::first_vehicle::valid(p,true);
  p["action"]=="first"&&p["queued"]==true&&p["path"]=="/timbangan/timbang/BEBAS"&&t["kunci_kiriman"]==p["key"]&&t["arah"]=="BEBAS"&&t["jenis_kode"]=="BEBAS"&&t["cara_timbang"]=="DUA_KALI"&&t["status_tiket"]=="TERBUKA"&&t["status_transaksi"]=="AKTIF"&&t["jasa"]==false&&t["pelanggan_id"].as_i64().is_some_and(|i|i>0&&i<=i32::MAX.into())&&t["pelanggan_id"]==p["customer"]["id"]&&["supplier_id","jasa_id","pengiriman_pk_id","pengiriman_snapshot","lintasan_transfer","purchase_batch_id","pk_purchase_batch_id","pihak_nama","timbang2_kg","timbang2_waktu","timbang2_petugas_id"].iter().all(|k|t[*k].is_null())&&p["supplier"].is_null()&&vehicle&&t["nama_sopir"].as_str().is_some_and(|s|!s.is_empty())&&t["nama_sopir"]==p["driver"]["nama"]&&rule["kode"]=="BEBAS"&&rule["arah"]=="BEBAS"&&rule["sumber_tara"]=="MANUAL"&&rule["acuan"]=="TIDAK_ADA"&&rule["ambang_jenis"]=="TIDAK_ADA"&&p["cargo"].as_array().is_some_and(|a|a.len()==1&&a[0]["jenis_kode"]=="BEBAS"&&a[0]["berat_acuan_kg"].as_str().is_some_and(|s|s.parse::<f64>().ok()==Some(0.0))&&a[0]["nomor_acuan"].is_null())&&p["audit"]["aksi"]=="SIMPAN_TIMBANG_1"&&p["audit"]["akun_id"]==p["actor"]
 }
 #[cfg(test)]mod tests{use super::*;use serde_json::json;#[test]fn two_first_is_distinct_from_once_and_continuation(){
