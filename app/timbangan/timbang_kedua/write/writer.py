@@ -40,11 +40,15 @@ SNAP_SQL = """SELECT jsonb_build_object('ticket',to_jsonb(t),
  FROM timbangan_transaksi t WHERE t.id=:id"""
 CONFIG_SQL = "SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.kunci),'[]'::jsonb)::text FROM timbangan_config c"
 
-def runtime_available(action='selesai'):
+def runtime_available(action='selesai', *, jasa=False):
     modes={'selesai':('TERAFLOW_RUST_SIMPAN_KEDUA','second_regular_save_v1'),
            'sementara':('TERAFLOW_RUST_SIMPAN_SEMENTARA','second_regular_draft_v1')}
-    if action not in modes:return False
-    flag,capability=modes[action]
+    if jasa:
+        if action!='sementara':return False
+        flag,capability='TERAFLOW_RUST_SIMPAN_SEMENTARA_JASA','second_jasa_draft_v1'
+    else:
+        if action not in modes:return False
+        flag,capability=modes[action]
     return (os.getenv(flag,'1') == '1' and rr._aktif()
             and rr._KLIEN is not None and rr._KUNCI is not None
             and rr._PROSES is not None and rr._PROSES.returncode is None
@@ -53,12 +57,14 @@ def runtime_available(action='selesai'):
             and bool(klaim_sesi()))
 
 def ready(db):
-    return ((runtime_available() or runtime_available('sementara')) and db.bind.dialect.name == 'postgresql'
+    return ((runtime_available() or runtime_available('sementara') or runtime_available('sementara',jasa=True)) and db.bind.dialect.name == 'postgresql'
             and not db.in_transaction() and not db.new and not db.dirty and not db.deleted)
 
-def supported(t):
+def supported(t, *, temporary=False):
     return (t.arah == logic.MASUK and t.cara_timbang == 'DUA_KALI'
-            and not t.jasa and t.jasa_id is None and t.pelanggan_id is None
+            and t.jasa_id is None
+            and ((not t.jasa and t.pelanggan_id is None) or
+                 (temporary and t.jasa and t.supplier_id is None and (t.pelanggan_id or 0)>0))
             and t.pengiriman_pk_id is None and t.pengiriman_snapshot is None
             and t.lintasan_transfer is None and t.purchase_batch_id is None
             and t.pk_purchase_batch_id is None and bool(t.aturan_snapshot))
@@ -96,7 +102,7 @@ async def attempt(kw):
     ident = kw['transaksi_id']
     form = await request.form()
     action=str(form.get('aksi','selesai'))
-    if not runtime_available(action):return None
+    if not (runtime_available(action) or runtime_available(action,jasa=True)):return None
     temporary=action=='sementara'
     # Old #67 can replay queued receipts; its plain temporary path cannot.
     if temporary and not request.headers.get(kiriman.HEADER):return None
@@ -107,7 +113,8 @@ async def attempt(kw):
     # Snapshot, header validation and plan are entirely before any write.
     t = await service.ambil_transaksi(db, ident)
     t = t.trx if t else None
-    if not t or not supported(t): return None
+    if not t or not supported(t,temporary=temporary): return None
+    if not runtime_available(action,jasa=bool(t.jasa)):return None
     if await db.scalar(text('SELECT EXISTS(SELECT 1 FROM timbangan_siklus_pengiriman WHERE transaksi_id=:id)'),{'id':ident}): return None
     key = str(form.get('kunci',''))
     try:
@@ -193,7 +200,7 @@ async def attempt(kw):
     message='Tersimpan. Tiket masih terbuka — selesaikan setelah muatan dan timbang kedua sudah pasti.' if temporary else 'Timbangan selesai dan tersimpan.'
     from urllib.parse import urlencode
     destination=f'/timbangan/tiket/{ident}' if temporary else f'/timbangan/transaksi/{ident}'
-    plan={'action':action,'queued':queued,'id':ident,'key':key,'path':request.url.path,'fingerprint':fingerprint,'actor':actor.id,'role':actor.role,
+    plan={'action':action,'queued':queued,'jasa':bool(t.jasa),'id':ident,'key':key,'path':request.url.path,'fingerprint':fingerprint,'actor':actor.id,'role':actor.role,
           'snapshot':json.loads(await db.scalar(text(SNAP_SQL),{'id':ident})),
           'auth':json.loads(await db.scalar(text(AUTH_SQL),{'company':company,'actor':actor.id})),
           'config':json.loads(await db.scalar(text(CONFIG_SQL))),
