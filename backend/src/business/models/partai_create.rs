@@ -1,7 +1,7 @@
 use serde_json::Value;
 pub(crate) fn valid(p:&Value)->bool{
- let t=&p["ticket"];let rule:Value=serde_json::from_str(t["aturan_snapshot"].as_str().unwrap_or("")).unwrap_or(Value::Null);
- p["action"]=="create" && p["queued"]==true && p["path"]=="/timbangan/partai/GABAH_BASAH/baru" && t["kunci_kiriman"]==p["key"] && t["arah"]=="MASUK" && t["jenis_kode"]=="GABAH_BASAH" && t["cara_timbang"]=="PARTAI" && t["status_tiket"]=="TERBUKA" && t["status_transaksi"]=="AKTIF" && t["jasa"]==false && t["supplier_id"].as_i64().is_some_and(|i|i>0&&i<=i32::MAX.into()) && ["pelanggan_id","jasa_id","pengiriman_pk_id","pengiriman_snapshot","lintasan_transfer","purchase_batch_id","pk_purchase_batch_id","nomor_polisi","kendaraan_id","nama_sopir","pihak_nama","timbang2_kg","timbang2_waktu","timbang2_petugas_id"].iter().all(|k|t[*k].is_null()) && rule["kode"]=="GABAH_BASAH" && rule["arah"]=="MASUK" && p["cargo"].as_array().is_some_and(|a|a.len()==1&&a[0]["jenis_kode"]=="GABAH_BASAH") && p["step"]["urutan"]==1 && p["step"]["kunci_baris"].is_null() && p["step"]["petugas_id"]==p["actor"] && p["audit"]["aksi"]=="SIMPAN_TIMBANG_1"
+ let t=&p["ticket"];let kind=t["jenis_kode"].as_str().unwrap_or("");let rule:Value=serde_json::from_str(t["aturan_snapshot"].as_str().unwrap_or("")).unwrap_or(Value::Null);
+ p["action"]=="create" && p["queued"]==true && ["GABAH_BASAH","GABAH_KERING","BERAS_PK","BROKEN_MASUK","BERAS_MASUK"].contains(&kind) && p["path"]==format!("/timbangan/partai/{kind}/baru") && t["kunci_kiriman"]==p["key"] && t["arah"]=="MASUK" && t["jenis_kode"]==kind && t["cara_timbang"]=="PARTAI" && t["status_tiket"]=="TERBUKA" && t["status_transaksi"]=="AKTIF" && t["jasa"]==false && t["supplier_id"].as_i64().is_some_and(|i|i>0&&i<=i32::MAX.into()) && ["pelanggan_id","jasa_id","pengiriman_pk_id","pengiriman_snapshot","lintasan_transfer","purchase_batch_id","pk_purchase_batch_id","nomor_polisi","kendaraan_id","nama_sopir","pihak_nama","timbang2_kg","timbang2_waktu","timbang2_petugas_id"].iter().all(|k|t[*k].is_null()) && rule["kode"]==kind && rule["arah"]=="MASUK" && p["cargo"].as_array().is_some_and(|a|a.len()==1&&a[0]["jenis_kode"]==kind) && p["step"]["urutan"]==1 && p["step"]["kunci_baris"].is_null() && p["step"]["petugas_id"]==p["actor"] && p["audit"]["aksi"]=="SIMPAN_TIMBANG_1"
 }
 #[cfg(test)]mod tests{use super::*;use serde_json::json;#[test]fn reject_nonqueued_and_other_actions(){assert!(!valid(&json!({"action":"finish","queued":true})));assert!(!valid(&json!({"action":"create","queued":false})));}}
 
@@ -13,3 +13,10 @@ pub(crate) fn valid(p:&Value)->bool{
   let mut q=p;q["step"]["urutan"]=json!(2);assert!(!valid(&q));
  }
 }
+
+#[cfg(test)]mod variant_tests{use super::*;use serde_json::json;#[test]fn supported_commodity_path_rule_cargo_must_agree(){
+ for kind in ["GABAH_BASAH","GABAH_KERING","BERAS_PK","BROKEN_MASUK","BERAS_MASUK"]{
+ let mut p=json!({"action":"create","queued":true,"key":"k","actor":101,"ticket":{"kunci_kiriman":"k","arah":"MASUK","cara_timbang":"PARTAI","status_tiket":"TERBUKA","status_transaksi":"AKTIF","jasa":false,"supplier_id":1},"step":{"urutan":1,"petugas_id":101},"audit":{"aksi":"SIMPAN_TIMBANG_1"}});
+ p["path"]=json!(format!("/timbangan/partai/{kind}/baru"));p["ticket"]["jenis_kode"]=json!(kind);p["ticket"]["aturan_snapshot"]=json!(json!({"kode":kind,"arah":"MASUK"}).to_string());p["cargo"]=json!([{"jenis_kode":kind}]);assert!(valid(&p));p["path"]=json!("/timbangan/partai/TRANSFER/baru");assert!(!valid(&p));
+ }
+}}

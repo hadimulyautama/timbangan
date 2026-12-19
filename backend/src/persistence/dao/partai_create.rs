@@ -18,16 +18,23 @@ pub(crate) async fn unit(p:&Value,claims:&Value)->Result<(StatusCode,Value),sqlx
  if receipt.try_get::<i32,_>("akun_id")?!=actor{return Ok((StatusCode::FORBIDDEN,json!({"tersimpan":false,"pesan":"Kunci ini milik akun lain."})))}
  if receipt.try_get::<String,_>("jalur")?!=path||receipt.try_get::<String,_>("sidik")?!=fp{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Isi berubah untuk kunci yang sudah dipakai. Periksa hasil sebelumnya; jangan buat kiriman pengganti."})))}
  if let Some(a)=receipt.try_get::<Option<String>,_>("jawaban")?{let a=serde_json::from_str(&a).map_err(|_|err("receipt"))?;tx.commit().await?;return Ok((StatusCode::OK,a))}
- if std::env::var("TERAFLOW_RUST_PARTAI_BUAT").as_deref()==Ok("0"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis Rust dinonaktifkan. Periksa status kiriman."})))}
+ let kind_code=p["ticket"]["jenis_kode"].as_str().ok_or_else(||err("kind"))?;
+ if (kind_code!="GABAH_BASAH" && std::env::var("TERAFLOW_RUST_PARTAI_BUAT_VARIAN").as_deref()==Ok("0")) || std::env::var("TERAFLOW_RUST_PARTAI_BUAT").as_deref()==Ok("0"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Penulis Rust dinonaktifkan. Periksa status kiriman."})))}
  sqlx::query("SELECT pg_advisory_xact_lock($1)").bind(p["lock"].as_i64().ok_or_else(||err("lock"))?).execute(&mut *tx).await?;
  let exists:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM timbangan_transaksi WHERE kunci_kiriman=$1)").bind(key).fetch_one(&mut *tx).await?;
  if exists{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Tiket kunci ini sudah ada. Periksa status dan kirim ulang dengan kunci yang sama."})))}
  let supplier=p["ticket"]["supplier_id"].as_i64().ok_or_else(||err("supplier"))? as i32;
  let master:String=sqlx::query_scalar("SELECT to_jsonb(p)::text FROM suppliers p WHERE id=$1 FOR SHARE").bind(supplier).fetch_one(&mut *tx).await?;
- let kind:String=sqlx::query_scalar("SELECT to_jsonb(j)::text FROM timbangan_jenis j WHERE kode='GABAH_BASAH' FOR SHARE").fetch_one(&mut *tx).await?;
+ let kind:String=sqlx::query_scalar("SELECT to_jsonb(j)::text FROM timbangan_jenis j WHERE kode=$1 FOR SHARE").bind(kind_code).fetch_one(&mut *tx).await?;
  sqlx::query("SELECT kunci FROM timbangan_config FOR SHARE").fetch_all(&mut *tx).await?;
  let config:String=sqlx::query_scalar("SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.kunci),'[]'::jsonb)::text FROM timbangan_config c").fetch_one(&mut *tx).await?;
  if serde_json::from_str::<Value>(&master).map_err(|_|err("supplier"))?!=p["supplier"]||serde_json::from_str::<Value>(&kind).map_err(|_|err("kind"))?!=p["kind"]||serde_json::from_str::<Value>(&config).map_err(|_|err("config"))?!=p["config"]{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Pemasok, aturan atau setelan berubah. Periksa isian dengan kunci yang sama."})))}
+ // Broken's display name comes from the existing shared product catalog; keep that read stable.
+ if kind_code=="BROKEN_MASUK"{
+  sqlx::query("SELECT pg_advisory_xact_lock_shared(861274003)").execute(&mut *tx).await?;
+  let catalog:String=sqlx::query_scalar("SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY kunci),'[]'::jsonb)::text FROM setelan_pabrik c WHERE kunci LIKE 'jenis_hasil_samping:%'").fetch_one(&mut *tx).await?;
+  if serde_json::from_str::<Value>(&catalog).map_err(|_|err("catalog"))?!=p["catalog"]{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Master nama produk berubah. Periksa isian dengan kunci yang sama."})))}
+ }
  let day=p["series"]["date"].as_str().ok_or_else(||err("date"))?;let device=p["series"]["device"].as_str().ok_or_else(||err("device"))?;let prefix=p["series"]["prefix"].as_str().ok_or_else(||err("prefix"))?;
  let current:String=sqlx::query_scalar("SELECT to_char(timezone($1,now()),'YYYY-MM-DD')").bind(p["series"]["timezone"].as_str().ok_or_else(||err("timezone"))?).fetch_one(&mut *tx).await?;
  let expected_device=p["auth"]["profile"]["perangkat_kode"].as_str().filter(|s|!s.is_empty()).unwrap_or("P0").chars().take(8).collect::<String>().to_uppercase();
