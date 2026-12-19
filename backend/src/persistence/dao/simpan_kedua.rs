@@ -38,12 +38,13 @@ pub(crate) async fn unit(p:&Value,claims:&Value,operation:crate::business::model
  let free=matches!(operation,crate::business::models::simpan_kedua::Operation::DraftBebas|crate::business::models::simpan_kedua::Operation::FinishBebas);
  let rule:Value=if free{serde_json::from_str(ticket["aturan_snapshot"].as_str().unwrap_or("")).unwrap_or(Value::Null)}else{Value::Null};
  let free_scope=ticket["arah"]=="BEBAS"&&ticket["jenis_kode"]=="BEBAS"&&ticket["jasa"]==false&&ticket["supplier_id"].is_null()&&(ticket["pelanggan_id"].is_null()||ticket["pelanggan_id"].as_i64().is_some_and(|id|id>0))&&rule["kode"]=="BEBAS"&&rule["arah"]=="BEBAS"&&rule["sumber_tara"]=="MANUAL"&&rule["acuan"]=="TIDAK_ADA"&&rule["ambang_jenis"]=="TIDAK_ADA";
- let scoped=(if free{free_scope}else{ticket["arah"]=="MASUK"&&owner})&&ticket["cara_timbang"]=="DUA_KALI"&&["jasa_id","pengiriman_pk_id","pengiriman_snapshot","lintasan_transfer","purchase_batch_id","pk_purchase_batch_id"].iter().all(|k|ticket[*k].is_null());
+ let manual=matches!(operation,crate::business::models::simpan_kedua::Operation::DraftTransfer|crate::business::models::simpan_kedua::Operation::FinishTransfer);
+ let scoped=if manual{crate::business::models::transfer_manual::ticket(&ticket)}else{(if free{free_scope}else{ticket["arah"]=="MASUK"&&owner})&&ticket["cara_timbang"]=="DUA_KALI"&&["jasa_id","pengiriman_pk_id","pengiriman_snapshot","lintasan_transfer","purchase_batch_id","pk_purchase_batch_id"].iter().all(|k|ticket[*k].is_null())};
  let binding:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM timbangan_siklus_pengiriman WHERE transaksi_id=$1)").bind(id).fetch_one(&mut *tx).await?;
  let cargo:String=sqlx::query_scalar("SELECT coalesce(jsonb_agg(to_jsonb(m) ORDER BY m.urutan,m.id),'[]'::jsonb)::text FROM timbangan_muatan m WHERE m.transaksi_id=$1").bind(id).fetch_one(&mut *tx).await?;
  let cargo:Value=serde_json::from_str(&cargo).map_err(|_|err("cargo"))?;
  let config:String=sqlx::query_scalar("SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.kunci),'[]'::jsonb)::text FROM timbangan_config c").fetch_one(&mut *tx).await?;
- if !scoped||binding||ticket["status_tiket"]!="TERBUKA"||ticket["status_transaksi"]!="AKTIF"||ticket!=p["snapshot"]["ticket"]||cargo!=p["snapshot"]["cargo"]||serde_json::from_str::<Value>(&config).map_err(|_|err("config"))?!=p["config"]{
+ if (manual&&!cargo.as_array().is_some_and(|a|a.len()==1&&a[0]["jenis_kode"]=="TRANSFER"))||!scoped||binding||ticket["status_tiket"]!="TERBUKA"||ticket["status_transaksi"]!="AKTIF"||ticket!=p["snapshot"]["ticket"]||cargo!=p["snapshot"]["cargo"]||serde_json::from_str::<Value>(&config).map_err(|_|err("config"))?!=p["config"]{
   return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Tiket atau acuan berubah. Periksa status tiket dengan kunci yang sama sebelum melanjutkan."})))
  }
  let updates=p["updates"].to_string();
