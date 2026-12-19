@@ -170,7 +170,8 @@ def _digest(snapshot):
 def form_proof(snapshot, actor, key, ident):
     """Versi snapshot untuk aksi baru, bukan bukti sukses kiriman lama."""
     from app.timbangan.mandiri_plain import family_of
-    if not (_regular(snapshot, external=True) or _free(snapshot) or family_of(snapshot)):
+    from app.timbangan.retur_masuk.write.plain import family_of as return_family
+    if not (_regular(snapshot, external=True) or _free(snapshot) or family_of(snapshot) or return_family(snapshot)):
         return None
     from app.timbangan.security import _kunci
     from hmu_identitas.ruang_data import klaim_sesi
@@ -180,6 +181,13 @@ def form_proof(snapshot, actor, key, ident):
     seal = hmac.new(_kunci(), raw.encode(), sha256).hexdigest()
     return "v1." + version + "." + seal
 
+
+def _family_policy(family):
+    if family in ("return_incoming","return_outgoing"):
+        from app.timbangan.retur_masuk.write import plain
+    else:
+        from app.timbangan import mandiri_plain as plain
+    return plain
 
 def _entry(stage, *, bebas=False, family=None):
     def decorate(function):
@@ -197,7 +205,7 @@ def _entry(stage, *, bebas=False, family=None):
             if stage == "first":
                 kind = str(kw["jenis_kode"])
                 if family is not None:
-                    from app.timbangan.mandiri_plain import first_scope
+                    first_scope = _family_policy(family).first_scope
                     if not first_scope(kw,form,family):
                         return await function(*args,**kw)
                 else:
@@ -230,7 +238,7 @@ def _entry(stage, *, bebas=False, family=None):
                 snapshot = None
                 if stage == "second":
                     snapshot = await _snapshot(db, ident)
-                    from app.timbangan.mandiri_plain import ticket_scope
+                    ticket_scope = _family_policy(family).ticket_scope
                     scoped=ticket_scope(snapshot,family) if family is not None else (_free(snapshot) and snapshot["ticket"]["cara_timbang"]=="DUA_KALI" if bebas else _regular(snapshot, external=True))
                     if not scoped:
                         await db.rollback()
@@ -244,7 +252,7 @@ def _entry(stage, *, bebas=False, family=None):
                     await db.rollback()
                     return _answer(answer)
                 if stage == "first" and family is not None:
-                    from app.timbangan.mandiri_plain import rule_supported
+                    rule_supported = _family_policy(family).rule_supported
                     if not await rule_supported(db,str(kw["jenis_kode"]),family):
                         await db.rollback()
                         return await function(*args,**kw)
@@ -275,7 +283,7 @@ def _entry(stage, *, bebas=False, family=None):
                         await db.rollback()
                         return _hold(request, fields, ident=ident, retry=False, message="Formulir lama belum memiliki versi receipt yang dapat dibuktikan. Angka kedua sudah tercatat; periksa hasil tiket. Jangan buat kiriman pengganti untuk konfirmasi yang belum pasti.")
                 external = not bebas and (str(kw["jenis_kode"]) if stage == "first" else snapshot["ticket"]["jenis_kode"]) not in KINDS
-                flags = ("TERAFLOW_NATIVE_PLAIN_MANDIRI_RECEIPT",) if family is not None else ("TERAFLOW_NATIVE_PLAIN_BEBAS_RECEIPT",) if bebas else (FLAG, EXTERNAL_FLAG) if external else (FLAG,)
+                flags = (_family_policy(family).NATIVE_FLAG,) if family is not None else ("TERAFLOW_NATIVE_PLAIN_BEBAS_RECEIPT",) if bebas else (FLAG, EXTERNAL_FLAG) if external else (FLAG,)
                 if any(os.getenv(flag,"1")!="1" for flag in flags):
                     await db.rollback()
                     return _hold(request, fields, ident=ident, message="Penyimpanan intent baru sedang ditahan. Hasil yang sudah tersimpan tetap dapat diperiksa dengan kunci yang sama.")
@@ -342,3 +350,9 @@ transfer_first = _entry("first", family="transfer")
 # Route identifies the second-stage family from its canonical snapshot.
 def mandiri_second(function):
     return _entry("second",family="jasa")(_entry("second",family="transfer")(function))
+
+
+return_incoming_first = _entry("first",family="return_incoming")
+return_outgoing_first = _entry("first",family="return_outgoing")
+def return_second(function):
+    return _entry("second",family="return_incoming")(_entry("second",family="return_outgoing")(function))

@@ -113,6 +113,11 @@ async def health(response: Response = None) -> dict:
         from app.timbangan.transfer_ui.write.first import identity_ready as transfer_plain_identity
         response.headers['X-TeraFlow-Native-Plain-Mandiri-Receipt']=mandiri_plain.native_status()
         response.headers['X-TeraFlow-Plain-Mandiri-Writer']='laravel-rust-ready' if (jasa_plain_first() and await transfer_plain_identity() and all(mandiri_plain.available(f,s) for f in ('jasa','transfer') for s in ('first','second')) and all(runtime_available(a,**{f:True}) for f in ('jasa','transfer') for a in ('sementara','selesai'))) else 'native'
+        from app.timbangan.retur_masuk.write import plain as return_plain
+        from app.timbangan.retur_masuk.write.first import runtime_available as return_plain_in
+        from app.timbangan.retur_masuk.write.first_outgoing import runtime_available as return_plain_out
+        response.headers['X-TeraFlow-Native-Plain-Return-Receipt']=return_plain.native_status()
+        response.headers['X-TeraFlow-Plain-Return-Writer']='laravel-rust-ready' if (return_plain_in() and return_plain_out() and queue_vehicle_ready() and await queue_driver_ready() and all(return_plain.available(f,s) for f in return_plain.FAMILIES for s in ('first','second')) and all(runtime_available(a,**{flag:True}) for flag in ('retur','retur_keluar') for a in ('sementara','selesai'))) else 'native'
         response.headers['X-TeraFlow-Second-Writer']='laravel-rust-ready' if runtime_available() else 'native'
         response.headers['X-TeraFlow-Second-Draft-Writer']='laravel-rust-ready' if runtime_available('sementara') else 'native'
         response.headers['X-TeraFlow-Second-Jasa-Draft-Writer']='laravel-rust-ready' if runtime_available('sementara',jasa=True) else 'native'
