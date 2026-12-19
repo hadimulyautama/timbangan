@@ -525,6 +525,7 @@ async def simpan_jasa_masuk(
     return redirect(f"/transaksi/{trx.id}", ok="Timbang pertama jasa tersimpan.")
 
 
+from app.timbangan.jasa_timbang.write.first_two import entry as bebas_two_first_writer
 from app.timbangan.jasa_timbang.write.writer import entry as bebas_once_writer
 from app.timbangan.barang_masuk.write.first import entry as first_incoming_writer
 from app.timbangan.transfer_ui.write.first import entry as transfer_first_writer
@@ -533,6 +534,7 @@ from app.timbangan.transfer_ui.write.first import entry as transfer_first_writer
 @router.post("/timbang/{jenis_kode}")
 @transfer_first_writer
 @first_incoming_writer
+@bebas_two_first_writer
 @bebas_once_writer
 @kiriman.terima_kiriman
 async def simpan_timbang_pertama(
