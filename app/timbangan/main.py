@@ -124,6 +124,8 @@ async def health(response: Response = None) -> dict:
         response.headers['X-TeraFlow-Bebas-Two-First-Writer']='laravel-rust-ready' if first_bebas_two_available() else 'native'
         from app.timbangan.jasa_masuk.write.first import runtime_available as first_jasa_available
         response.headers['X-TeraFlow-First-Jasa-Writer']='laravel-rust-ready' if first_jasa_available() else 'native'
+        from app.timbangan.barang_masuk.write.driver_identity import database_ready as driver_identity_ready
+        response.headers['X-TeraFlow-Driver-Identity-Writer']='laravel-rust-ready' if await driver_identity_ready() else 'native'
         from app.timbangan.barang_masuk.write.new_vehicle import available as new_vehicle_available
         response.headers['X-TeraFlow-New-Vehicle-Writer']='laravel-rust-ready' if new_vehicle_available() else 'native'
         from app.timbangan.transfer_ui.write.first import runtime_available as transfer_first_available

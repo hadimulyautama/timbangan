@@ -69,14 +69,10 @@ async def attempt(kw):
  if await service.ambil_kunci(db,key)is not None:return None # legacy canonical first-weigh comparator before dispatch
  row=await db.scalar(select(TimbanganJenis).where(TimbanganJenis.kode==kind))
  if row is None:return None
- from app.timbangan.sopir import normalisasi_nama,nama_pengganti,NamaSopirTidakSah
- driver_name=str(form.get('nama_sopir','')).strip()
- try:
-  if not driver_name or nama_pengganti(driver_name):return None
-  _,driver_key=normalisasi_nama(driver_name)
- except NamaSopirTidakSah:return None
- driver=await db.scalar(select(TimbanganSopir).where(TimbanganSopir.kunci_nama==driver_key))
- if driver is None or driver.nama!=driver_name or await db.scalar(select(TimbanganSopirAlias.kunci_nama).where(TimbanganSopirAlias.kunci_nama==driver_key).limit(1))is not None:return None
+ from app.timbangan.barang_masuk.write.driver_identity import resolve as resolve_driver
+ identity=await resolve_driver(db,str(form.get('nama_sopir','')).strip(),kind)
+ if identity is None:return None
+ driver_name=identity['name']
  try:plate=service._format_nopol(str(form.get('nomor_polisi','')).strip())
  except service.LayananError:return None
  vehicle=await db.scalar(select(TimbanganKendaraan).where(TimbanganKendaraan.nomor_polisi==plate))
@@ -116,10 +112,11 @@ async def attempt(kw):
  audit={'akun_id':actor.id,'akun_nama':actor.nama,'aksi':'SIMPAN_TIMBANG_1','entitas':'transaksi','ringkasan':f'{t.arah} {t.jenis_kode} {t.nomor_polisi or ""} {t.timbang1_kg:.0f} kg'.strip(),'nilai_sesudah':json.dumps({'timbang1_kg':float(t.timbang1_kg),'isian_awal':{'muatan':[dataclasses.asdict(m)for m in data.muatan],'pemilik':{k:getattr(t,k)for k in ('supplier_id','pelanggan_id','jasa','jasa_id')},'tara_lain_kg':data.tara_lain_kg,'catatan':data.catatan}},ensure_ascii=False),'perangkat_kode':t.perangkat_kode,'ip':request.client.host if request.client else None}
  process={k:serial(v)for k,v in service._nilai_proses_bersama(t,actor.user_id).items()}
  master=await db.scalar(text('SELECT to_jsonb(p)::text FROM pelanggan p WHERE id=:id'),{'id':data.pelanggan_id});kind_snapshot=await db.scalar(text('SELECT to_jsonb(j)::text FROM timbangan_jenis j WHERE kode=:kode'),{'kode':kind})
- plan={'action':'first','queued':True,'actor':actor.id,'role':actor.role,'key':key,'path':request.url.path,'fingerprint':fp,'lock':int.from_bytes(hashlib.blake2b(key.encode(),digest_size=8,person=b'timbang1').digest(),'big',signed=True),'auth':json.loads(await db.scalar(text(AUTH_SQL),{'company':klaim_sesi()['company_id'],'actor':actor.id})),'config':json.loads(await db.scalar(text(CONFIG_SQL))),'supplier':None,'customer':json.loads(master), 'vehicle':json.loads(await db.scalar(text('SELECT to_jsonb(v)::text FROM timbangan_kendaraan v WHERE id=:id'),{'id':vehicle.id}))if vehicle else None, 'catalog':None,'kind':json.loads(kind_snapshot)if kind_snapshot else None,'driver':json.loads(await db.scalar(text('SELECT to_jsonb(s)::text FROM timbangan_sopir s WHERE id=:id'),{'id':driver.id})),'driver_aliases':[],'ticket':ticket,'cargo':cargo,'audit':audit,'process':process,'series':{'prefix':f'MSK-{now:%Y%m%d}-{(actor.perangkat_kode or "P0")[:8].upper()}-','date':now.date().isoformat(),'device':(actor.perangkat_kode or 'P0')[:8].upper(),'timezone':settings.app_timezone}}
+ plan={'action':'first','queued':True,'actor':actor.id,'role':actor.role,'key':key,'path':request.url.path,'fingerprint':fp,'lock':int.from_bytes(hashlib.blake2b(key.encode(),digest_size=8,person=b'timbang1').digest(),'big',signed=True),'auth':json.loads(await db.scalar(text(AUTH_SQL),{'company':klaim_sesi()['company_id'],'actor':actor.id})),'config':json.loads(await db.scalar(text(CONFIG_SQL))),'supplier':None,'customer':json.loads(master), 'vehicle':json.loads(await db.scalar(text('SELECT to_jsonb(v)::text FROM timbangan_kendaraan v WHERE id=:id'),{'id':vehicle.id}))if vehicle else None, 'catalog':None,'kind':json.loads(kind_snapshot)if kind_snapshot else None,'driver':identity['driver'],'driver_aliases':identity['aliases'],'ticket':ticket,'cargo':cargo,'audit':audit,'process':process,'series':{'prefix':f'MSK-{now:%Y%m%d}-{(actor.perangkat_kode or "P0")[:8].upper()}-','date':now.date().isoformat(),'device':(actor.perangkat_kode or 'P0')[:8].upper(),'timezone':settings.app_timezone}}
  from app.timbangan.security import butuh_akun
  fresh=await butuh_akun(request)
  if fresh.id!=actor.id or fresh.role!=actor.role:return answer({'tersimpan':False,'pesan':'Sesi/hak akses berubah. Periksa sesi sebelum mengirim.'},403)
+ if identity['resolution']is not None:plan['driver_resolution']=identity['resolution']
  if new_vehicle is not None:plan['new_vehicle']=new_vehicle
  wire=json.dumps(plan,separators=(',',':'),allow_nan=False)
  if len(wire.encode())>131072:return None
