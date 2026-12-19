@@ -44,6 +44,7 @@ pub fn configure() -> ApplicationBuilder {
                 route.post("/v1/partai/tambah-sementara", crate::presentation::controllers::partai_append::save);
                 route.post("/v1/partai/selesai", crate::presentation::controllers::partai_finish::save);
                 route.post("/v1/partai/tambah-selesai", crate::presentation::controllers::partai_add_finish::save);
+                route.post("/v1/partai/buat-sementara", crate::presentation::controllers::partai_create::save);
                 route.get("/v1/rekap", rekap);
                 route.get("/v1/pengaturan/akun", akun_saya);
                 route.get("/v1/pengiriman-form", pengiriman_form);

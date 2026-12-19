@@ -34,6 +34,7 @@ from app.timbangan import pengiriman
 from app.timbangan.partai_form.write.writer import entry as partai_write
 from app.timbangan.partai_form.write.finish import entry as partai_finish_write
 from app.timbangan.partai_form.write.add_finish import entry as partai_add_finish_write
+from app.timbangan.partai_form.write.create import entry as partai_create_write
 from app.timbangan.tautan_produksi import retur_supplier_curah
 from app.timbangan.web import ARAH_LABEL, PREFIX, galat_db, redirect, render
 from app.timbangan.business.services.legacy_input import _angka, _karung, _waktu_operator
@@ -674,6 +675,7 @@ async def form_partai_baru(
 
 
 @router.post("/partai/{jenis_kode}/baru")
+@partai_create_write
 @kiriman.terima_kiriman
 async def buat_partai(
     jenis_kode: str,
