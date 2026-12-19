@@ -22,3 +22,5 @@ pub mod timbang_kedua;
 pub(crate) mod simpan_kedua;
 
 pub(crate) mod simpan_sekali;
+
+pub mod partai_append;

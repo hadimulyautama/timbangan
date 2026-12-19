@@ -1,0 +1,132 @@
+"""One queued row appended to an open regular incoming PARTAI ticket.
+
+Native calculation prepares a read-only plan. No fallback after dispatch.
+"""
+import base64, hashlib, hmac, json, os, time
+from datetime import datetime, timedelta
+from functools import wraps
+from inspect import signature
+from urllib.parse import urlencode
+from uuid import UUID
+import httpx
+from fastapi.responses import JSONResponse
+from sqlalchemy import Numeric, text
+from app.timbangan import kiriman, logic, service, riwayat_rust as rr
+from app.timbangan.db import sekarang, berzona
+from app.timbangan.timbang_kedua.write.writer import AUTH_SQL, CONFIG_SQL, numeric, serial
+from hmu_identitas.ruang_data import klaim_sesi
+PATH='/timbangan/partai/tambah-sementara'
+FLAG='TERAFLOW_RUST_PARTAI_TAMBAH'
+SNAP_SQL="""SELECT jsonb_build_object('ticket',to_jsonb(t),
+ 'cargo',coalesce((SELECT jsonb_agg(to_jsonb(m) ORDER BY m.urutan,m.id) FROM timbangan_muatan m WHERE m.transaksi_id=t.id),'[]'::jsonb),
+ 'steps',coalesce((SELECT jsonb_agg(to_jsonb(s) ORDER BY s.urutan,s.id) FROM timbangan_penimbangan s WHERE s.transaksi_id=t.id),'[]'::jsonb))::text FROM timbangan_transaksi t WHERE id=:id"""
+
+def runtime_available():
+    return (os.getenv(FLAG,'1')=='1' and rr._aktif() and rr._KLIEN is not None
+            and rr._KUNCI is not None and rr._PROSES is not None and rr._PROSES.returncode is None
+            and isinstance(rr._KEMAMPUAN,dict) and rr._KEMAMPUAN.get('partai_append_save_v1') is True and bool(klaim_sesi()))
+
+def proof(params):
+    p={**klaim_sesi(),'actor':params['actor'],'role':params['role'],'exp':int(time.time())+2,'path':PATH,'contract':1,'params':params}
+    raw=base64.urlsafe_b64encode(json.dumps(p,separators=(',',':')).encode()).decode().rstrip('=')
+    sig=base64.urlsafe_b64encode(hmac.new(rr._KUNCI,raw.encode(),hashlib.sha256).digest()).decode().rstrip('=')
+    return {'x-riwayat-proof':raw,'x-riwayat-signature':sig}
+
+def supported(t):
+    return (t.arah=='MASUK' and t.cara_timbang=='PARTAI' and not t.jasa and t.pelanggan_id is None
+            and t.supplier_id is not None and t.supplier_id>0
+            and all(getattr(t,k) is None for k in ('jasa_id','pengiriman_pk_id','pengiriman_snapshot','lintasan_transfer','purchase_batch_id','pk_purchase_batch_id'))
+            and t.status_tiket=='TERBUKA' and t.status_transaksi=='AKTIF' and not t.terkunci
+            and len(t.muatan)==1 and t.muatan[0].jenis_kode==t.jenis_kode and bool(t.penimbangan)
+            and [s.urutan for s in t.penimbangan]==list(range(1,len(t.penimbangan)+1)))
+
+def entry(function):
+    @wraps(function)
+    async def wrapped(*args,**kw):
+        db=kw['db']
+        if runtime_available() and db.bind.dialect.name=='postgresql' and not db.in_transaction() and not db.new and not db.dirty and not db.deleted:
+            response=await attempt(kw)
+            if response is not None:return response
+            if db.in_transaction():await db.rollback()
+        return await function(*args,**kw)
+    wrapped.__signature__=signature(function,eval_str=True)
+    return wrapped
+
+async def attempt(kw):
+    request,db,actor,ident=kw['request'],kw['db'],kw['akun'],kw['transaksi_id']
+    form=await request.form()
+    if form.get('aksi','sementara')!='sementara' or not request.headers.get(kiriman.HEADER):return None
+    if request.url.path!=f'/timbangan/partai/{ident}':return None
+    key=str(form.get('kunci',''))
+    try:
+        if str(UUID(key))!=key:return None
+    except ValueError:return None
+    def answer(data,status=200):
+        response=JSONResponse(data,status_code=status)
+        response.headers['X-TeraFlow-Partai-Writer']='laravel-rust';response.headers['Cache-Control']='no-store'
+        return response
+    if request.headers.get(kiriman.HEADER)!=key:return answer({'tersimpan':False,'pesan':'Kunci formulir dan kiriman berbeda.'},409)
+    if request.headers.get('x-timbangan-akun')!=str(actor.id):return answer({'tersimpan':False,'pesan':'Akun kiriman berbeda. Masuk kembali dengan akun pembuatnya.'},403)
+    cap=request.headers.get('x-timbangan-waktu','')
+    try:
+        stamp=datetime.fromisoformat(cap.replace('Z','+00:00')) if cap else None
+        if stamp is not None and stamp.tzinfo is None:raise ValueError()
+        when=berzona(stamp) if stamp else None
+    except ValueError:return answer({'tersimpan':False,'pesan':'Waktu kiriman tidak sah.'},422)
+    fp=hashlib.sha256(json.dumps([sorted(form.multi_items(),key=lambda p:p[0]),cap],ensure_ascii=False).encode()).hexdigest()
+    await db.connection(execution_options={'isolation_level':'REPEATABLE READ'})
+    await db.execute(text("SET LOCAL TIME ZONE 'UTC'"))
+    from app.timbangan.models import TimbanganKiriman,TimbanganTransaksi,TimbanganMuatan,TimbanganPenimbangan
+    receipt=await db.get(TimbanganKiriman,key)
+    if receipt is not None:
+        if receipt.akun_id!=actor.id:return answer({'tersimpan':False,'pesan':'Kunci ini milik akun lain.'},403)
+        if receipt.jalur!=request.url.path or receipt.sidik!=fp:return answer({'tersimpan':False,'pesan':'Isi berubah untuk kunci yang sudah dipakai. Periksa hasil sebelumnya; jangan buat kiriman pengganti.'},409)
+        if receipt.jawaban:return answer(json.loads(receipt.jawaban))
+        return answer({'tersimpan':False,'pesan':'Kiriman belum dikonfirmasi. Periksa status dengan kunci yang sama.'},503)
+    t=await db.get(TimbanganTransaksi,ident)
+    if t is None or not supported(t):return None
+    if await db.scalar(text('SELECT EXISTS(SELECT 1 FROM timbangan_siklus_pengiriman WHERE transaksi_id=:id)'),{'id':ident}):return None
+    # Legacy plain writes have no receipt. Their existing row-key comparator remains canonical.
+    if any((s.kunci_baris or '').startswith(key) for s in t.penimbangan):return None
+    from app.timbangan.routes.pos import _daftar_berat,_karung
+    try:weights=_daftar_berat(form.getlist('berat_kg'))
+    except logic.ValidasiError:return None
+    if len(weights)!=1:return None
+    kg=weights[0]
+    try:
+        if kg<=0:raise service.LayananError('Berat timbang harus lebih dari 0 kg.')
+        config=await service.setelan.semua(db)
+        if when and sekarang()-berzona(when)>timedelta(hours=float(config['jam_mundur_maksimum'])):return None
+        await service.pastikan_waktu_wajar(db,akun=actor,waktu=when,sesudah=t.timbang1_waktu,kode=t.kode,ip=request.client.host if request.client else None)
+        capacity=config['kapasitas_timbangan_kecil_kg']
+        if kg>capacity:raise service.LayananError(f'{kg:g} kg melebihi kapasitas timbangan kecil ({capacity:g} kg) — periksa lagi angkanya.')
+        clone=TimbanganTransaksi(**{c.name:getattr(t,c.name) for c in t.__table__.columns})
+        clone.muatan=[TimbanganMuatan(**{c.name:getattr(m,c.name) for c in m.__table__.columns}) for m in t.muatan]
+        clone.penimbangan=[TimbanganPenimbangan(**{c.name:getattr(s,c.name) for c in s.__table__.columns}) for s in t.penimbangan]
+        cargo=None
+        if str(form.get('jumlah_karung','')).strip():
+            load=service.muatan_partai_dengan_karung(clone,_karung(form.get('jumlah_karung')))
+            service.periksa_muatan(load);clone.muatan=service._baris_muatan_baru(clone,load)
+            cargo=[{c.name:numeric(getattr(m,c.name),c.type.scale) if isinstance(c.type,Numeric) and getattr(m,c.name) is not None else serial(getattr(m,c.name)) for c in TimbanganMuatan.__table__.columns if c.name not in ('id','transaksi_id')} for m in clone.muatan]
+        now=sekarang();step=TimbanganPenimbangan(urutan=len(clone.penimbangan)+1,berat_kg=kg,waktu=when or now,petugas_id=actor.id,catatan=None,kunci_baris=key+'#0')
+        clone.penimbangan.append(step);service._jumlahkan_partai(clone)
+    except (service.LayananError,logic.ValidasiError) as exc:return answer({'tersimpan':False,'pesan':str(exc)},422)
+    row={c.name:numeric(getattr(step,c.name),c.type.scale) if isinstance(c.type,Numeric) and getattr(step,c.name) is not None else serial(getattr(step,c.name)) for c in TimbanganPenimbangan.__table__.columns if c.name not in ('id','transaksi_id','waktu_sistem')}
+    creator=await db.scalar(text('SELECT user_id FROM timbangan_akun WHERE id=:id'),{'id':t.dibuat_oleh_id}) if t.dibuat_oleh_id else None
+    process={k:serial(v) for k,v in service._nilai_proses_bersama(clone,creator).items()}
+    message=f'Tersimpan sementara. Total {clone.timbang1_kg:g} kg.'
+    audit={'akun_id':actor.id,'akun_nama':actor.nama,'aksi':'TAMBAH_PENIMBANGAN','entitas':'transaksi','entitas_id':t.kode,'ringkasan':f'+{kg:g} kg → total {clone.timbang1_kg:g} kg ({len(clone.penimbangan)} baris)','nilai_sesudah':json.dumps({'berat_kg':[kg],'total_kg':float(clone.timbang1_kg)},ensure_ascii=False),'perangkat_kode':t.perangkat_kode,'ip':request.client.host if request.client else None}
+    plan={'action':'append','queued':True,'actor':actor.id,'role':actor.role,'id':ident,'key':key,'path':request.url.path,'fingerprint':fp,'snapshot':json.loads(await db.scalar(text(SNAP_SQL),{'id':ident})),'auth':json.loads(await db.scalar(text(AUTH_SQL),{'company':klaim_sesi()['company_id'],'actor':actor.id})),'config':json.loads(await db.scalar(text(CONFIG_SQL))),'step':row,'total':numeric(clone.timbang1_kg,3),'cargo':cargo,'audit':audit,'process':process,'answer':{'kunci':key,'tersimpan':True,'peringatan':False,'pesan':message,'tujuan':f'/timbangan/partai/{ident}?'+urlencode({'ok':message})}}
+    from app.timbangan.security import butuh_akun
+    fresh=await butuh_akun(request)
+    if fresh.id!=actor.id or fresh.role!=actor.role:return answer({'tersimpan':False,'pesan':'Sesi/hak akses berubah. Periksa sesi sebelum mengirim.'},403)
+    wire=json.dumps(plan,separators=(',',':'),allow_nan=False)
+    if len(wire.encode())>131072:return None
+    await db.rollback()
+    try:
+        response=await rr._KLIEN.post('/api/v1/partai/tambah-sementara',json={'payload':wire},headers=proof({'actor':actor.id,'role':actor.role,'digest':hashlib.sha256(wire.encode()).hexdigest()}))
+        result=response.json()
+        if response.status_code==200 and isinstance(result,dict) and result.get('kunci')==key and result.get('tersimpan') is True:return answer(result)
+        if response.status_code in (403,409,422) and isinstance(result,dict):return answer(result,response.status_code)
+    except (httpx.HTTPError,ValueError,TypeError):pass
+    return answer({'kunci':key,'tersimpan':False,'pesan':'Server belum mengonfirmasi penyimpanan. Periksa status/kirim ulang dengan kunci yang sama; jangan membuat kiriman pengganti.'},503)
