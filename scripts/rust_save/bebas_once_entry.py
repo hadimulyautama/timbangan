@@ -356,4 +356,4 @@ async def main():
   else:await transactions()
   (OUT/f'result-{C}.json').write_text(json.dumps({'outcome':'PASS','company':C,'cases':results,'production':False,'physical_scale':False},indent=2))
  finally:await rr.tutup();await engine.dispose()
-asyncio.run(main())
+if __name__=='__main__':asyncio.run(main())
