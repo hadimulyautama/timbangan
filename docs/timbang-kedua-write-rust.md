@@ -35,7 +35,7 @@ Rollback flag atau kode #66 dapat membaca/replay receipt yang sama. Tidak ada
 migrasi/downgrade skema atau pemulihan data bisnis. Jangan mengaktifkan fallback
 setelah POST ambigu, mengganti kunci, atau membuat tiket pengganti.
 
-Masih Native: semua timbang pertama; Simpan sementara tanpa antrean atau di luar
+Masih Native: timbang pertama di luar irisan BEBAS/SEKALI antrean di bagian akhir; Simpan sementara tanpa antrean atau di luar
 cakupan di bawah; penyelesaian jasa tanpa antrean/di luar irisan,
 Bebas di luar irisan antrean di bawah, partai, Pengiriman/Retur/Transfer dan tiket tertaut; koreksi, void,
 tutup paksa, cetak, foto, master/akun/setelan dan integrasi PadiFlow. Kandidat
@@ -85,7 +85,7 @@ rollback cukup kode/flag, tanpa downgrade atau penghapusan data.
 | Jasa Timbang Bebas | Sementara (#71) dan Selesai (irisan berikutnya) BEBAS antrean dengan snapshot asli manual/tanpa acuan; varian lain Native |
 | Partai, tambah/hapus baris, penyelesaian partai | Native; akumulasi beberapa bacaan/baris, bukan satu bacaan kedua |
 | Pengiriman/Retur/Transfer, tiket tertaut, binding siklus | Native; kontrak bersama tidak disentuh |
-| Pertama, koreksi/void/tutup paksa/cetak/master/akun/integrasi | Native; di luar irisan |
+| Pertama di luar BEBAS/SEKALI antrean, koreksi/void/tutup paksa/cetak/master/akun/integrasi | Native; di luar irisan |
 
 Uji delta memakai `scripts/rust_save/draft_entry.py` melalui runner yang sama:
 `UJI_SAVE_ENTRY=draft_entry.py UJI_SAVE_BINARY=/path/to/new/binary`.
@@ -258,3 +258,54 @@ paritas hasil/tara historis, scope, once-weigh boundary, retry/paralel/ACK,
 rollback, UI Native/React390/1280, no-JS Native, serta antrean Selesai dari
 React exact#71 pada origin/tab sama setelah server fixture diperbarui.
 `SAVE_PHASE=boundaries` hanya kontrol penerima tambahan.
+
+
+## Kandidat BEBAS Sekali Timbang melalui antrean
+
+Dari base #72, ini satu unit insert sekaligus selesai, bukan perluasan unit
+UPDATE timbang kedua. Scope: jenis/arah BEBAS, cara SEKALI, pelanggan Kledo
+tersimpan/aktif, satu baris muatan, tanpa nomor polisi/kendaraan/linkage,
+sopir wajib dan harus persis nama kanonis master yang sudah ada tanpa alias
+pada kunci nama itu. Aturan asli manual/tanpa acuan/ambang. Identitas perangkat
+ASCII tetap mengikuti profil existing. Nama sopir baru/alias, kendaraan, nama
+pihak bebas, jenis kustom, DUA_KALI/PARTAI, waktu mundur Admin di luar batas
+dan seluruh kiriman tanpa antrean tetap Native sebelum POST.
+
+Syarat sopir tidak dilonggarkan: Native mengecualikan PARTAI, bukan SEKALI.
+Helper parser/validasi/perhitungan dan pembentukan proses tetap Native; preflight
+tidak membuat master atau nomor/tiket. Mode `first_bebas_once_save_v1`, flag
+`TERAFLOW_RUST_SIMPAN_BEBAS_SEKALI` default1, header health
+`X-TeraFlow-Bebas-Once-Writer` dan respons `X-TeraFlow-Once-Writer` independen
+dari enam mode timbang kedua. Tidak ada perubahan skema/dependency/rumus/UI/alat.
+
+Unit Rust mengambil lock receipt lalu advisory kunci timbang pertama yang sama
+dengan Native. Dalam satu transaksi: nomor BBS per hari/perangkat (termasuk
+pagar penghitung tertinggal), insert tiket/muatan, hasil/status selesai, satu
+audit SIMPAN_TIMBANG_1, indeks proses dan jawaban receipt. Tidak ada bacaan
+atau waktu timbang kedua; petugas kedua tetap nilai Native untuk SEKALI.
+Tanggal fisik mengikuti input operator, sedangkan seri nomor mengikuti hari
+server seperti Native; perubahan hari sebelum commit ditolak tanpa insert.
+
+Pelanggan/aturan/sopir/alias/setelan dan akses diperiksa kembali terhadap
+snapshot pada penerima Rust. Retry identik/ACK hilang mengembalikan receipt
+kanonis, tanpa tiket/audit/nomor baru. Dua formulir/intent baru yang benar-benar
+terpisah mendapat nomor/tiket berbeda walaupun semua detail tampak sama; replay
+masing-masing kembali ke tiketnya sendiri. Tidak deduplikasi nama/pelat/tanggal
+atau bobot. Tidak ada fallback otomatis setelah POST ambigu. Jika Native
+tanpa antrean commit sesudah preflight, Rust menolak409 dan reservation-nya
+rollback; retry kunci sama memakai pembanding Native dan mengonfirmasi tiket
+yang sudah ada.
+
+Rollback flag0 atau source/binary lokal exact#72 dapat membaca/replay receipt
+baru pada tiket yang sama; schema0052/0136 tetap. Antrean Native390 dan
+React1280 dibuat pada source/binary/bundle#72, lalu dikirim dari origin/tab/
+dokumen lama setelah server fixture diperbarui. UI normal Native/React390/1280,
+no-JS, ACK503→Coba sinkronkan→200 dan race Native/Rust juga menjadi bukti delta.
+Runner: `UJI_SAVE_ENTRY=bebas_once_entry.py`, fase transactions/browser/extra/
+intents/recovery/mixed-plain dipisah agar bukti identik tidak diulang.
+
+Tiket/proses default pemilik mengikuti Native, bukan tafsir kepemilikan stok.
+Fixture PadiFlow berisi stok/pesanan/receipt;146tabel di luar unit ini tidak
+berubah (timbangan_nomor kini termasuk unit insert). Saldo pabrik900kg dan
+pelanggan250kg, perintah200kg dan kuantitas tercatat dimuat100kg tetap.
+Tidak memanggil PadiFlow dan tidak menyentuh kontrak siklus bersama.
