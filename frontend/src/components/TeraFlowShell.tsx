@@ -1,7 +1,7 @@
 import {installViewportShell} from '../../../app/timbangan/static/viewport-shell.js';
 import '../../../app/timbangan/static/viewport-shell.css';
-import {useEffect,useLayoutEffect,useRef,useState,type ReactNode,type KeyboardEvent} from 'react';
-type ShellContext={nama:string;peran:string;navigasi:{href:string;label:string}[]};
+import {createContext,useContext,useEffect,useLayoutEffect,useRef,useState,type ReactNode,type KeyboardEvent} from 'react';
+export type ShellContext={nama:string;peran:string;scope?:string;navigasi:{href:string;label:string}[]};
 const SIZE_KEY='hmu.sidebar.lebar.timbangan',THEME_KEY='pd.tema.timbang';
 const labels:Record<string,string>={'/timbangan/':'Beranda','/timbangan/tiket':'Tiket Aktif','/timbangan/transaksi':'Riwayat Timbang','/timbangan/laporan':'Laporan & Pemeriksaan','/timbangan/pengaturan':'Pengaturan'};
 const icons:Record<string,string>={'/timbangan/':'M3 10l9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M9 22V12h6v10','/timbangan/tiket':'M3 7h18v4a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z M13 7v13','/timbangan/transaksi':'M4 4h16v16H4z M8 9h8 M8 13h8 M8 17h5','/timbangan/laporan':'M4 20V10 M10 20V4 M16 20v-7 M22 20H2','/timbangan/pengaturan':'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6 M4 12a8 8 0 0 1 .5-2.8L2.8 7.5l2-3.4 2.2.9A8 8 0 0 1 9.6 3.6L10 1.3h4l.4 2.3a8 8 0 0 1 2.6 1.4l2.2-.9 2 3.4-1.7 1.7A8 8 0 0 1 20 12 M20 12a8 8 0 0 1-.5 2.8l1.7 1.7-2 3.4-2.2-.9a8 8 0 0 1-2.6 1.4L14 22.7h-4l-.4-2.3a8 8 0 0 1-2.6-1.4l-2.2.9-2-3.4 1.7-1.7A8 8 0 0 1 4 12'};
@@ -11,7 +11,16 @@ function preference(key:string){try{return localStorage.getItem(key);}catch{retu
 function Icon({href}:{href:string}){return <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={icons[href]||icons['/timbangan/']}/></svg>;}
 /** Canonical base.html structure and CSS; authenticated navigation is the
  * allowlist. This frame owns appearance only, never business/query state. */
-export function TeraFlowShell({context,activePath,title,subtitle,openTickets,wide,backHref,backLabel,breadcrumbItems,pageKind,children}:{context?:ShellContext;activePath:string;title:string;subtitle:string;openTickets?:number;wide?:boolean;backHref?:string;backLabel?:string;breadcrumbItems?:{label:string;href?:string}[];pageKind?:'detail';children:ReactNode}){
+export type ShellConfig={context?:ShellContext;activePath:string;title:string;subtitle:string;openTickets?:number;wide?:boolean;backHref?:string;backLabel?:string;breadcrumbItems?:{label:string;href?:string}[];pageKind?:'detail';loading?:boolean};
+export const ShellRegistry=createContext<((config:ShellConfig)=>void)|null>(null);
+export function TeraFlowShell({children,...config}:ShellConfig&{children:ReactNode}){
+ const register=useContext(ShellRegistry),c=config.context;
+ // Register only chrome metadata, never page payloads or form state.
+ const snapshot=JSON.stringify({...config,context:c?{nama:c.nama,peran:c.peran,scope:c.scope,navigasi:c.navigasi}:undefined});
+ useLayoutEffect(()=>{register?.(JSON.parse(snapshot));},[register,snapshot]);
+ return register?<>{children}</>:<ShellFrame {...config}>{children}</ShellFrame>;
+}
+export function ShellFrame({context,activePath,title,subtitle,openTickets,wide,backHref,backLabel,breadcrumbItems,pageKind,children}:ShellConfig&{children:ReactNode}){
  const [width,setWidth]=useState(()=>sidebarWidth(preference(SIZE_KEY))),[dark,setDark]=useState(()=>preference(THEME_KEY)==='dark'),[open,setOpen]=useState(false),[mobile,setMobile]=useState(()=>matchMedia('(max-width:899px)').matches);
  const menu=useRef<HTMLElement>(null),content=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),close=useRef<HTMLButtonElement>(null),dragging=useRef(false),restoreFocus=useRef(false),bottom=useRef<HTMLElement>(null);
  const permitted=(context?.navigasi||[]).filter(n=>Object.hasOwn(labels,n.href));
@@ -27,7 +36,7 @@ export function TeraFlowShell({context,activePath,title,subtitle,openTickets,wid
  const bootCount=Number(document.querySelector<HTMLMetaElement>('meta[name="teraflow-open-tickets"]')?.content||0);
  const total=openTickets??(Number.isSafeInteger(bootCount)&&bootCount>=0?bootCount:0);
  const badge=total? <span className="bawah__tanda">{total}</span>:null;
- const group=(caption:string,paths:string[])=> <><span className="bawah__label">{caption}</span>{permitted.filter(n=>paths.includes(n.href)).map(n=><a key={n.href} href={n.href} className={n.href===activePath?'aktif':undefined} aria-current={n.href===activePath?'page':undefined} onClick={()=>shut(false)}>{n.href==='/timbangan/tiket'?<span style={{position:"relative",display:"flex"}}><span className="bawah__ikon"><Icon href={n.href}/></span>{badge}</span>:<span className="bawah__ikon"><Icon href={n.href}/></span>}{labels[n.href]}</a>)}</>;
+ const group=(caption:string,paths:string[])=> <><span className="bawah__label">{caption}</span>{permitted.filter(n=>paths.includes(n.href)).map(n=><a key={n.href} href={n.href} className={n.href===activePath?'aktif':undefined} aria-current={n.href===activePath?'page':undefined} onClick={()=>shut(false)}><span className="bawah__ikon"><Icon href={n.href}/></span><span className="bawah__teks">{labels[n.href]}</span>{n.href==='/timbangan/tiket'?badge:null}</a>)}</>;
  return <>
   <div className={'bingkai'+((wide??(activePath==='/timbangan/laporan'))?' lebar':'')+(pageKind==='detail'?' dk-bingkai':'')} ref={content}>
    <header className="bar"><div className="bar__dalam">

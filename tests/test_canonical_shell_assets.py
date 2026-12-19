@@ -25,4 +25,14 @@ class CanonicalAssetsTests(TestCase):
     result=self.assets('<head></head><body></body>',types.SimpleNamespace(state=types.SimpleNamespace(jumlah_tiket=count)))
     self.assertIn('name="teraflow-open-tickets" content="0"',result)
     self.assertNotIn('<script>bad</script>',result)
+ def test_navigation_assets_flag_and_width_bootstrap_are_shared(self):
+  import os
+  source='<html><head></head><body><div id="root"></div></body></html>'
+  for flag in ['0','1']:
+   with patch.dict(os.environ,{'TERAFLOW_SHELL_NAVIGATION':flag}):
+    result=self.assets(source)
+   self.assertIn('name="teraflow-shell-navigation" content="'+flag+'"',result)
+   for asset in ['shell-navigation','pengaturan','riwayat-kontrol','panduan']:
+    self.assertIn('/static/'+asset+'.css?v=142',result)
+   self.assertLess(result.index('hmu.sidebar.lebar.timbangan'),result.index('<link rel="stylesheet"'))
 if __name__=='__main__':main()

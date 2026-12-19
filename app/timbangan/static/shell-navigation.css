@@ -1,0 +1,26 @@
+/* Native and React chrome share metrics. Local font avoids a late web-font
+   swap moving menu labels while a page is being opened. */
+body.padiflow-ui.pd-timbang #menu-timbang {
+  --pd-font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+}
+/* app.css also has .bingkai.lebar ~ .bawah .bawah__isi. Content width
+   must never add its 8px/10px padding back to the persistent navigation. */
+body.padiflow-ui.pd-timbang #menu-timbang .bawah__isi {
+  padding: 0; margin: 0; max-width: none; gap: 0;
+}
+body.padiflow-ui.pd-timbang #menu-timbang .bawah__isi > a {
+  display: grid; grid-template-columns: 28px minmax(0,1fr) auto;
+  align-items: center; gap: 10px;
+  font: 500 14px/1.55 var(--pd-font);
+  transition: none; animation: none;
+}
+body.padiflow-ui.pd-timbang #menu-timbang .bawah__teks { min-width: 0; }
+body.padiflow-ui.pd-timbang #menu-timbang .bawah__tanda { margin-left: 0; }
+.tf-navigation-status {
+  position: fixed; z-index: 45; top: 12px; right: 16px;
+  max-width: min(440px,calc(100% - 32px)); padding: 10px 14px;
+  border: 1px solid var(--pd-line); border-radius: 9px;
+  background: var(--pd-sheet); color: var(--pd-ink); font-size: 13px;
+}
+.tf-navigation-status--error { border-color: var(--bahaya); }
+@media print { .tf-navigation-status { display: none; } }

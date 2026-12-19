@@ -11,7 +11,7 @@ export function CatalogPage(){
  useEffect(()=>{const sync=()=>{setVisible(document.visibilityState==='visible');if(document.visibilityState==='visible')void data.refetch();};document.addEventListener('visibilitychange',sync);window.addEventListener('pageshow',sync);return()=>{document.removeEventListener('visibilitychange',sync);window.removeEventListener('pageshow',sync);};},[]);
  const catalog=visible&&!data.isError&&!data.isFetching?data.data:undefined;
  const denied=data.error instanceof ApiError&&[401,403,409].includes(data.error.status);
- return <TeraFlowShell context={catalog} activePath="/timbangan/pengaturan" title="Pengaturan" subtitle={catalog?catalog.nama+' · '+catalog.perangkat:'Pos Timbang'}>
+ return <TeraFlowShell context={catalog} loading={visible&&!data.isError&&data.isFetching} activePath="/timbangan/pengaturan" title="Pengaturan" subtitle={catalog?catalog.nama+' · '+catalog.perangkat:'Pos Timbang'}>
   <main className="isi"><div className="set-halaman" data-pengaturan data-bagian="">
    {catalog?.skema?.keadaan==='tertinggal'&&<div className="pesan pesan--err" role="alert"><b>Migrasi belum dijalankan — jalankan <code>alembic upgrade head</code>.</b> Basis data masih di revisi {catalog.skema.revisi}, kode ini sudah {catalog.skema.head}. Sampai selaras, sebagian pencatatan akan gagal dengan galat yang tak menyebut sebabnya.</div>}
    {catalog?.skema?.keadaan==='kode_lama'&&<div className="pesan pesan--err" role="alert"><b>Kode yang berjalan lebih lama dari basis datanya.</b> Basis data di revisi {catalog.skema.revisi} yang tak dikenal kode ini ({catalog.skema.head}) — deploy terbaru belum sampai ke sini, atau layanan ini belum dimulai ulang.</div>}

@@ -14,11 +14,14 @@ from app.timbangan.antrean.business.services import Filter, FilterTidakSah, Sesi
 DIST=Path(__file__).resolve().parents[4]/'frontend'/'dist'
 def siap():return os.environ.get('TERAFLOW_REACT_ANTREAN','1')=='1' and (DIST/'index.html').is_file()
 def canonical_assets(source,request=None):
+    import os
     from app.timbangan.web import VERSI
     from app.timbangan.config import tsettings
-    styles=('app','komponen-portal','teraflow','beranda-tiket','luring','riwayat','laporan','laporan-rekap','kerangka')
-    assets=''.join(f'<link rel="stylesheet" href="/timbangan/static/{name}.css?v={html.escape(str(VERSI),quote=True)}">' for name in styles)
+    styles=('app','komponen-portal','teraflow','beranda-tiket','luring','riwayat','laporan','laporan-rekap','kerangka','panduan','riwayat-kontrol','pengaturan','shell-navigation')
+    assets='<script>try{var w=Number(localStorage.getItem("hmu.sidebar.lebar.timbangan"));if(Number.isFinite(w)&&w>0)document.documentElement.style.setProperty("--sidebar",Math.max(220,Math.min(420,Math.round(w)))+"px")}catch(_){}</script>'
+    assets+=''.join(f'<link rel="stylesheet" href="/timbangan/static/{name}.css?v={html.escape(str(VERSI),quote=True)}">' for name in styles)
     assets+='<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap">'
+    assets+=f'<meta name="teraflow-shell-navigation" content="{"1" if os.environ.get("TERAFLOW_SHELL_NAVIGATION","1")=="1" else "0"}">'
     assets+=f'<meta name="teraflow-company" content="{html.escape(tsettings.perusahaan_nama,quote=True)}">'
     count=getattr(getattr(request,'state',None),'jumlah_tiket',0)
     assets+=f'<meta name="teraflow-open-tickets" content="{count if type(count) is int and count>=0 else 0}">'

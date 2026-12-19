@@ -20,6 +20,7 @@ var RANGKA = [
   PREFIX + '/static/komponen-portal.js' + V,
   PREFIX + '/static/teraflow-logo.png' + V,
   PREFIX + '/static/teraflow.css' + V,
+  PREFIX + '/static/shell-navigation.css' + V,
   PREFIX + '/static/beranda-tiket.css' + V,
   PREFIX + '/static/viewport-shell.css' + V + '&ui=fixed-1',
   PREFIX + '/static/viewport-shell.js' + V + '&ui=fixed-1',
