@@ -9,7 +9,8 @@ function renderer(url:URL){return readPath(url)==='/timbangan/tiket'&&url.search
  * downloads and route-specific Native lifecycle stay with the browser. */
 export function isReadScreen(url:URL){
  if(!Object.hasOwn(markers,readPath(url))||url.searchParams.has('mode')||url.hash)return false;
- if(url.pathname==='/timbangan/pengaturan'&&url.searchParams.getAll('bagian').some(Boolean))return false;
+ // System is a read-only category; all settings forms retain Native lifetime.
+ if(url.pathname==='/timbangan/pengaturan'&&url.searchParams.getAll('bagian').some(Boolean)&&url.searchParams.getAll('bagian').at(-1)!=='sistem')return false;
  if(url.pathname==='/timbangan/laporan'&&url.searchParams.getAll('tab').some(t=>t!=='rekap'&&t!==''))return false;
  return true;
 }

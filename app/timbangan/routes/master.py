@@ -138,6 +138,8 @@ async def pengaturan(
     from app.timbangan.pengaturan.presentation.controllers import siap, shell, siap_akun
     if bagian == "akun" and not any(k in request.query_params for k in ("ok", "err")) and request.query_params.get("mode") != "native" and siap_akun():
         return shell(request, account=True)
+    if bagian == "sistem" and not any(k in request.query_params for k in ("ok", "err")) and request.query_params.get("mode") != "native" and siap():
+        return shell(request, system=True)
     if not bagian and not any(k in request.query_params for k in ("ok", "err")) and request.query_params.get("mode") != "native" and siap():
         return shell(request)
     kelola = akun.is_super or (akun.is_admin and not await ada_super_aktif(db))

@@ -34,3 +34,8 @@ async def katalog(request: Request, akun=Depends(butuh_akun), db=Depends(get_db)
 async def akun_saya(request:Request,akun=Depends(butuh_akun)):
     from .akun import baca
     return await baca(request,akun)
+
+@router.get("/sistem")
+async def sistem(request: Request, akun=Depends(butuh_akun), db=Depends(get_db)):
+    from .sistem import baca
+    return await baca(request, akun, db)
