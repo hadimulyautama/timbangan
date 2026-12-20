@@ -19,3 +19,7 @@ pub enum Gagal {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PilihanTransfer { pub id:i32, pub actor:crate::business::models::jasa_form::Actor }
+
+#[derive(Debug,Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PilihanTertaut {pub id:i32,pub kind:String,pub actor:crate::business::models::jasa_form::Actor}

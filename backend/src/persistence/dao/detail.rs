@@ -62,3 +62,22 @@ pub async fn baca_transfer(p:crate::business::models::detail::PilihanTransfer,ro
   }}
  }).await
 }
+
+pub async fn baca_linked(p:crate::business::models::detail::PilihanTertaut,room:crate::business::models::jasa_form::RuangTerverifikasi)->laravel::Result<Rincian>{
+ db::transaction(async|tx|{
+  tx.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY").statement().await?;
+  tx.query("SET LOCAL TIME ZONE 'UTC'").statement().await?;
+  let tenant=tx.query("SELECT nilai FROM setelan_pabrik WHERE kunci='ruang_data_perusahaan'").select_one().await?.ok_or_else(||laravel::Error::msg("Tenant missing"))?;
+  let tenant:serde_json::Value=serde_json::from_str(&tenant.try_get::<String>("nilai")?)?;
+  if tenant["company_id"].as_i64()!=Some(room.company_id)||tenant["ruang_id"].as_str()!=Some(room.ruang_id.as_str()){return Err(laravel::Error::msg("Tenant changed"))}
+  let actor=tx.query(include_str!("detail_linked_access.sql")).bind(p.actor.id).bind(room.company_id as i32).select_one().await?.ok_or_else(||laravel::Error::msg("Actor missing"))?;
+  if actor.try_get::<Option<String>>("effective_role")?.as_deref()!=Some(p.actor.role.as_str())||actor.try_get::<i32>("token_version")?!=p.actor.token_version{return Err(laravel::Error::msg("Actor changed"))}
+  let who:String=actor.try_get("who")?;
+  let row=tx.query(include_str!("detail_linked.sql")).bind(p.id).bind(room.company_id as i32).select_one().await?;
+  match row{None=>Ok(Rincian{state:"missing".into(),ticket:None}),Some(r)=>{
+   let mut data:serde_json::Value=serde_json::from_str(&r.try_get::<String>("data")?)?;
+   data["actor_info"]=serde_json::from_str(&who)?;
+   Ok(Rincian{state:"detail".into(),ticket:Some(data)})
+  }}
+ }).await
+}

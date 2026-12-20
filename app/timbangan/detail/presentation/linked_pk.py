@@ -16,9 +16,10 @@ async def read(request,akun,id):
  back=kembali(request.query_params.get('kembali',''),ident);native='/timbangan/transaksi/'+str(ident)+'?'+urlencode({'mode':'native','kembali':back})
  try:
   data=await linked_pk.read(ident,akun)
+  reader=data.pop('_reader','native-readonly')
   fresh=await butuh_akun(request)
   if scope(request,actor(fresh))!=stamp:return respons({'code':'SESSION_CHANGED','message':'Sesi berubah.'},409)
   if data['state']=='missing':return respons({'code':'NOT_FOUND','message':'Tiket tidak ditemukan.'},404)
   result=respons(dict(contract=1,scope=stamp,**data,native_href=native,back_href=back,lock_reason=None,actions=[dict(label='Rincian lengkap, koreksi dan cetak',href=native)]if data['state']=='detail'else[]))
-  result.headers['X-TeraFlow-Detail-Reader']='native-readonly';result.headers['Cache-Control']='private, no-store';return result
+  result.headers['X-TeraFlow-Detail-Reader']=reader;result.headers['Cache-Control']='private, no-store';return result
  except(SQLAlchemyError,ValueError,TypeError,KeyError,ArithmeticError):return respons({'code':'READ_UNAVAILABLE','message':'Rincian perjalanan PK belum dapat dibaca. Gunakan rincian lama.'},503)

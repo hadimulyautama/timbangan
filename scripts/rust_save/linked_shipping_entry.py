@@ -35,6 +35,8 @@ async def run():
        assert d['state']=='native';normal=await c.get(f'/timbangan/transaksi/{tid}');assert normal.status_code==200 and 'name="teraflow-linked-shipping"'not in normal.text;html=await c.get(f'/timbangan/transaksi/{tid}?mode=native');assert html.status_code==200 and 'tertunda'in html.text;rec('open-pending-Admin-binding-keeps-whole-Native-path');continue
       assert d['state']=='detail'and d['ticket']['shipping_cycle']['ack']==row['ack'],d;assert Decimal(d['ticket']['shipping_cycle']['normative_kg'])==row['total']and Decimal(d['ticket']['berat_barang_kg'])==8000
       assert len(d['ticket']['shipping_cycle']['groups'])==2 and d['ticket']['shipping_cycle']['id']==row['cycle'];assert 'terkonfirmasi'in d['ticket']['shipping_cycle']['binding_label'],d
+      assert z.headers['x-teraflow-detail-reader']==('laravel-rust'if os.getenv('UJI_LINKED_READERS')=='1'else'native-readonly')
+      invariant=await all_state();parallel=await asyncio.gather(*(c.get('/timbangan/api/v1/detail-pengiriman-siklus',params={'id':tid})for _ in range(3)));assert all(x.status_code==200 and x.json()==d for x in parallel)and await all_state()==invariant;rec('parallel-retry-one-current-snapshot-no-writes',ack=row['ack'])
       assert z.headers['cache-control']=='private, no-store';rec('stored-normative-physical-cycle-current-receipt-same-Native-binding-GET',ack=row['ack'],normative=row['total'],physical=8000)
       html=await c.get(f'/timbangan/transaksi/{tid}?mode=native');assert html.status_code==200 and 'data-detail-keluar'in html.text
       z=await c.get('/timbangan/api/v1/detail-pengiriman-siklus',params={'id':tid},headers={'x-teraflow-scope':'wrong'});assert z.status_code==409
@@ -74,7 +76,7 @@ async def run():
       os.environ['TERAFLOW_REACT_DETAIL_SIKLUS']=flag;health_response=Response();await health(health_response);assert health_response.headers['x-teraflow-linked-shipping-detail']==('react-ready'if flag=='1'else'native')
      rec('flag-off-preserves-whole-Native-fallback-and-health-readiness')
      tid=cases[1]['ticket']
-    if C==41:
+    if C==41 and os.getenv('UJI_LINKED_API_ONLY')!='1':
      from playwright.async_api import async_playwright,expect
      async with A.fixture_server()as tf:
       async with async_playwright()as pw:

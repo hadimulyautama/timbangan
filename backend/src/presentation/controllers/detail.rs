@@ -48,3 +48,16 @@ pub async fn baca_transfer<R:crate::business::ports::detail::TransferRepository>
   Ok(Err(Gagal::Akses))=>gagal(StatusCode::FORBIDDEN),Ok(Err(Gagal::Pilihan))=>gagal(StatusCode::UNPROCESSABLE_ENTITY),_=>gagal(StatusCode::SERVICE_UNAVAILABLE)
  }
 }
+
+pub async fn baca_linked<R:crate::business::ports::detail::LinkedRepository>(request:Request,uc:&crate::business::use_cases::detail::DetailTertaut<R>)->Response{
+ use base64::{Engine,engine::general_purpose::URL_SAFE_NO_PAD};
+ let p=match crate::riwayat::bukti::<PilihanTertaut>(&request,"/timbangan/api/v1/detail-tertaut"){Ok(p)=>p,Err(s)=>return gagal(s)};
+ let signed=request.header("x-riwayat-proof").and_then(|s|URL_SAFE_NO_PAD.decode(s).ok()).and_then(|v|serde_json::from_slice::<serde_json::Value>(&v).ok());
+ let Some(s)=signed else{return gagal(StatusCode::FORBIDDEN)};
+ if s["actor"].as_i64()!=Some(p.actor.id.into())||s["role"].as_str()!=Some(p.actor.role.as_str()){return gagal(StatusCode::FORBIDDEN)}
+ let room=crate::business::models::jasa_form::RuangTerverifikasi{company_id:s["company_id"].as_i64().unwrap_or(0),ruang_id:s["ruang_id"].as_str().unwrap_or("").into()};
+ match tokio::time::timeout(std::time::Duration::from_secs(3),uc.jalan(p,room)).await{
+  Ok(Ok(r))=>(StatusCode::OK,[("cache-control","no-store")],Json(r)).into_response(),
+  Ok(Err(Gagal::Akses))=>gagal(StatusCode::FORBIDDEN),Ok(Err(Gagal::Pilihan))=>gagal(StatusCode::UNPROCESSABLE_ENTITY),_=>gagal(StatusCode::SERVICE_UNAVAILABLE)
+ }
+}

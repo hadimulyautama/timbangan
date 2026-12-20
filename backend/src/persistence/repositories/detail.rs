@@ -41,3 +41,8 @@ impl crate::business::ports::detail::TransferRepository for PostgresTransfer{
   crate::persistence::dao::detail::baca_transfer(p,room).await.map_err(|_|Gagal::Pembacaan)
  }
 }
+
+pub struct PostgresLinked;
+impl crate::business::ports::detail::LinkedRepository for PostgresLinked{
+ async fn baca_linked(&self,p:PilihanTertaut,room:crate::business::models::jasa_form::RuangTerverifikasi)->Result<Rincian,Gagal>{crate::persistence::dao::detail::baca_linked(p,room).await.map_err(|_|Gagal::Pembacaan)}
+}

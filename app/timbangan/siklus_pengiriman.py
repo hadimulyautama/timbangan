@@ -171,10 +171,13 @@ async def binding_status(db,akun,t):
     b=await binding(db,t.id)
     if not b:return None
     who=await actor(db,akun);await db.commit()
+    return await binding_status_read(b.siklus_id,t.id,who)
+
+async def binding_status_read(cid,tid,who):
     if not who['actor_id']:return 'Binding PadiFlow belum dapat diperiksa: akun PadiFlow belum tertaut.'
     try:
-        e=envelope(await read_cycle(b.siklus_id,who))
-        if e.get('tiket_id')==t.id:return 'Binding tiket PadiFlow terkonfirmasi. ACK acuan tetap langkah sinkronisasi tersendiri.'
+        e=envelope(await read_cycle(cid,who))
+        if e.get('tiket_id')==tid:return 'Binding tiket PadiFlow terkonfirmasi. ACK acuan tetap langkah sinkronisasi tersendiri.'
         if e.get('tiket_id') is None:return 'Binding PadiFlow tertunda. Admin PadiFlow perlu menautkan tiket ini melalui sesi dan izin existing; operator TeraFlow tidak berwenang menautkan.'
         return 'Binding PadiFlow berbeda. Hentikan penyelesaian dan periksa tiket kanonis bersama Admin PadiFlow.'
     except (klien_produksi.ProduksiTakTersedia,Konflik):
