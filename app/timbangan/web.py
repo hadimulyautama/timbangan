@@ -271,6 +271,8 @@ def pasang(app: FastAPI) -> None:
     app.include_router(router_transfer)
     from app.timbangan.detail.presentation.endpoints import router_shipping_cycle
     app.include_router(router_shipping_cycle)
+    from app.timbangan.detail.presentation.endpoints import linked_pk_router
+    app.include_router(linked_pk_router)
     from app.timbangan.rekap.presentation.endpoints import router as rekap_api
     app.include_router(rekap_api)
     if DIST.is_dir():

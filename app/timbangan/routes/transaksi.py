@@ -148,6 +148,10 @@ async def rincian(
         if bound and linked_read_eligible(bound.trx,cycle_binding) and await service.pemeriksaan_transaksi(db,transaksi_id) is None:
             return shell(request,linked_shipping_id=transaksi_id)
     if not cycle_binding and siap() and request.query_params.get('mode')!='native' and not any(k in request.query_params for k in ('err','ok')):
+        from app.timbangan.detail.persistence.linked_pk import enabled as linked_pk_enabled
+        # Indexed routing metadata only; the API owns one complete read projection.
+        if linked_pk_enabled() and await db.scalar(select(TimbanganTransaksi.pengiriman_pk_id).where(TimbanganTransaksi.id==transaksi_id)):
+            return shell(request,linked_pk_id=transaksi_id)
         return shell(request)
     try:
         b = await _ambil(db, transaksi_id, akun)

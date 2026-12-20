@@ -1,17 +1,32 @@
+import type {components as PkComponents} from './detail-transfer-pk-generated';
 import type {components as CycleComponents} from './detail-pengiriman-siklus-generated';
 import type {components as TransferComponents} from './detail-transfer-generated';
 import type {components as IncomingComponents} from './barang-masuk-generated';
 import type {components} from './detail-v3-generated';
 import type {components as ShippingComponents} from './detail-pengiriman-generated';
 import {ApiError} from './antrean';
+export type LinkedPkTicket=PkComponents['schemas']['Ticket'];
+export function isLinkedPk(t:Ticket):t is LinkedPkTicket{return 'linked_pk'in t;}
 export type LinkedTicket=CycleComponents['schemas']['Ticket'];
 export function isLinked(t:Ticket):t is LinkedTicket{return 'shipping_cycle'in t;}
-export type Detail=Omit<CycleComponents['schemas']['Detail'],'contract'>&{contract:3}|components['schemas']['Detail']|ShippingComponents['schemas']['Detail']|Omit<TransferComponents['schemas']['Detail'],'contract'>&{contract:3};
-export type Ticket=LinkedTicket|components['schemas']['Ticket']|ShippingComponents['schemas']['Ticket']|TransferComponents['schemas']['Ticket'];
+export type Detail=Omit<PkComponents['schemas']['Detail'],'contract'>&{contract:3}|Omit<CycleComponents['schemas']['Detail'],'contract'>&{contract:3}|components['schemas']['Detail']|ShippingComponents['schemas']['Detail']|Omit<TransferComponents['schemas']['Detail'],'contract'>&{contract:3};
+export type Ticket=LinkedPkTicket|LinkedTicket|components['schemas']['Ticket']|ShippingComponents['schemas']['Ticket']|TransferComponents['schemas']['Ticket'];
 export function isTransfer(t:Ticket):t is TransferComponents['schemas']['Ticket']{return 'transfer' in t&&typeof t.transfer==='object'&&t.transfer!==null;}
 export function nativeAddress(){const u=new URL(location.href);u.searchParams.set('mode','native');return u.pathname+u.search;}
 export async function readDetail(id:string,back:string,signal:AbortSignal,scope:string):Promise<Detail>{
  const q=new URLSearchParams({id,kembali:back});
+ if(document.querySelector<HTMLMetaElement>('meta[name="teraflow-linked-pk"]')?.content===id){
+  let response:Response;
+  try{response=await fetch('/timbangan/api/v1/detail-transfer-pk?'+q,{signal,credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','X-TeraFlow-Scope':scope}});}
+  catch(error){if(error instanceof DOMException&&error.name==='AbortError')throw error;throw new ApiError(503,'Rincian perjalanan PK belum terhubung. Coba lagi atau buka rincian lama.');}
+  if(!response.ok)throw new ApiError(response.status,response.status===409?'Sesi berubah. Muat ulang rincian.':'Rincian perjalanan PK belum dapat dibaca.');
+  if(!response.headers.get('content-type')?.includes('application/json'))throw new ApiError(503,'Respons rincian perjalanan PK belum sah.');
+  let data:PkComponents['schemas']['Detail'];try{data=await response.json();}catch{throw new ApiError(503,'Respons rincian perjalanan PK belum sah.');}
+  if(!data||typeof data!=='object'||data.contract!==1||!['native','detail'].includes(data.state))throw new ApiError(503,'Kontrak rincian perjalanan PK berbeda.');
+  if(data.scope!==scope)throw new ApiError(409,'Sesi berubah. Muat ulang rincian.');
+  if(data.state==='detail'&&(!data.ticket||!data.ticket.linked_pk||data.ticket.id!==Number(id)||data.ticket.linked_pk.ticket_id!==Number(id)||!Number.isInteger(data.ticket.linked_pk.journey_id)||data.ticket.linked_pk.journey_id<=0||![null,'baru','tertunda','menunggu_admin','selesai'].includes(data.ticket.linked_pk.sync_status)))throw new ApiError(503,'Identitas rincian perjalanan PK berbeda.');
+  return {...data,contract:3};
+ }
  if(document.querySelector<HTMLMetaElement>('meta[name="teraflow-linked-shipping"]')?.content===id){
   let response:Response;
   try{response=await fetch('/timbangan/api/v1/detail-pengiriman-siklus?'+q,{signal,credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','X-TeraFlow-Scope':scope}});}
