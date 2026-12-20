@@ -147,6 +147,7 @@ async def health(response: Response = None) -> dict:
         from app.timbangan.detail.persistence.linked_rust import available as linked_rust_available
         response.headers['X-TeraFlow-Linked-Readers']='laravel-rust-ready' if linked_rust_available('shipping') and linked_rust_available('pk') else 'native'
         response.headers['X-TeraFlow-Supplier-Return-Detail']='react-rust-ready' if linked_rust_available('supplier_return') and detail_ui_ready() else 'native'
+        response.headers['X-TeraFlow-Customer-Return-Detail']='react-rust-ready' if linked_rust_available('customer_return') and detail_ui_ready() else 'native'
         from app.timbangan.retur_masuk.curah import aktif as return_bulk_enabled
         response.headers['X-TeraFlow-Native-Return-Bulk']='native-ready' if return_bulk_enabled() else 'legacy'
         from app.timbangan.rincian_supplier import efektif_aktif

@@ -153,6 +153,8 @@ async def rincian(
         routing=(await db.execute(select(TimbanganTransaksi.pengiriman_pk_id,TimbanganTransaksi.arah,TimbanganTransaksi.jenis_kode).where(TimbanganTransaksi.id==transaksi_id))).first()
         if routing and linked_pk_enabled() and routing.pengiriman_pk_id:
             return shell(request,linked_pk_id=transaksi_id)
+        from app.timbangan.detail.persistence.customer_return import enabled as customer_return_enabled
+        if routing and customer_return_enabled()and routing.arah=='RETUR_MASUK'and routing.jenis_kode=='RETUR_PELANGGAN':return shell(request,customer_return_id=transaksi_id)
         from app.timbangan.detail.persistence.supplier_return import enabled as supplier_return_enabled
         if routing and supplier_return_enabled()and routing.arah=='RETUR_KELUAR'and routing.jenis_kode=='RETUR_SUPPLIER':return shell(request,supplier_return_id=transaksi_id)
         return shell(request)
