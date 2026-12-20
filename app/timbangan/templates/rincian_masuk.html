@@ -52,12 +52,12 @@
       </section>
 
   </details>
-  <details class="rd-disclosure" id="rd-penerimaan"><summary>Penerimaan &amp; QC PadiFlow <small>{{ data.catatan|length ~ ' catatan' if data else masuk.label }}</small></summary>
+  <details class="rd-disclosure" id="rd-penerimaan"><summary>Penerimaan PadiFlow <small>{{ data.catatan|length ~ ' catatan' if data else masuk.label }}</small></summary>
 {% if data and data.pesanan %}<p><a href="{{ produksi_url }}/jasa/{{ data.pesanan.id }}">Pesanan {{ data.pesanan.kode }} →</a></p>{% elif trx.jasa %}<p class="bantu">Hubungan pesanan belum tersedia atau belum dapat dibaca.</p>{% endif %}  <section class="kartu dk-integrasi" data-status-produksi="{{ masuk.status }}">
     <strong>PadiFlow · {{ masuk.label }}</strong>
     {% if masuk.pesan %}<p>{{ masuk.pesan }}</p>{% endif %}
     {% if data %}<p>{{ data.catatan|length }} catatan · {{ data.cakupan }}</p><a href="{{ produksi_url }}/barang-masuk/{{ trx.id }}">Lihat penerimaan PadiFlow →</a>{% endif %}
-    <p class="bantu">Selesai timbang dan kontrol TeraFlow tidak menyatakan penerimaan atau QC selesai.</p>
+    <p class="bantu">Selesai timbang dan kontrol TeraFlow tidak menyatakan penerimaan selesai.</p>
   </section>
         <section class="kartu"><h2>Catatan penerimaan PadiFlow</h2>
           <div class="baris total"><span>Bobot penerimaan tercatat</span><b>{{ data.berat_diterima_kg|kg(2) if data and data.berat_diterima_kg is not none else 'Belum tersedia' }}</b></div>
@@ -70,7 +70,6 @@
             <div class="baris"><span>Lokasi / penempatan tercatat</span><b>{{ c.lokasi|join(' · ') or 'Belum tercatat' }}</b></div>
             <div class="baris"><span>Petugas penerimaan</span><b>{{ c.petugas or 'Belum tercatat' }}</b></div>
             <div class="baris"><span>Waktu penerimaan</span><b>{{ c.waktu|tgl_jam }}</b></div>
-            {% for q in c.qc %}<details><summary>Mutu penerimaan · {{ q.status }}</summary>{% for putaran in q.putaran %}<h4>{{ 'Pemeriksaan ' ~ putaran.nomor if putaran.nomor else 'Pemeriksaan historis' }}</h4><p class="bantu">{{ putaran.waktu|tgl_jam }} · {{ putaran.petugas }}</p>{% for label,n in putaran.hasil %}<div class="baris"><span>{{ label }}</span><b>{{ n }}</b></div>{% endfor %}{% endfor %}</details>{% else %}<p class="bantu">Status mutu penerimaan belum tersedia.</p>{% endfor %}
           </article>{% else %}<p>{{ masuk.label }}.</p>{% endfor %}
           <p class="bantu">Barang yang sudah diproses tetap memiliki riwayat penerimaan. Pembaruan bobot dan penempatan mengikuti alur PadiFlow.</p>
         </section>
@@ -96,10 +95,10 @@
 
   </div></details>{% endif %}
   <details class="rd-disclosure" data-rd-guide-fallback><summary><span aria-hidden="true">ⓘ</span> Panduan detail riwayat</summary><div data-rd-guide-content class="rd-guide-content">
-    <p>Halaman ini membaca satu transaksi tersimpan. Selesai timbang, kontrol berat, pemeriksaan TeraFlow, serta penerimaan dan QC PadiFlow adalah keadaan yang berbeda.</p>
+    <p>Halaman ini membaca satu transaksi tersimpan. Selesai timbang, kontrol berat, pemeriksaan TeraFlow, serta penerimaan PadiFlow adalah keadaan yang berbeda.</p>
     <p>Hasil resmi dan nilai historis mengikuti tiket. Tara lain sudah termasuk total pengurang; sampling terbaru tidak mengganti tara historis.</p>
     <p>Bobot penerimaan mengikuti izin akun dan cakupan gudang, bukan saldo stok saat ini. Riwayat penerimaan barang yang sudah diproses tetap tersedia. Catatan penolakan tidak masuk total.</p>
-    <p>Penutupan pemeriksaan mencatat temuan tanpa mengubah angka, status kontrol, penerimaan, QC atau stok PadiFlow. Pratinjau dokumen tidak menyatakan printer berhasil mencetak.</p>
+    <p>Penutupan pemeriksaan mencatat temuan tanpa mengubah angka, status kontrol, penerimaan atau stok PadiFlow. Pratinjau dokumen tidak menyatakan printer berhasil mencetak.</p>
     <p>Koreksi, pembatalan, hapus permanen dan audit mengikuti izin serta keadaan tiket. Penimbangan baru dan Tiket Aktif tersedia lewat navigasi utama.</p>
   </div></details>
   {% call panel_panduan('rd-panduan', 'Panduan detail riwayat', {}, {'data-rd-close':''}) %}<div data-rd-guide-slot></div>{% endcall %}

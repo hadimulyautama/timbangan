@@ -92,7 +92,8 @@ async def test_detail_ringkas_data_penerimaan_dan_pemeriksaan(lokal,monkeypatch,
         assert await page.locator('#rd-perhitungan').evaluate('e=>!e.open')
         await page.locator('#rd-perhitungan>summary').click();assert '0,0858' in await page.locator('#rd-perhitungan').inner_text()
         await page.locator('#rd-penerimaan>summary').click();assert 'Pelanggan pemilik lain' in await page.locator('#rd-penerimaan').inner_text();assert 'Bobot sementara' in await page.locator('#rd-penerimaan').inner_text();assert 'JAS-UJI-3' in await page.locator('#rd-penerimaan').inner_text()
-        await page.locator('#rd-penerimaan summary').filter(has_text='Mutu penerimaan').click();assert '14%' in await page.locator('#rd-penerimaan').inner_text()
+        assert await page.locator('#rd-penerimaan summary').filter(has_text='Mutu penerimaan').count()==0
+        assert '14%' not in await page.locator('#rd-penerimaan').inner_text()
         await page.locator('[data-rd-guide]').click();await page.keyboard.press('Escape')
         await page.locator('[data-rd-exam-open]').click()
         assert await page.locator('#rd-exam').evaluate('e=>e.open')

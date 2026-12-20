@@ -10,6 +10,28 @@ LABEL = {'tercatat':'Catatan penerimaan tersedia', 'belum':'Belum ada catatan pe
          'tidak_pasti':'Status penerimaan belum dapat dipastikan'}
 
 
+def proyeksi_penerimaan(data):
+    """QC penerimaan milik PadiFlow; respons lama tetap boleh dibaca.
+
+    Allowlist di batas ini juga mencegah data QC diteruskan ke template atau
+    proyeksi browser meski layanan sumber masih mengirimkannya.
+    """
+    hasil = {k: data.get(k) for k in (
+        'tiket_id', 'kode_tiket', 'jenis_kode', 'jasa', 'status', 'cakupan',
+        'berat_diterima_kg', 'keterangan_berat')}
+    pesanan = data.get('pesanan')
+    hasil['pesanan'] = ({k: pesanan.get(k) for k in ('id', 'kode')}
+                        if isinstance(pesanan, dict) else None)
+    hasil['catatan'] = []
+    for catatan in data['catatan']:
+        c = {k: catatan.get(k) for k in (
+            'id', 'model', 'kode', 'pemilik', 'jasa_id', 'jasa_kode',
+            'berat_kg', 'status', 'sementara', 'waktu', 'petugas', 'lokasi')}
+        c['waktu'] = datetime.fromisoformat(c['waktu']) if c['waktu'] else None
+        hasil['catatan'].append(c)
+    return hasil
+
+
 async def baca(db, trx, akun, pemeriksaan, cetak, *, lihat=None):
     ids = {trx.timbang1_petugas_id, trx.timbang2_petugas_id}
     ids.update(c.oleh_id for c in cetak)
@@ -28,18 +50,14 @@ async def baca(db, trx, akun, pemeriksaan, cetak, *, lihat=None):
                     or data.get('status') not in ('belum','tercatat')
                     or not isinstance(data.get('catatan'), list)):
                 raise ValueError('Hubungan penerimaan berbeda dari tiket.')
-            for c in data['catatan']:
-                c['waktu'] = datetime.fromisoformat(c['waktu']) if c.get('waktu') else None
-                for q in c.get('qc', []):
-                    for putaran in q.get('putaran', []):
-                        putaran['waktu'] = datetime.fromisoformat(putaran['waktu']) if putaran.get('waktu') else None
+            data = proyeksi_penerimaan(data)
             status = data['status']
         except klien_produksi.ProduksiDilarang:
             data, status = None, 'dibatasi'
         except (klien_produksi.ProduksiTakTersedia, ValueError, TypeError):
             data, status = None, 'tidak_pasti'
     pesan = ('Rincian memerlukan akun tertaut dengan izin PadiFlow dan cakupan gudang yang sesuai.' if status=='dibatasi'
-             else 'PadiFlow belum dapat dibaca. Hasil timbang tersimpan tetap tersedia; status penerimaan dan QC belum dapat dipastikan.' if status=='tidak_pasti' else None)
+             else 'PadiFlow belum dapat dibaca. Hasil timbang tersimpan tetap tersedia; status penerimaan belum dapat dipastikan.' if status=='tidak_pasti' else None)
     # Tidak membaca sampling/master saat ini. FK sampling adalah bukti sumber;
     # snapshot hanya menjelaskan aturan waktu transaksi, bukan menebak pilihan
     # petugas bila nilainya dapat ditimpa manual.
