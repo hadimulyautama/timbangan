@@ -2497,6 +2497,7 @@ async def _simpan_timbang_kedua_native(
     ip: str | None = None,
     komit: bool = True,
     pengiriman_snapshot: dict | None = None,
+    retur_curah_proof: str | None = None,
 ) -> TimbanganTransaksi:
     """Timbang kedua → hitung, beri status, tutup tiket.
 
@@ -2517,6 +2518,8 @@ async def _simpan_timbang_kedua_native(
     diisi, petugas melengkapinya saat timbang kedua. Pengiriman mengambil
     jumlah dari muatan Produksi. Tiket selesai lama tetap boleh dikirim ulang.
     """
+    from app.timbangan.retur_masuk import curah as retur_curah
+    curah_terbukti = await retur_curah.prepare(db,kode,akun,muatan,retur_curah_proof) if selesaikan else False
     trx = await ambil_kode_terkunci(db, kode)
     if trx is None:
         raise LayananError(f"Transaksi {kode} tidak ditemukan.")
@@ -2591,7 +2594,7 @@ async def _simpan_timbang_kedua_native(
 
     # Tolak sebelum angka, tanggal, atau baris muatan tiket disentuh.
     aturan = aturan_dari_snapshot(trx) or await aturan_untuk(db, trx.jenis_kode)
-    wajib_karung = not await retur_supplier_curah(db, trx) and not samping_curah(aturan)
+    wajib_karung = not curah_terbukti and not await retur_supplier_curah(db, trx) and not samping_curah(aturan)
     periksa_jumlah_karung(muatan if muatan is not None else trx.muatan,
                           wajib=selesaikan and wajib_karung and (pengiriman_snapshot is None or
                                 pengiriman.perlu_jumlah_karung(pengiriman_snapshot)))

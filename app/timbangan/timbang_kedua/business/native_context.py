@@ -47,10 +47,12 @@ async def build(request,akun,db,baris):
     if db.bind.dialect.name == 'postgresql':
         from app.timbangan.barang_masuk.write.native_plain import _snapshot, form_proof
         native_receipt_proof = form_proof(await _snapshot(db, transaksi_id), akun, key, transaksi_id)
+    from app.timbangan.retur_masuk import curah
+    curah_proof=await curah.read(db,baris.trx.kode,akun)
     return dict( native_receipt_proof=native_receipt_proof, muatan_curah=service.samping_curah(aturan),
         kunci=key, b=baris, aturan=aturan, sekarang=jam_form,
         tara=tara, asal_tara_id=asal_id,
-        retur_curah=await retur_supplier_curah(db, baris.trx),
+        retur_curah=bool(curah_proof) or await retur_supplier_curah(db, baris.trx),retur_curah_proof=curah_proof,
         integrasi_muatan=integrasi_muatan, integrasi_error=integrasi_error,cycle_binding=cycle_binding,cycle_binding_status=cycle_binding_status,
         boleh_koreksi=service.boleh_mengubah(baris.trx, akun)[0],
         kembali=asal_truk or asal_detail_baca or f"{PREFIX}/tiket",
