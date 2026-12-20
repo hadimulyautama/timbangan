@@ -31,3 +31,7 @@ Benchmark hangat tujuh sampel per pembaca/perusahaan mencatat median PK Native s
 Browser Chromium390/1280 memakai alur React yang sama melalui Riwayat/Detail/refresh/jejak. Source frontend dan aset tetap identik #110; bukti frontend yang identik dipakai kembali. Uji baru hanya delta reader dan gerbang wajib, tanpa CI penuh. Tidak ada iPhone fisik, perubahan perangkat, transaksi Beta/produksi atau data hidup untuk pengujian. Fixture milik runner dibersihkan setelah bukti disimpan.
 
 Transfer manual G1→G2, Catat transfer langsung PadiFlow, perjalanan armada PK dan Pengiriman reguler bersiklus tetap kontrak berbeda. Paket tidak mengubah pengecualian barang keluar di bawah satu ton, bobot lot, stok, audit, identitas siklus atau satu siklus satu tiket/riwayat. Cakupan penulis standar mandiri tetap20/20; writer integrasi, fallback legacy dan perangkat tidak dinyatakan ikut bermigrasi.
+
+## Riwayat cetak
+
+Snapshot internal memuat oleh_id tiap baris cetak agar penyajian petugas PK tetap kanonis. Kolom publik cetak tetap enam field yang sama. Aktor kosong sah dan nama tidak ditebak. Binary #111 lama tanpa field tambahan jatuh kembali ke Native pada tiket bercetak; tidak ada query bisnis Native tambahan pada sukses binary baru. Uji delta mencakup cetak pertama/ulang, dua petugas dan null, dua perusahaan, GET paralel, browser390/1280, flag dan mixed-binary.
