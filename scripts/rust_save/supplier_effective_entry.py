@@ -122,8 +122,17 @@ async def transfer_control():
  p=await asyncio.create_subprocess_exec(sys.executable,str(ROOT/'scripts/rust_save/supplier_effective_peer.py'),env={**os.environ,'TRANSFER_FIXTURE':'1'},stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.STDOUT)
  data,_=await p.communicate();(OUT/'transfer-control.log').write_bytes(data);assert p.returncode==0,data.decode()[-3000:]
  record('PF-direct-transfer-100-approval-60-retry-40-no-weighing-ticket',**json.loads(data.decode().split('RESULT=')[-1]))
+async def bulk_writer():
+ from bulk_writer_entry import run
+ results.extend(await run())
+async def bulk_extended():
+ from bulk_extended_entry import run
+ results.extend(await run(os.environ['SAVE_PHASE']))
+async def bulk_variants():
+ from bulk_variants_entry import run
+ results.extend(await run())
 async def main():
  try:
-  await setup();await rr.mulai();phase=os.getenv('SAVE_PHASE','read');assert phase in('read','partial','compat','browser','transfer');await {'read':pair,'partial':partial_case,'compat':compatibility,'browser':pair,'transfer':transfer_control}[phase]();(OUT/f'result-{C}.json').write_text(json.dumps(dict(outcome='PASS',company=C,cases=results,production=False,beta=False,physical_scale=False,pf_tree='e296a4e5461930716a5487abc35b828647ddd7a0'),indent=2))
+  await setup();await rr.mulai();phase=os.getenv('SAVE_PHASE','read');assert phase in('read','partial','compat','browser','transfer','bulk-writer','bulk-validation','bulk-race','bulk-browser','bulk-variants');await {'read':pair,'partial':partial_case,'compat':compatibility,'browser':pair,'transfer':transfer_control,'bulk-writer':bulk_writer,'bulk-validation':bulk_extended,'bulk-race':bulk_extended,'bulk-browser':bulk_extended,'bulk-variants':bulk_variants}[phase]();(OUT/f'result-{C}.json').write_text(json.dumps(dict(outcome='PASS',company=C,cases=results,production=False,beta=False,physical_scale=False,pf_tree='e296a4e5461930716a5487abc35b828647ddd7a0'),indent=2))
  finally:await rr.tutup();await B.engine.dispose()
 if __name__=='__main__':asyncio.run(main())

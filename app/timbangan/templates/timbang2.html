@@ -54,6 +54,7 @@
       class="fw-form" data-fw-stage="second" data-fw-preview="{{ PREFIX }}/tiket/{{ trx.id }}/pratinjau">
 
   <input type="hidden" name="kunci" value="{{ kunci }}">
+  {% if retur_curah_proof %}<input type="hidden" name="retur_curah_proof" value="{{ retur_curah_proof }}">{% endif %}
   {% if native_receipt_proof %}<input type="hidden" name="native_receipt_proof" value="{{ native_receipt_proof }}">{% endif %}
   {% if cycle_binding %}<input type="hidden" name="cycle_proof" value="">{% endif %}
   <div class="fw-columns"><div class="fw-main">

@@ -978,6 +978,7 @@ async def pratinjau_timbang_kedua(
     tara_per_karung_kg: str = Form(""),
     berat_acuan_kg: str = Form(""),
     nomor_acuan: str = Form(""),
+    retur_curah_proof: str = Form(""),
     akun: TimbanganAkun = Depends(butuh_akun),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1014,7 +1015,11 @@ async def pratinjau_timbang_kedua(
             raise service.LayananError("Berat timbang harus lebih dari 0 kg.")
         aturan = service.aturan_dari_snapshot(t) or await service.aturan_untuk(db, t.jenis_kode)
         muatan = service._baris_logic(t.muatan)
-        wajib_karung = not await retur_supplier_curah(db, t)
+        from app.timbangan.retur_masuk import curah
+        current=await curah.read(db,t.kode,akun)
+        if current and retur_curah_proof!=current:
+            raise service.LayananError("Acuan retur curah berubah. Buka ulang formulir.")
+        wajib_karung = not current and not await retur_supplier_curah(db, t)
         lama = t.muatan[0] if t.muatan else None
         if t.arah == logic.KELUAR:
             from app.timbangan import siklus_pengiriman as cycle
@@ -1074,6 +1079,7 @@ async def simpan_timbang_kedua(
     tara_per_karung_kg: str = Form(""),
     berat_acuan_kg: str = Form(""),
     nomor_acuan: str = Form(""),
+    retur_curah_proof: str = Form(""),
     waktu: str = Form(""),
     catatan: str = Form(""),
     aksi: str = Form("selesai"),
@@ -1130,6 +1136,7 @@ async def simpan_timbang_kedua(
             muatan=muatan,
             catatan=catatan.strip() or None,
             selesaikan=aksi != "sementara",
+            retur_curah_proof=retur_curah_proof,
             pengiriman_snapshot=(data_muatan if data_muatan and data_muatan.get('sidik_sumber') else None),
             ip=request.client.host if request.client else None, komit=not kiriman.aktif(request))
     except (service.LayananError, logic.ValidasiError) as e:

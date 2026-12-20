@@ -139,6 +139,8 @@ async def health(response: Response = None) -> dict:
         response.headers['X-TeraFlow-Second-Transfer-UI']='react-ready'if second_ui_ready()and transfer_ui_enabled()else'native'
         from app.timbangan.timbang_kedua.business.services import return_ui_enabled
         response.headers['X-TeraFlow-Second-Return-UI']='react-ready' if second_ui_ready() and return_ui_enabled() else 'native'
+        from app.timbangan.retur_masuk.curah import aktif as return_bulk_enabled
+        response.headers['X-TeraFlow-Native-Return-Bulk']='native-ready' if return_bulk_enabled() else 'legacy'
         from app.timbangan.rincian_supplier import efektif_aktif
         response.headers['X-TeraFlow-Supplier-Effective-Reader']='native-ready' if efektif_aktif() else 'legacy-read'
         from app.timbangan.partai_form.write.writer import runtime_available as partai_ready
