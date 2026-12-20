@@ -141,6 +141,9 @@ async def linked_pk():
 async def linked_fences():
  from linked_readers_fences import run
  results.extend(await run())
+async def supplier_detail():
+ from supplier_detail_entry import run
+ results.extend(await run())
 async def main():
  try:
   await setup();await rr.mulai()
@@ -150,7 +153,7 @@ async def main():
   if os.getenv('UJI_LINKED_READERS')=='1':
    from linked_readers_probe import install
    await install()
-  phase=os.getenv('SAVE_PHASE','read');assert phase in('read','partial','compat','browser','transfer','bulk-writer','bulk-validation','bulk-race','bulk-browser','bulk-variants','linked-shipping','linked-pk','linked-fences');await {'read':pair,'partial':partial_case,'compat':compatibility,'browser':pair,'transfer':transfer_control,'bulk-writer':bulk_writer,'bulk-validation':bulk_extended,'bulk-race':bulk_extended,'bulk-browser':bulk_extended,'bulk-variants':bulk_variants,'linked-shipping':linked_shipping,'linked-pk':linked_pk,'linked-fences':linked_fences}[phase]()
+  phase=os.getenv('SAVE_PHASE','read');assert phase in('read','partial','compat','browser','transfer','bulk-writer','bulk-validation','bulk-race','bulk-browser','bulk-variants','linked-shipping','linked-pk','linked-fences','supplier-detail');await {'read':pair,'partial':partial_case,'compat':compatibility,'browser':pair,'transfer':transfer_control,'bulk-writer':bulk_writer,'bulk-validation':bulk_extended,'bulk-race':bulk_extended,'bulk-browser':bulk_extended,'bulk-variants':bulk_variants,'linked-shipping':linked_shipping,'linked-pk':linked_pk,'linked-fences':linked_fences,'supplier-detail':supplier_detail}[phase]()
   if os.getenv('UJI_LINKED_READERS')=='1':
    from linked_readers_probe import finish
    await finish()

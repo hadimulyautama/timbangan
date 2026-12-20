@@ -8,5 +8,5 @@ SELECT jsonb_build_object(
  'binding',(SELECT jsonb_build_object('siklus_id',b.siklus_id,'company_id',b.company_id)FROM timbangan_siklus_pengiriman b WHERE b.company_id=$2 AND b.transaksi_id=t.id),
  'receipt',(SELECT jsonb_build_object('status',r.status,'permintaan',jsonb_build_object('versi_sumber',r.permintaan->'versi_sumber'))FROM timbangan_koreksi_siklus r WHERE r.company_id=$2 AND r.transaksi_id=t.id AND r.permintaan->>'versi_tiket'=(coalesce(t.jumlah_revisi,0)::text||':'||CASE WHEN t.updated_at IS NULL THEN '0' ELSE to_char(t.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS')||CASE WHEN extract(microseconds FROM t.updated_at)::bigint%1000000=0 THEN '' ELSE '.'||to_char(t.updated_at AT TIME ZONE 'UTC','US')END||'+00:00'END) ORDER BY r.created_at DESC,r.kunci DESC LIMIT 1),
  'people',COALESCE((SELECT jsonb_object_agg(a.id::text,a.nama)FROM timbangan_akun a WHERE a.id IN(t.timbang1_petugas_id,t.timbang2_petugas_id)OR a.id IN(SELECT oleh_id FROM timbangan_cetak WHERE transaksi_id=t.id)),'{}'::jsonb)
-)::text AS data
+)::text AS data, t.supplier_id AS supplier_ref
 FROM timbangan_transaksi t LEFT JOIN suppliers s ON s.id=t.supplier_id LEFT JOIN pelanggan p ON p.id=t.pelanggan_id WHERE t.id=$1

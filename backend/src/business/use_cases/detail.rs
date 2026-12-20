@@ -62,7 +62,7 @@ pub struct DetailTertaut<R>(pub R);
 impl<R:crate::business::ports::detail::LinkedRepository>DetailTertaut<R>{
  pub async fn jalan(&self,p:PilihanTertaut,room:crate::business::models::jasa_form::RuangTerverifikasi)->Result<Rincian,Gagal>{
   if p.actor.id<=0||p.actor.token_version<=0||!matches!(p.actor.role.as_str(),"PETUGAS"|"ADMIN"|"SUPERADMIN")||room.company_id<=0||room.ruang_id.is_empty(){return Err(Gagal::Akses)}
-  if p.id<=0||!matches!(p.kind.as_str(),"shipping"|"pk"){return Err(Gagal::Pilihan)}
+  if p.id<=0||!matches!(p.kind.as_str(),"shipping"|"pk"|"supplier_return"){return Err(Gagal::Pilihan)}
   self.0.baca_linked(p,room).await
  }
 }
