@@ -137,6 +137,8 @@ async def health(response: Response = None) -> dict:
         from app.timbangan.timbang_kedua.presentation.controllers import siap as second_ui_ready
         from app.timbangan.timbang_kedua.business.services import transfer_ui_enabled
         response.headers['X-TeraFlow-Second-Transfer-UI']='react-ready'if second_ui_ready()and transfer_ui_enabled()else'native'
+        from app.timbangan.timbang_kedua.business.services import return_ui_enabled
+        response.headers['X-TeraFlow-Second-Return-UI']='react-ready' if second_ui_ready() and return_ui_enabled() else 'native'
         from app.timbangan.partai_form.write.writer import runtime_available as partai_ready
         response.headers['X-TeraFlow-Partai-Append-Writer']='laravel-rust-ready' if partai_ready() else 'native'
         from app.timbangan.partai_form.write.finish import runtime_available as partai_finish_ready

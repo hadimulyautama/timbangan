@@ -89,3 +89,20 @@ it.each([undefined,{asal:'',tujuan:'Gudang'}, {asal:'Gudang',tujuan:null}])('rej
  vi.mocked(fetch).mockImplementation(async(url)=>response(String(url).endsWith('/konteks')?context:{...context,formulir:{...model,arah:'TRANSFER',transfer},redirect:null}));
  start();await screen.findByText('Formulir tidak sesuai.');expect(attachLegacyQueue).not.toHaveBeenCalled();expect(screen.getByRole('link',{name:'Buka tampilan lama'})).toHaveAttribute('href',expect.stringContaining('mode=native'));
 });
+
+it.each(['RETUR_MASUK','RETUR_KELUAR'])('manual %s keeps Native direction, document and zero-tare field set',async(arah)=>{
+ const incoming=arah==='RETUR_MASUK';
+ vi.mocked(fetch).mockImplementation(async(url,opts)=>String(url).endsWith('/pratinjau')?response({tersedia:true,nilai:{'Berat barang':'10.000 kg','Potongan tara':'0 kg'},pembanding:true}):response(String(url).endsWith('/konteks')?context:{...context,formulir:{...model,arah,nama:incoming?'Retur dari Pelanggan':'Retur ke Supplier',pihak:incoming?'Pelanggan terpilih':'Supplier terpilih'},redirect:null}));
+ start();const save=await screen.findByRole('button',{name:'Selesaikan penimbangan'});await waitFor(()=>expect(save).toBeEnabled());const f=save.closest('form')!;
+ expect(screen.getByText(incoming?'Sebelum bongkar':'Sebelum muat')).toBeVisible();expect(screen.getByText(incoming?'Setelah bongkar':'Setelah muat')).toBeVisible();expect(screen.getByText('Timbang pertama · '+(incoming?'bermuatan':'kosong'))).toBeVisible();
+ expect(screen.getByText(incoming?'Pelanggan terpilih':'Supplier terpilih')).toBeVisible();expect(screen.getByLabelText(incoming?/Berat truk kosong/:/Berat truk bermuatan/)).toHaveValue('');
+ expect([...new FormData(f).keys()]).toEqual(['kunci','berat_kg','waktu','jumlah_karung','nomor_acuan','berat_acuan_kg','catatan']);expect(f.querySelector('[name=tara_per_karung_kg]')).toBeNull();expect(f.querySelector('[name=pelanggan_id]')).toBeNull();expect(f.querySelector('[name=supplier_id]')).toBeNull();expect(new FormData(f).get('kunci')).toBe(model.kunci);
+ expect(screen.getByText(/Retur tanpa potongan tara/)).toBeVisible();expect(screen.getByText('Surat jalan')).toBeVisible();expect(screen.queryByText('Nota supplier')).toBeNull();
+ fireEvent.input(f.querySelector('[name=berat_kg]')!,{target:{value:incoming?'5000':'15000'}});await screen.findByText('10.000 kg');
+ const request=vi.mocked(fetch).mock.calls.find(([u])=>String(u).endsWith('/pratinjau'))!;expect(String(request[1]!.body)).not.toContain('tara_per_karung_kg');
+ fireEvent.click(screen.getByRole('button',{name:/Panduan/}));expect(document.querySelector('dialog')).toHaveTextContent(incoming?'kosong setelah selesai bongkar':'bermuatan setelah selesai muat');expect(document.querySelector('dialog')).toHaveTextContent('Retur tidak memakai potongan tara kemasan.');
+});
+it.each(['RETUR_MASUK','RETUR_KELUAR'])('rejects custody or transfer metadata in manual %s before queue initialization',async(arah)=>{
+ vi.mocked(fetch).mockImplementation(async(url)=>response(String(url).endsWith('/konteks')?context:{...context,formulir:{...model,arah,jasa:true},redirect:null}));
+ start();await screen.findByText('Formulir tidak sesuai.');expect(attachLegacyQueue).not.toHaveBeenCalled();
+});

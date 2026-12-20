@@ -8,9 +8,14 @@ def manual_transfer(t):
     if not transfer_ui_enabled():return False
     from app.timbangan.transfer_ui.write.policy import ticket_supported
     return ticket_supported(t)
+def return_ui_enabled():return os.getenv('TERAFLOW_REACT_TIMBANG_KEDUA_RETUR','1')=='1'
+def manual_return(t):
+    if not return_ui_enabled():return False
+    from app.timbangan.retur_masuk.write import policy,policy_outgoing
+    return policy.ticket_supported(t) if t.arah=='RETUR_MASUK' else policy_outgoing.ticket_supported(t) if t.arah=='RETUR_KELUAR' else False
 async def supported_context(db,t):
     if not supported(t):return False
-    if t.arah=='TRANSFER':
+    if t.arah in ('TRANSFER','RETUR_MASUK','RETUR_KELUAR'):
         if db.bind.dialect.name!='postgresql':return False
         from app.timbangan.barang_masuk.write.native_plain import _linked
         return not await _linked(db,t.id)
@@ -23,7 +28,7 @@ def supported(t):
     bebas=(t.arah=='BEBAS' and t.jenis_kode=='BEBAS' and not t.jasa
         and t.supplier_id is None
         and os.getenv('TERAFLOW_REACT_TIMBANG_KEDUA_BEBAS','0')=='1')
-    return ((inbound or bebas or manual_transfer(t)) and t.cara_timbang=='DUA_KALI'
+    return ((inbound or bebas or manual_transfer(t) or manual_return(t)) and t.cara_timbang=='DUA_KALI'
             and t.status_tiket=='TERBUKA' and t.status_transaksi=='AKTIF'
             and t.pengiriman_pk_id is None and t.pengiriman_snapshot is None and(t.lintasan_transfer is None or t.arah=='TRANSFER'))
 
