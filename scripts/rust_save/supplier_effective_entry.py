@@ -27,11 +27,12 @@ async def seed_supplier(c):
   await db.execute(text("INSERT INTO retur_supplier_efektif(retur_supplier_id,versi,dibatalkan,wajib_manual)VALUES(:id,1,false,false)"),{'id':rec});await db.commit()
  return tid,rec
 @asynccontextmanager
-async def peer():
+async def peer(script='supplier_effective_peer.py'):
+ assert script in('supplier_effective_peer.py','linked_pk_peer.py')
  import socket
  sock=socket.socket();sock.bind(('127.0.0.1',0));sock.listen(32);sock.setblocking(False);sock.set_inheritable(True);origin='http://127.0.0.1:'+str(sock.getsockname()[1]);log=(OUT/'peer.log').open('w');p=None
  try:
-  p=await asyncio.create_subprocess_exec(sys.executable,str(ROOT/'scripts/rust_save/supplier_effective_peer.py'),env={**os.environ,'UJI_HTTP_FD':str(sock.fileno()),'INTERNAL_API_TOKEN':'synthetic-only'},pass_fds=(sock.fileno(),),stdout=log,stderr=asyncio.subprocess.STDOUT)
+  p=await asyncio.create_subprocess_exec(sys.executable,str(ROOT/'scripts/rust_save'/script),env={**os.environ,'UJI_HTTP_FD':str(sock.fileno()),'INTERNAL_API_TOKEN':'synthetic-only'},pass_fds=(sock.fileno(),),stdout=log,stderr=asyncio.subprocess.STDOUT)
   async with httpx.AsyncClient(base_url=origin,trust_env=False,timeout=2)as probe:
    for _ in range(200):
     try:
@@ -134,8 +135,11 @@ async def bulk_variants():
 async def linked_shipping():
  from linked_shipping_entry import run
  results.extend(await run())
+async def linked_pk():
+ from linked_pk_entry import run
+ results.extend(await run())
 async def main():
  try:
-  await setup();await rr.mulai();phase=os.getenv('SAVE_PHASE','read');assert phase in('read','partial','compat','browser','transfer','bulk-writer','bulk-validation','bulk-race','bulk-browser','bulk-variants','linked-shipping');await {'read':pair,'partial':partial_case,'compat':compatibility,'browser':pair,'transfer':transfer_control,'bulk-writer':bulk_writer,'bulk-validation':bulk_extended,'bulk-race':bulk_extended,'bulk-browser':bulk_extended,'bulk-variants':bulk_variants,'linked-shipping':linked_shipping}[phase]();(OUT/f'result-{C}.json').write_text(json.dumps(dict(outcome='PASS',company=C,cases=results,production=False,beta=False,physical_scale=False,pf_tree='e296a4e5461930716a5487abc35b828647ddd7a0'),indent=2))
+  await setup();await rr.mulai();phase=os.getenv('SAVE_PHASE','read');assert phase in('read','partial','compat','browser','transfer','bulk-writer','bulk-validation','bulk-race','bulk-browser','bulk-variants','linked-shipping','linked-pk');await {'read':pair,'partial':partial_case,'compat':compatibility,'browser':pair,'transfer':transfer_control,'bulk-writer':bulk_writer,'bulk-validation':bulk_extended,'bulk-race':bulk_extended,'bulk-browser':bulk_extended,'bulk-variants':bulk_variants,'linked-shipping':linked_shipping,'linked-pk':linked_pk}[phase]();(OUT/f'result-{C}.json').write_text(json.dumps(dict(outcome='PASS',company=C,cases=results,production=False,beta=False,physical_scale=False,pf_tree='e296a4e5461930716a5487abc35b828647ddd7a0'),indent=2))
  finally:await rr.tutup();await B.engine.dispose()
 if __name__=='__main__':asyncio.run(main())

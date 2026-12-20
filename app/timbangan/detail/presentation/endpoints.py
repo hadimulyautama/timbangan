@@ -44,3 +44,9 @@ router_shipping_cycle=APIRouter(prefix='/timbangan/api/v1/detail-pengiriman-sikl
 async def baca_siklus(request:Request,id:str='',akun=Depends(butuh_akun)):
     from .linked_shipping import read
     return await read(request,akun,id)
+
+linked_pk_router=APIRouter(prefix='/timbangan/api/v1')
+@linked_pk_router.get('/detail-transfer-pk')
+async def linked_pk_detail(request:Request,id:str,akun=Depends(butuh_akun)):
+    from .linked_pk import read
+    return await read(request,akun,id)
