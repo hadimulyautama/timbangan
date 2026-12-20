@@ -90,3 +90,13 @@ it('uses the canonical permitted shell and Native appearance preferences for ope
  expect(screen.getByRole('link',{name:'Kembali'})).toHaveAttribute('href',payload.back_href);
  expect(document.querySelector('form')).toBeNull();
 });
+
+
+it('shows inbound receipt status without rendering legacy QC enrichment',async()=>{
+ const inbound={...payload,ticket:{...ticket,arah:'MASUK',cara_timbang:'DUA_KALI',langkah:[]},incoming:{status:'tercatat',label:'Catatan penerimaan tersedia',pesan:null,qc:[{status:'QC-RAHASIA',putaran:[{hasil:'QC-NILAI'}]}]}};
+ vi.stubGlobal('fetch',vi.fn(async(raw:string)=>response(new URL(raw,'http://uji').pathname.endsWith('/konteks')?context:inbound)));
+ start();await screen.findByRole('heading',{name:'Penerimaan PadiFlow'});
+ expect(screen.getByText('Catatan penerimaan tersedia')).toBeVisible();
+ expect(screen.getByRole('link',{name:'Lihat rincian penerimaan lengkap'})).toBeVisible();
+ expect(document.body).not.toHaveTextContent(/QC-RAHASIA|QC-NILAI|Penerimaan & QC|Mutu penerimaan/);
+});
