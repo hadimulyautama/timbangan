@@ -139,6 +139,9 @@ async def health(response: Response = None) -> dict:
         response.headers['X-TeraFlow-Second-Transfer-UI']='react-ready'if second_ui_ready()and transfer_ui_enabled()else'native'
         from app.timbangan.timbang_kedua.business.services import return_ui_enabled
         response.headers['X-TeraFlow-Second-Return-UI']='react-ready' if second_ui_ready() and return_ui_enabled() else 'native'
+        from app.timbangan.detail.persistence.linked_shipping import enabled as linked_shipping_enabled
+        from app.timbangan.detail.presentation.controllers import siap as detail_ui_ready
+        response.headers['X-TeraFlow-Linked-Shipping-Detail']='react-ready' if linked_shipping_enabled() and detail_ui_ready() else 'native'
         from app.timbangan.retur_masuk.curah import aktif as return_bulk_enabled
         response.headers['X-TeraFlow-Native-Return-Bulk']='native-ready' if return_bulk_enabled() else 'legacy'
         from app.timbangan.rincian_supplier import efektif_aktif
