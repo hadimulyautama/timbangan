@@ -71,7 +71,11 @@ export interface components {
             };
             jasa: boolean;
             /** @enum {string} */
-            arah: "MASUK" | "BEBAS";
+            arah: "MASUK" | "BEBAS" | "TRANSFER";
+            transfer?: {
+                asal: string;
+                tujuan: string;
+            };
         };
         Answer: {
             /** @constant */

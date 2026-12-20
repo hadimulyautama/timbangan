@@ -42,3 +42,17 @@ async def test_partai_ringkasan_riwayat_konfirmasi_dan_isian_bermakna_sama(klien
     assert any(tag=='label' and a.get('for')=='f-jumlah_karung' for tag,a in items)
     assert next(a for tag,a in items if a.get('id')=='f-jumlah_karung')['aria-describedby']=='bantu-jumlah_karung'
     assert next(a for tag,a in items if tag=='label' and a.get('for')=='f-berat-1')['aria-label']=='Berat timbangan 3 dalam kg'
+
+    # A legacy, still-open outbound Partai must render on SQLite too.
+    # No PostgreSQL proof may be manufactured for this fixture.
+    from app import database
+    from app.timbangan.models import TimbanganTransaksi
+    async with database.SessionLocal() as db:
+        ticket = await db.get(TimbanganTransaksi, 1)
+        ticket.arah = 'KELUAR'
+        await db.commit()
+    r = await klien.get('/timbangan/partai/1?mode=native')
+    assert r.status_code == 200
+    assert '24,69' in r.text
+    assert 'name="native_receipt_proof"' not in r.text
+    assert 'name="kunci"' in r.text
