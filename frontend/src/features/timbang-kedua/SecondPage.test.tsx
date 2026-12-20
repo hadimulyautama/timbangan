@@ -72,3 +72,20 @@ it('free weighing keeps manual tara and Native field set without supplier docume
  const f=save.closest('form')!;expect(new FormData(f).has('berat_acuan_kg')).toBe(false);expect(new FormData(f).has('nomor_acuan')).toBe(false);expect(new FormData(f).get('tara_per_karung_kg')).toBe('0.0000');expect(new FormData(f).get('kunci')).toBe(model.kunci);
  fireEvent(f,new Event('draf-dipulihkan',{bubbles:true}));expect(screen.getByRole('button',{name:'Selesaikan penimbangan'})).toBeEnabled();
 });
+
+
+it('manual Transfer uses frozen route and exact Native field set with no supplier document',async()=>{
+ const transfer={...model,arah:'TRANSFER',nama:'Transfer internal',pihak:'Internal',transfer:{asal:'Gudang asal tersimpan',tujuan:'Silo tujuan tersimpan'}};
+ vi.mocked(fetch).mockImplementation(async(url)=>response(String(url).endsWith('/konteks')?context:{...context,formulir:transfer,redirect:null}));
+ start();const save=await screen.findByRole('button',{name:'Selesaikan penimbangan'});await waitFor(()=>expect(save).toBeEnabled());
+ expect(screen.getByRole('region',{name:'Lintasan transfer tersimpan'})).toHaveTextContent('Gudang asal tersimpan');expect(screen.getByText('Silo tujuan tersimpan')).toBeVisible();
+ expect(screen.getByText('Timbang pertama · bermuatan')).toBeVisible();expect(screen.getByLabelText(/Berat truk kosong/)).toHaveValue('');
+ const f=save.closest('form')!;expect([...new FormData(f).keys()]).toEqual(['kunci','berat_kg','waktu','jumlah_karung','tara_per_karung_kg','catatan']);
+ expect(new FormData(f).get('kunci')).toBe(model.kunci);expect(new FormData(f).get('tara_per_karung_kg')).toBe('0.0000');
+ expect(screen.queryByText('Nota supplier')).toBeNull();expect(screen.queryByText('Dokumen titipan')).toBeNull();expect(f.querySelector('[name=transfer_tujuan]')).toBeNull();
+ fireEvent(f,new Event('draf-dipulihkan',{bubbles:true}));expect(save).toBeEnabled();expect(attachLegacyQueue).toHaveBeenCalledTimes(1);
+});
+it.each([undefined,{asal:'',tujuan:'Gudang'}, {asal:'Gudang',tujuan:null}])('rejects incomplete Transfer presentation before queue initialization: %s',async(transfer)=>{
+ vi.mocked(fetch).mockImplementation(async(url)=>response(String(url).endsWith('/konteks')?context:{...context,formulir:{...model,arah:'TRANSFER',transfer},redirect:null}));
+ start();await screen.findByText('Formulir tidak sesuai.');expect(attachLegacyQueue).not.toHaveBeenCalled();expect(screen.getByRole('link',{name:'Buka tampilan lama'})).toHaveAttribute('href',expect.stringContaining('mode=native'));
+});

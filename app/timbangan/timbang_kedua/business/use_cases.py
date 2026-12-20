@@ -7,7 +7,7 @@ from app.timbangan.antrean.business.services import SesiBerubah
 from app.timbangan.operator.business.navigation import kembali_truk
 from ..persistence.repositories import read
 from .native_context import build
-from .services import supported,project
+from .services import supported_context,project
 
 async def form(request,akun,db,ident,version):
     stamp=scope(request,actor(akun))
@@ -19,7 +19,7 @@ async def form(request,akun,db,ident,version):
     back=kembali_truk(request.query_params.get('kembali','')) or '/timbangan/tiket'
     if b is None:
         data['redirect']='/timbangan/tiket?'+urlencode({'err':'Tiket tidak ditemukan.'});return data,reader
-    if not supported(b.trx):
+    if not await supported_context(db,b.trx):
         data['redirect']=f'/timbangan/tiket/{ident}?'+urlencode({'mode':'native','kembali':back});return data,reader
     ctx=await build(request,current,db,b)
     fresh=await butuh_akun(request)

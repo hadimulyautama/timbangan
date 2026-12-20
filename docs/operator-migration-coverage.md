@@ -1,6 +1,6 @@
 # Cakupan migrasi per alur operator
 
-Basis audit: source produksi #103, 7860ea735e6601f916f779c88ef9ac9287bce729. Tabel sesudah paket Partai MASUK HTML ini hanya berlaku ketika guard/capability/flag masing-masing siap. Ini inventaris source yang telah dikirim, bukan perkiraan dari jumlah PR atau persentase baris kode.
+Basis audit: source produksi #104, ba788ba2b6d2b9e20d77121db230178a419bc75b. Tabel sesudah paket UI Transfer manual ini hanya berlaku ketika guard/capability/flag masing-masing siap. Ini inventaris source yang telah dikirim, bukan perkiraan dari jumlah PR atau persentase baris kode.
 
 ## Definisi hitungan
 
@@ -8,28 +8,28 @@ Satu alur = satu keluarga operasional + mode timbang + transport, dengan kontrak
 
 R = seluruh penulisan timbang standar di alur itu memakai unit Rust dengan guard yang dipublikasikan. N = masih Native. Identitas/master tersimpan atau baru hanya dihitung bila writer keluarga tersebut memang mendukungnya; klien tanpa UUID, pihak free-text dan pengecualian guard tetap dicatat terpisah, tidak dihapus dari status keseluruhan aplikasi.
 
-| Keluarga mandiri (tidak tertaut) | Formulir utama React | Rust antrean #103 | Rust HTML tanpa antrean #103 | Sesudah paket ini: antrean / HTML |
+| Keluarga mandiri (tidak tertaut) | Formulir utama React | Rust antrean #104 | Rust HTML tanpa antrean #104 | Sesudah paket ini: antrean / HTML |
 |---|---|---|---|---|
 | Barang Masuk reguler internal, Dua Kali, lima kode internal | Pertama + kedua | R | R | R / R |
 | Barang Masuk reguler hasil samping, Dua Kali, master aktif Menir/Bekatul/Reject/HS | Pertama + kedua | R | R | R / R |
 | Barang Masuk Jasa/Titipan, Dua Kali, pelanggan tersimpan tanpa pesanan | Pertama + kedua | R | R | R / R |
 | Jasa Timbang Bebas, Sekali, pelanggan tersimpan | Pertama langsung selesai | R | R | R / R |
 | Jasa Timbang Bebas, Dua Kali, pelanggan tersimpan | Pertama + kedua | R | R | R / R |
-| Transfer Internal manual G1→G2, Dua Kali | Pertama React; kedua Native | R | R | R / R |
+| Transfer Internal manual G1→G2, Dua Kali | Pertama + kedua React (manual mandiri) | R | R | R / R |
 | Retur Masuk manual pelanggan, Dua Kali | Pertama React; kedua Native | R | R | R / R |
 | Retur Keluar manual supplier, Dua Kali | Pertama React; kedua Native | R | R | R / R |
-| Partai Kecil MASUK internal, lima kode; satu/beberapa berat | Buat + lanjut React | R | N | R / R |
-| Partai Kecil MASUK hasil samping aktif; satu/beberapa berat | Buat + lanjut React | R | N | R / R |
+| Partai Kecil MASUK internal, lima kode; satu/beberapa berat | Buat + lanjut React | R | R | R / R |
+| Partai Kecil MASUK hasil samping aktif; satu/beberapa berat | Buat + lanjut React | R | R | R / R |
 
-Writer Rust standar: #103 = 18/20 alur; paket ini = 20/20 alur standar mandiri. Kedua kelompok Partai MASUK HTML memakai Rust untuk pembuatan satu/beberapa bobot awal, Simpan sementara dengan/tanpa bobot baru, tambah bobot dan langsung Selesai maupun Selesai tanpa bobot tambahan. Kesepuluh jalur antrean tetap Rust. Pencapaian 20/20 bukan pernyataan seluruh TeraFlow selesai bermigrasi.
+Writer Rust standar: #104 = 20/20 alur; paket UI ini tetap 20/20 alur standar mandiri. Kedua kelompok Partai MASUK HTML memakai Rust untuk pembuatan satu/beberapa bobot awal, Simpan sementara dengan/tanpa bobot baru, tambah bobot dan langsung Selesai maupun Selesai tanpa bobot tambahan. Kesepuluh jalur antrean tetap Rust. Pencapaian 20/20 bukan pernyataan seluruh TeraFlow selesai bermigrasi.
 
-React: tersedia untuk semua tahap formulir utama pada 7/10 keluarga di atas, dan baru tahap pertama pada 3/10 (Transfer/dua Retur). Detail/Riwayat menggunakan komponen bersama. Formulir HTML/no-JS tetap Native dari sisi tampilan meski penulisnya Rust. Mode tampilan dan penulis adalah dua sumbu berbeda; beralih React tidak berarti transaksi sudah Rust. Aktifnya setiap flag React pada suatu sesi produksi harus dibuktikan dari route/sesi; keberadaan aset atau header writer saja tidak cukup. Audit ini tidak membuka sesi operator produksi atau membaca nilai rahasia environment.
+React: tersedia untuk semua tahap formulir utama pada 8/10 keluarga di atas, dan baru tahap pertama pada 2/10 (Retur Masuk dan Retur Keluar manual). Sebelum paket ini #104 adalah 7/10 lengkap dan 3/10 tahap pertama. Detail/Riwayat menggunakan komponen bersama. Formulir HTML/no-JS tetap Native dari sisi tampilan meski penulisnya Rust. Mode tampilan dan penulis adalah dua sumbu berbeda; beralih React tidak berarti transaksi sudah Rust. Aktifnya setiap flag React pada suatu sesi produksi harus dibuktikan dari route/sesi; keberadaan aset atau header writer saja tidak cukup. Audit ini tidak membuka sesi operator produksi atau membaca nilai rahasia environment.
 
 ## Sumber yang menentukan tabel
 
 - Route nyata: app/timbangan/routes/pos.py (pilih/timbang/jasa/partai/tiket) dan frontend/src/app/main.tsx.
 - Form pertama: app/timbangan/{barang_masuk,jasa_masuk,jasa_timbang,transfer_ui,retur_masuk,partai_form}/presentation/controllers.py.
-- Form kedua React: app/timbangan/timbang_kedua/business/services.py:supported; hanya inbound reguler/Jasa serta BEBAS Dua Kali pada tiket terbuka/aktif, tanpa tautan. Transfer/Retur tidak ditambahkan ke predicate ini.
+- Form kedua React: app/timbangan/timbang_kedua/business/services.py:supported; inbound reguler/Jasa, BEBAS Dua Kali, serta Transfer manual G1→G2 sesuai policy existing pada tiket terbuka/aktif tanpa tautan. Dua Retur tetap Native pada tahap kedua. `supported_context` memastikan Transfer PostgreSQL tidak memiliki pointer integrasi; lintasan legacy tetap Native.
 - Writer pertama: masing-masing write/first.py, jasa_timbang/write/{writer,first_two}.py dan partai_form/write/create.py.
 - Writer lanjutan: timbang_kedua/write/writer.py serta partai_form/write/{writer,finish,add_finish}.py.
 - Receipt HTML: barang_masuk/write/native_plain.py, jasa_timbang/write/plain.py, mandiri_plain.py, retur_masuk/write/plain.py serta partai_form/write/plain.py.

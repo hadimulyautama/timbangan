@@ -773,7 +773,9 @@ async def layar_partai(
     aturan = service.aturan_dari_snapshot(baris.trx) or await service.aturan_untuk(db, baris.trx.jenis_kode)
     from app.timbangan.partai_form.write import plain as plain_partai
     key=str(uuid4())
-    proof=plain_partai.form_proof(await plain_partai.snapshot(db,transaksi_id),akun,key,transaksi_id)
+    proof=None
+    if db.bind.dialect.name=='postgresql':
+        proof=plain_partai.form_proof(await plain_partai.snapshot(db,transaksi_id),akun,key,transaksi_id)
     return render(
         request, "partai.html",
         kunci=key, native_receipt_proof=proof,
@@ -940,9 +942,9 @@ async def form_timbang_kedua(
         return redirect(f"/partai/{transaksi_id}")
 
     from app.timbangan.timbang_kedua.presentation.controllers import siap, shell
-    from app.timbangan.timbang_kedua.business.services import supported
+    from app.timbangan.timbang_kedua.business.services import supported_context
     from app.timbangan import siklus_pengiriman as cycle
-    if not await cycle.binding(db,transaksi_id) and request.query_params.get('mode') != 'native' and siap() and supported(baris.trx):
+    if not await cycle.binding(db,transaksi_id) and request.query_params.get('mode') != 'native' and siap() and await supported_context(db,baris.trx):
         return shell(request)
     from app.timbangan.timbang_kedua.business.native_context import build
     return render(request, "timbang2.html", **await build(request,akun,db,baris))
