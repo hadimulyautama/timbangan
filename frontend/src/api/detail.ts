@@ -1,3 +1,4 @@
+import type {components as CustomerComponents} from './detail-retur-pelanggan-generated';
 import type {components as SupplierComponents} from './detail-retur-supplier-generated';
 import type {components as PkComponents} from './detail-transfer-pk-generated';
 import type {components as CycleComponents} from './detail-pengiriman-siklus-generated';
@@ -10,14 +11,30 @@ export type LinkedPkTicket=PkComponents['schemas']['Ticket'];
 export function isLinkedPk(t:Ticket):t is LinkedPkTicket{return 'linked_pk'in t;}
 export type LinkedTicket=CycleComponents['schemas']['Ticket'];
 export function isLinked(t:Ticket):t is LinkedTicket{return 'shipping_cycle'in t;}
+export type CustomerReturnTicket=CustomerComponents['schemas']['Ticket'];
+export function isCustomerReturn(t:Ticket):t is CustomerReturnTicket{return 'customer_return'in t;}
 export type SupplierReturnTicket=SupplierComponents['schemas']['Ticket'];
 export function isSupplierReturn(t:Ticket):t is SupplierReturnTicket{return 'supplier_return'in t;}
-export type Detail=Omit<SupplierComponents['schemas']['Detail'],'contract'>&{contract:3}|Omit<PkComponents['schemas']['Detail'],'contract'>&{contract:3}|Omit<CycleComponents['schemas']['Detail'],'contract'>&{contract:3}|components['schemas']['Detail']|ShippingComponents['schemas']['Detail']|Omit<TransferComponents['schemas']['Detail'],'contract'>&{contract:3};
-export type Ticket=SupplierReturnTicket|LinkedPkTicket|LinkedTicket|components['schemas']['Ticket']|ShippingComponents['schemas']['Ticket']|TransferComponents['schemas']['Ticket'];
+export type Detail=Omit<CustomerComponents['schemas']['Detail'],'contract'>&{contract:3}|Omit<SupplierComponents['schemas']['Detail'],'contract'>&{contract:3}|Omit<PkComponents['schemas']['Detail'],'contract'>&{contract:3}|Omit<CycleComponents['schemas']['Detail'],'contract'>&{contract:3}|components['schemas']['Detail']|ShippingComponents['schemas']['Detail']|Omit<TransferComponents['schemas']['Detail'],'contract'>&{contract:3};
+export type Ticket=CustomerReturnTicket|SupplierReturnTicket|LinkedPkTicket|LinkedTicket|components['schemas']['Ticket']|ShippingComponents['schemas']['Ticket']|TransferComponents['schemas']['Ticket'];
 export function isTransfer(t:Ticket):t is TransferComponents['schemas']['Ticket']{return 'transfer' in t&&typeof t.transfer==='object'&&t.transfer!==null;}
 export function nativeAddress(){const u=new URL(location.href);u.searchParams.set('mode','native');return u.pathname+u.search;}
 export async function readDetail(id:string,back:string,signal:AbortSignal,scope:string):Promise<Detail>{
  const q=new URLSearchParams({id,kembali:back});
+ if(document.querySelector<HTMLMetaElement>('meta[name="teraflow-customer-return"]')?.content===id){
+  let response:Response;
+  try{response=await fetch('/timbangan/api/v1/detail-retur-pelanggan?'+q,{signal,credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','X-TeraFlow-Scope':scope}});}
+  catch(error){if(error instanceof DOMException&&error.name==='AbortError')throw error;throw new ApiError(503,'Rincian retur pelanggan belum terhubung. Coba lagi atau buka rincian lama.');}
+  if(response.status===404){let problem:{code?:string}={};try{problem=await response.json();}catch{}if(problem.code!=='NOT_FOUND')return {contract:3,scope,state:'native',ticket:null,native_href:nativeAddress(),back_href:'/timbangan/transaksi',actions:[]};}
+  if(!response.ok)throw new ApiError(response.status,response.status===409?'Sesi berubah. Muat ulang rincian.':'Rincian retur pelanggan belum dapat dibaca.');
+  if(!response.headers.get('content-type')?.includes('application/json'))throw new ApiError(503,'Respons rincian retur pelanggan belum sah.');
+  let data:CustomerComponents['schemas']['Detail'];try{data=await response.json();}catch{throw new ApiError(503,'Respons rincian retur pelanggan belum sah.');}
+  if(!data||typeof data!=='object'||data.contract!==1||!['native','detail'].includes(data.state))throw new ApiError(503,'Kontrak rincian retur pelanggan berbeda.');
+  if(data.scope!==scope)throw new ApiError(409,'Sesi berubah. Muat ulang rincian.');
+  if(data.state==='detail'&&(!data.ticket||data.ticket.id!==Number(id)||data.ticket.arah!=='RETUR_MASUK'||!data.ticket.customer_return?.source||!['belum', 'menunggu_timbang', 'perlu_koreksi', 'tertahan', 'calon_manual', 'sesuai', 'diterima_otomatis', 'diterima_manual', 'diterima', 'dibatalkan', 'berubah', 'tiket_tidak_aktif', 'tidak_pasti', 'dibatasi'].includes(data.ticket.customer_return.source.status)))throw new ApiError(503,'Identitas rincian retur pelanggan berbeda.');
+  return {...data,contract:3};
+ }
+
  if(document.querySelector<HTMLMetaElement>('meta[name="teraflow-supplier-return"]')?.content===id){
   let response:Response;
   try{response=await fetch('/timbangan/api/v1/detail-retur-supplier?'+q,{signal,credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','X-TeraFlow-Scope':scope}});}

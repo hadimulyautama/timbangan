@@ -78,6 +78,7 @@ pub async fn baca_linked(p:crate::business::models::detail::PilihanTertaut,room:
    let mut data:serde_json::Value=serde_json::from_str(&r.try_get::<String>("data")?)?;
    data["actor_info"]=serde_json::from_str(&who)?;
    if p.kind=="supplier_return"{data["supplier_ref"]=serde_json::to_value(r.try_get::<Option<i32>>("supplier_ref")?)?;}
+   if p.kind=="customer_return"{data["customer_ref"]=serde_json::to_value(r.try_get::<Option<i32>>("customer_ref")?)?;}
    Ok(Rincian{state:"detail".into(),ticket:Some(data)})
   }}
  }).await

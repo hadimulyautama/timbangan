@@ -1,0 +1,1099 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TeraFlow customer return detail read workflow",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "paths": {
+    "/timbangan/api/v1/detail-retur-pelanggan": {
+      "get": {
+        "operationId": "readDetail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          },
+          {
+            "name": "kembali",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-TeraFlow-Scope",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Rincian",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Galat",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Galat",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Galat",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Galat",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Galat",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Galat",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Ticket": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kode",
+          "tanggal",
+          "arah",
+          "jenis_kode",
+          "cara_timbang",
+          "jasa",
+          "nomor_polisi",
+          "nama_sopir",
+          "jumlah_karung",
+          "status_kontrol",
+          "keterangan",
+          "status_tiket",
+          "status_transaksi",
+          "tutup_paksa_alasan",
+          "terkunci",
+          "jumlah_revisi",
+          "void_alasan",
+          "catatan",
+          "timbang1_waktu",
+          "timbang2_waktu",
+          "timbang2_waktu_sistem",
+          "created_at",
+          "timbang1_kg",
+          "timbang2_kg",
+          "berat_bermuatan_kg",
+          "berat_kosong_kg",
+          "tara_lain_kg",
+          "netto_timbangan_kg",
+          "total_tara_kg",
+          "berat_barang_kg",
+          "berat_acuan_kg",
+          "selisih_kg",
+          "selisih_persen",
+          "batas_bawah_kg",
+          "batas_atas_kg",
+          "pihak",
+          "jenis",
+          "muatan",
+          "langkah",
+          "cetak",
+          "pemeriksaan",
+          "customer_return"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "kode": {
+            "type": "string"
+          },
+          "tanggal": {
+            "type": "string"
+          },
+          "arah": {
+            "type": "string"
+          },
+          "jenis_kode": {
+            "type": "string"
+          },
+          "cara_timbang": {
+            "type": "string",
+            "enum": [
+              "PARTAI",
+              "DUA_KALI",
+              "SEKALI"
+            ]
+          },
+          "jasa": {
+            "type": "boolean"
+          },
+          "nomor_polisi": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nama_sopir": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "jumlah_karung": {
+            "type": "integer"
+          },
+          "status_kontrol": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "keterangan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status_tiket": {
+            "type": "string"
+          },
+          "status_transaksi": {
+            "type": "string"
+          },
+          "tutup_paksa_alasan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "terkunci": {
+            "type": "boolean"
+          },
+          "jumlah_revisi": {
+            "type": "integer"
+          },
+          "void_alasan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "catatan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "timbang1_waktu": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "timbang2_waktu": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "timbang2_waktu_sistem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "timbang1_kg": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          },
+          "timbang2_kg": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          },
+          "berat_bermuatan_kg": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          },
+          "berat_kosong_kg": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          },
+          "tara_lain_kg": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          },
+          "netto_timbangan_kg": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          },
+          "total_tara_kg": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          },
+          "berat_barang_kg": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          },
+          "berat_acuan_kg": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          },
+          "selisih_kg": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          },
+          "selisih_persen": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          },
+          "batas_bawah_kg": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          },
+          "batas_atas_kg": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          },
+          "pihak": {
+            "type": "string"
+          },
+          "jenis": {
+            "type": "string"
+          },
+          "muatan": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "urutan",
+                "jenis_kode",
+                "jumlah_karung",
+                "tara_per_karung_kg",
+                "berat_acuan_kg",
+                "nomor_acuan",
+                "catatan"
+              ],
+              "properties": {
+                "urutan": {
+                  "type": "integer"
+                },
+                "jenis_kode": {
+                  "type": "string"
+                },
+                "jumlah_karung": {
+                  "type": "integer"
+                },
+                "tara_per_karung_kg": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                },
+                "berat_acuan_kg": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                },
+                "nomor_acuan": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "catatan": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "langkah": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "urutan",
+                "berat_kg",
+                "waktu",
+                "catatan"
+              ],
+              "properties": {
+                "urutan": {
+                  "type": "integer"
+                },
+                "berat_kg": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                },
+                "waktu": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "catatan": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "cetak": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "urutan",
+                "format",
+                "ulang",
+                "revisi",
+                "alasan",
+                "waktu"
+              ],
+              "properties": {
+                "urutan": {
+                  "type": "integer"
+                },
+                "format": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "ulang": {
+                  "type": "boolean"
+                },
+                "revisi": {
+                  "type": "integer"
+                },
+                "alasan": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "waktu": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "pemeriksaan": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Pemeriksaan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "customer_return": {
+            "$ref": "#/components/schemas/CustomerReturn"
+          }
+        }
+      },
+      "Detail": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "contract",
+          "scope",
+          "state",
+          "ticket",
+          "native_href",
+          "back_href",
+          "actions"
+        ],
+        "properties": {
+          "contract": {
+            "type": "integer",
+            "const": 1
+          },
+          "scope": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "detail",
+              "native"
+            ]
+          },
+          "ticket": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ticket"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "native_href": {
+            "type": "string"
+          },
+          "back_href": {
+            "type": "string"
+          },
+          "lock_reason": {
+            "type": "string"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "label",
+                "href"
+              ],
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "href": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "Pemeriksaan": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "status",
+          "kategori_hasil",
+          "catatan_resolusi",
+          "ditutup_pada",
+          "dilaporkan_ke",
+          "kategori_label"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "status": {
+            "type": "string",
+            "const": "SELESAI"
+          },
+          "kategori_hasil": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "catatan_resolusi": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ditutup_pada": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "dilaporkan_ke": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kategori_label": {
+            "type": "string"
+          }
+        }
+      },
+      "CustomerReturn": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source",
+          "device",
+          "first_actor",
+          "second_actor",
+          "print_actors",
+          "links"
+        ],
+        "properties": {
+          "source": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "status",
+              "label",
+              "pesan",
+              "acuan",
+              "data"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "belum",
+                  "menunggu_timbang",
+                  "perlu_koreksi",
+                  "tertahan",
+                  "calon_manual",
+                  "sesuai",
+                  "diterima_otomatis",
+                  "diterima_manual",
+                  "diterima",
+                  "dibatalkan",
+                  "berubah",
+                  "tiket_tidak_aktif",
+                  "tidak_pasti",
+                  "dibatasi"
+                ]
+              },
+              "label": {
+                "type": "string"
+              },
+              "pesan": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "acuan": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "data": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "tiket_id",
+                      "kode_tiket",
+                      "pelanggan_id",
+                      "pengajuan_id",
+                      "asal",
+                      "muatan",
+                      "total_rincian_kg",
+                      "pemeriksaan",
+                      "wajib_manual",
+                      "penerimaan"
+                    ],
+                    "properties": {
+                      "tiket_id": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "kode_tiket": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "pelanggan_id": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "pengajuan_id": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 1
+                      },
+                      "asal": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "id",
+                              "kode",
+                              "pelanggan_id",
+                              "tiket_id",
+                              "tiket_kode",
+                              "kiriman_id"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "kode": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "pelanggan_id": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "tiket_id": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 1
+                              },
+                              "tiket_kode": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "kiriman_id": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 1
+                              }
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "muatan": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "nama",
+                            "merek",
+                            "mutu",
+                            "kemasan",
+                            "satuan",
+                            "pemilik",
+                            "gudang",
+                            "catatan",
+                            "ukuran_kg",
+                            "berat_kg",
+                            "tara_toleransi_kg",
+                            "outgoing_item_id",
+                            "jumlah_karung"
+                          ],
+                          "properties": {
+                            "nama": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "merek": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "mutu": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "kemasan": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "satuan": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "pemilik": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "gudang": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "catatan": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "ukuran_kg": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "berat_kg": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "tara_toleransi_kg": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "outgoing_item_id": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 1
+                            },
+                            "jumlah_karung": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 0
+                            }
+                          }
+                        }
+                      },
+                      "total_rincian_kg": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "pemeriksaan": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "status",
+                              "alasan",
+                              "berat_tiket_kg",
+                              "berat_rincian_kg",
+                              "selisih_kg",
+                              "toleransi_kg"
+                            ],
+                            "properties": {
+                              "status": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "alasan": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "berat_tiket_kg": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "berat_rincian_kg": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "selisih_kg": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "toleransi_kg": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "wajib_manual": {
+                        "type": "boolean"
+                      },
+                      "penerimaan": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "id",
+                              "kode",
+                              "berat_stok_kg",
+                              "waktu"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "kode": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "berat_stok_kg": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "waktu": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "device": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "first_actor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "second_actor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "print_actors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "sequence",
+                "name"
+              ],
+              "properties": {
+                "sequence": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "links": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [],
+            "properties": {
+              "proposal": {
+                "type": "string"
+              },
+              "origin": {
+                "type": "string"
+              },
+              "origin_ticket": {
+                "type": "string"
+              },
+              "receipt": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "timbangan_sesi"
+      }
+    }
+  },
+  "security": [
+    {
+      "session": []
+    }
+  ]
+}

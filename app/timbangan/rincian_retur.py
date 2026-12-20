@@ -28,6 +28,11 @@ async def baca(db, trx, akun, pemeriksaan, cetak, *, lihat=None):
         ids.update([pemeriksaan.dibuka_oleh_id, pemeriksaan.ditutup_oleh_id])
     orang = dict((await db.execute(select(TimbanganAkun.id, TimbanganAkun.nama)
         .where(TimbanganAkun.id.in_([i for i in ids if i])))).all())
+    result = await status_sumber(trx, akun, lihat=lihat)
+    return dict(**result, orang=orang)
+
+
+async def status_sumber(trx, akun, *, lihat=None):
     data, pesan, status = None, None, 'dibatasi'
     if akun.akun_id:
         try:
@@ -49,4 +54,4 @@ async def baca(db, trx, akun, pemeriksaan, cetak, *, lihat=None):
     acuan = trx.berat_acuan_kg
     if trx.status_kontrol == 'TANPA_KONTROL' and not acuan:
         acuan = None
-    return dict(data=data, status=status, label=LABEL[status], pesan=pesan, orang=orang, acuan=acuan)
+    return dict(data=data, status=status, label=LABEL[status], pesan=pesan, acuan=acuan)

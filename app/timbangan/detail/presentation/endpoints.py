@@ -55,3 +55,8 @@ async def linked_pk_detail(request:Request,id:str,akun=Depends(butuh_akun)):
 async def supplier_return_detail(request:Request,id:str,akun=Depends(butuh_akun)):
     from .supplier_return import read
     return await read(request,akun,id)
+
+@linked_pk_router.get('/detail-retur-pelanggan')
+async def customer_return_detail(request:Request,id:str,akun=Depends(butuh_akun)):
+    from .customer_return import read
+    return await read(request,akun,id)

@@ -19,9 +19,13 @@ def source_ok():
  except OSError:return False
 
 def available(kind):
- from . import linked_shipping as shipping,linked_pk as pk
- from . import supplier_return as sr
- return kind in('shipping','pk','supplier_return')and (shipping.enabled()if kind=='shipping'else pk.enabled()if kind=='pk'else sr.enabled()and sr.source_ok()and os.getenv('TERAFLOW_RUST_SUPPLIER_RETURN_DETAIL','1')=='1')and os.getenv('TERAFLOW_RUST_LINKED_DETAIL','1')=='1'and settings.database_url.startswith(('postgresql','postgres:'))and source_ok()and rr._aktif()and rr._KLIEN is not None and rr._KUNCI is not None and rr._PROSES is not None and rr._PROSES.returncode is None and rr._KEMAMPUAN.get('detail_supplier_return_v1'if kind=='supplier_return'else'detail_tertaut_v1')is True
+ from . import linked_shipping as shipping,linked_pk as pk,supplier_return as sr,customer_return as cr
+ if kind=='shipping':ready=shipping.enabled();cap='detail_tertaut_v1'
+ elif kind=='pk':ready=pk.enabled();cap='detail_tertaut_v1'
+ elif kind=='supplier_return':ready=sr.enabled()and sr.source_ok()and os.getenv('TERAFLOW_RUST_SUPPLIER_RETURN_DETAIL','1')=='1';cap='detail_supplier_return_v1'
+ elif kind=='customer_return':ready=cr.enabled()and cr.source_ok()and os.getenv('TERAFLOW_RUST_CUSTOMER_RETURN_DETAIL','1')=='1';cap='detail_customer_return_v1'
+ else:return False
+ return ready and os.getenv('TERAFLOW_RUST_LINKED_DETAIL','1')=='1'and settings.database_url.startswith(('postgresql','postgres:'))and source_ok()and rr._aktif()and rr._KLIEN is not None and rr._KUNCI is not None and rr._PROSES is not None and rr._PROSES.returncode is None and rr._KEMAMPUAN.get(cap)is True
 
 def rows(values,columns):
  if not isinstance(values,list)or len(values)>4096:raise ValueError('Stored rows unavailable')
@@ -36,12 +40,12 @@ def rows(values,columns):
   result.append(N(**value))
  return result
 
-def unpack(body,ident,akun,*,supplier=False):
+def unpack(body,ident,akun,*,supplier=False,customer=False):
  if not isinstance(body,dict)or set(body)!={'state','ticket'}:raise ValueError('Linked contract differs')
  if body['state']=='missing'and body['ticket']is None:return None,None,None,None,None
  if body['state']!='detail' or not isinstance(body['ticket'],dict):raise ValueError('Linked snapshot unavailable')
  raw=body['ticket']
- if set(raw)!=({'ticket','supplier_name','rule_name','rules_empty','inspection','binding','receipt','people','actor_info'}|({'supplier_ref'}if supplier else set())):raise ValueError('Linked snapshot fields differ')
+ if set(raw)!=({'ticket','supplier_name','rule_name','rules_empty','inspection','binding','receipt','people','actor_info'}|({'supplier_ref'}if supplier else set())|({'customer_ref'}if customer else set())):raise ValueError('Linked snapshot fields differ')
  values=raw['ticket']
  extra=('pihak_nama','pengiriman_snapshot','lintasan_transfer','pengiriman_pk_id','pengiriman_pk_status','timbang1_petugas_id','timbang2_petugas_id','perangkat_kode','updated_at','muatan','penimbangan','cetak')
  if not isinstance(values,dict)or set(values)!=set(dao.SCALARS+dao.WEIGHTS+extra)or type(values['id'])is not int or values['id']!=ident:raise ValueError('Ticket identity differs')
@@ -98,7 +102,10 @@ async def read(kind,ident,akun):
    async for chunk in response.aiter_bytes():
     data.extend(chunk)
     if len(data)>1024*1024:return None
-  if kind=='supplier_return':
+  if kind=='customer_return':
+   from .customer_return import decode as decode_return
+   result,binding=decode_return(json.loads(data),ident,akun)
+  elif kind=='supplier_return':
    from .supplier_return import decode as decode_return
    result,binding=decode_return(json.loads(data),ident,akun)
   else:result,binding=decode(json.loads(data),ident,kind,akun)

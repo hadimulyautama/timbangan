@@ -8,7 +8,7 @@ from app.timbangan.antrean.business.services import SesiBerubah
 from app.timbangan.detail.business import services
 
 def siap():return os.getenv('TERAFLOW_REACT_DETAIL','1')=='1' and (DIST/'index.html').is_file()
-def shell(request=None,*,linked_shipping_id=None,linked_pk_id=None,supplier_return_id=None):
+def shell(request=None,*,linked_shipping_id=None,linked_pk_id=None,supplier_return_id=None,customer_return_id=None):
     # Presentation only; the existing reader, authorization and writers stay put.
     import html
     source=(DIST/'index.html').read_text()
@@ -22,6 +22,7 @@ def shell(request=None,*,linked_shipping_id=None,linked_pk_id=None,supplier_retu
     from app.timbangan.barang_masuk.presentation.controllers import siap as siap_masuk
     if siap_masuk():source=source.replace('</head>','<meta name="teraflow-inbound-ui" content="1"></head>')
     if linked_shipping_id is not None:source=source.replace('</head>',f'<meta name="teraflow-linked-shipping" content="{int(linked_shipping_id)}"></head>')
+    if customer_return_id is not None:source=source.replace('</head>',f'<meta name="teraflow-customer-return" content="{int(customer_return_id)}"></head>')
     if supplier_return_id is not None:source=source.replace('</head>',f'<meta name="teraflow-supplier-return" content="{int(supplier_return_id)}"></head>')
     if linked_pk_id is not None:source=source.replace('</head>',f'<meta name="teraflow-linked-pk" content="{int(linked_pk_id)}"></head>')
     if siap_transfer():source=source.replace('</head>','<meta name="teraflow-detail-transfer" content="1"></head>')
