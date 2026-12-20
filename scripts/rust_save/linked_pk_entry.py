@@ -41,26 +41,27 @@ async def run():
       expected=(None,'selesai','menunggu_admin')[row['stage']]
       if row['stage']==0:assert t['linked_pk']['sync_status']in(None,'baru') and t['timbang2_kg']is None
       else:assert t['linked_pk']['sync_status']==expected and Decimal(t['berat_barang_kg'])==(30 if row['stage']==1 else 29),t
-      assert t['linked_pk']['padi_href']==origin+'/transfer-bertahap?pengiriman='+str(row['journey']);assert z.headers['cache-control']=='private, no-store'and z.headers['x-teraflow-detail-reader']=='native-readonly';assert 'harga'not in json.dumps(t['linked_pk'])
+      assert t['linked_pk']['padi_href']==origin+'/transfer-bertahap?pengiriman='+str(row['journey']);assert z.headers['cache-control']=='private, no-store'and z.headers['x-teraflow-detail-reader']==('laravel-rust'if os.getenv('UJI_LINKED_READERS')=='1'else'native-readonly');assert 'harga'not in json.dumps(t['linked_pk'])
       native=await c.get(f'/timbangan/transaksi/{tid}?mode=native');assert native.status_code==200 and f'Perjalanan PK #{row["journey"]}'in native.text
       assert(await c.get('/timbangan/api/v1/detail-transfer-pk',params={'id':tid},headers={'x-teraflow-scope':'wrong-company'})).status_code==409
       repeats=await asyncio.gather(*(c.get('/timbangan/api/v1/detail-transfer-pk',params={'id':tid})for _ in range(3)));assert all(z.status_code==200 and z.json()==d for z in repeats)
       rec('PK-local-Native-parity-real-linked-open-finished-admin-parallel-GET',stage=row['stage'],status=t['linked_pk']['sync_status'])
      assert await all_state()==before and not peer_calls;rec('all-business-tables-invariant-no-peer-call-no-callback-on-read',tables=len(before))
      tid=cases[1]['ticket']
-     for field,value in [('status_transaksi','VOID'),('status_tiket','DITUTUP_PAKSA'),('linked_empty',None),('wrong_snapshot',None),('manual',None)]:
+     for field,value in [('status_transaksi','VOID'),('status_tiket','DITUTUP_PAKSA'),('linked_empty',None),('wrong_snapshot',None),('manual',None),('bad_route',None)]:
       async with Session()as db:
        t=await db.get(T,tid)
        if field in('status_transaksi','status_tiket'):oldvalue=getattr(t,field);setattr(t,field,value)
        else:
         oldvalue=(t.lintasan_transfer,t.pengiriman_pk_id)
         if field=='manual':t.pengiriman_pk_id=None
+        elif field=='bad_route':t.lintasan_transfer={'versi':1,'_pengiriman_pk':{'id':t.pengiriman_pk_id}}
         else:
          route=json.loads(json.dumps(t.lintasan_transfer));route['_pengiriman_pk']={**route['_pengiriman_pk'],'total':None,'items':[]}if field=='linked_empty'else{**route['_pengiriman_pk'],'id':2147483647};t.lintasan_transfer=route
        await db.commit()
       try:
        invariant=await all_state();z=await c.get('/timbangan/api/v1/detail-transfer-pk',params={'id':tid});assert z.status_code==200,z.text;d=z.json()
-       if field in('wrong_snapshot','manual'):assert d['state']=='native'
+       if field in('wrong_snapshot','manual','bad_route'):assert d['state']=='native'
        else:
         assert d['state']=='detail'
         if field=='linked_empty':assert d['ticket']['linked_pk']['source_kg']is None and not d['ticket']['linked_pk']['items']
@@ -89,7 +90,7 @@ async def run():
       os.environ['TERAFLOW_REACT_DETAIL_PK']=flag;h=Response();await health(h);assert h.headers['x-teraflow-linked-pk-detail']==('react-ready'if flag=='1'else'native')
       if flag=='0':assert(await c.get('/timbangan/api/v1/detail-transfer-pk',params={'id':tid})).json()['state']=='native';normal=await c.get(f'/timbangan/transaksi/{tid}');assert 'name="teraflow-linked-pk"'not in normal.text
      rec('flag-off-rollback-keeps-Native-route-and-readiness')
-     if C==41:
+     if C==41 and os.getenv('UJI_LINKED_API_ONLY')!='1':
       from playwright.async_api import async_playwright,expect
       async with A.fixture_server()as tf:
        async with async_playwright()as pw:
