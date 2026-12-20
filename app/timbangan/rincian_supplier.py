@@ -3,6 +3,7 @@
 Tidak menebak relasi dari catatan ataupun PkRejection. Angka pengajuan tetap
 angka sumber PadiFlow; tidak dipakai menghitung ulang hasil tiket TeraFlow.
 """
+import os
 from decimal import Decimal, InvalidOperation
 from datetime import datetime
 from app.timbangan import klien_produksi
@@ -37,6 +38,39 @@ def _teks(data, nama, *, wajib=False):
     if not isinstance(nilai, str) or (wajib and not nilai.strip()):
         raise ValueError('Keterangan sumber tidak lengkap.')
     return nilai
+
+
+def efektif_aktif():
+    return os.getenv('TERAFLOW_READ_RETUR_EFEKTIF', '1') == '1'
+
+
+def pencatatan_efektif(data, jumlah_baris):
+    """Only an optional existing PF aggregate; never merge rows by position."""
+    if not isinstance(data, dict) or type(data.get('versi')) is not int or not 0 < data['versi'] <= 2147483647:
+        raise ValueError('Versi pencatatan PadiFlow belum sah.')
+    if type(data.get('dibatalkan_administratif')) is not bool or data.get('keberadaan') not in (None, '', 'di_luar', 'kembali'):
+        raise ValueError('Keadaan pencatatan PadiFlow belum sah.')
+    rows = data.get('items')
+    if not isinstance(rows, list) or not 0 < len(rows) == jumlah_baris <= 1000:
+        raise ValueError('Rincian pencatatan PadiFlow belum lengkap.')
+    def nonnegative(v):
+        if not isinstance(v, str) or len(v) > 64:
+            raise ValueError('Angka pencatatan PadiFlow tidak sah.')
+        n = Decimal(v)
+        if not n.is_finite() or n < 0 or n > Decimal('99999999999999'):
+            raise ValueError('Angka pencatatan PadiFlow tidak sah.')
+        return n
+    total = nonnegative(data.get('total_kg'))
+    ids = set(); summed = Decimal(0)
+    for row in rows:
+        if not isinstance(row, dict) or _id(row.get('item_id')) in ids:
+            raise ValueError('Identitas rincian pencatatan PadiFlow tidak sah.')
+        ids.add(row['item_id']); nonnegative(row.get('jumlah')); summed += nonnegative(row.get('bobot_kg'))
+    if total != summed:
+        raise ValueError('Total pencatatan PadiFlow berbeda dari rinciannya.')
+    return dict(versi=data['versi'], total_kg=total,
+                dibatalkan_administratif=data['dibatalkan_administratif'],
+                keberadaan=data['keberadaan'])
 
 
 def periksa(data, trx):
@@ -84,6 +118,13 @@ def periksa(data, trx):
             waktu=datetime.fromisoformat(_teks(selesai, 'waktu', wajib=True)),
             total_kg=_angka(selesai.get('total_kg')),
             metode_verifikasi=_teks(selesai, 'metode_verifikasi', wajib=True))
+    if 'pencatatan_efektif' in data:
+        if status != 'selesai_gudang' or selesai is None:
+            raise ValueError('Pencatatan efektif memerlukan catatan pengeluaran awal.')
+        if efektif_aktif():
+            hasil['efektif'] = pencatatan_efektif(data['pencatatan_efektif'], len(hasil['items']))
+        else:
+            hasil['efektif_dibatasi'] = True
     return status, hasil
 
 

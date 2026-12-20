@@ -21,6 +21,19 @@
       </dl>
     </details>{% endif %}
     {% endif %}
+    {% if p.efektif %}
+    <section class="rs-item" aria-label="Pencatatan efektif PadiFlow" data-retur-efektif>
+      <h3>Pencatatan efektif terbaru · PadiFlow</h3>
+      <dl class="rs-data">
+        <div><dt>Revisi pencatatan PadiFlow</dt><dd>{{ p.efektif.versi }}</dd></div>
+        <div><dt>Bobot pencatatan efektif</dt><dd>{{ p.efektif.total_kg|kg(2) }}</dd></div>
+        <div><dt>Pembatalan administratif</dt><dd>{{ 'Tercatat' if p.efektif.dibatalkan_administratif else 'Tidak tercatat' }}</dd></div>
+        <div><dt>Keberadaan dalam catatan PadiFlow</dt><dd>{{ {'di_luar':'Dinyatakan masih di luar', 'kembali':'Dinyatakan kembali'}.get(p.efektif.keberadaan, 'Belum dinyatakan') }}</dd></div>
+      </dl>
+      <p class="bantu">Angka ini merupakan pencatatan PadiFlow setelah koreksi, bukan bacaan timbangan baru. Pengajuan dan pengeluaran awal di halaman ini tetap sebagai riwayat. Pembatalan administratif atau pernyataan kembali bukan bukti penerimaan supplier maupun penerimaan kembali ke gudang.</p>
+      <p><a href="{{ produksi_url }}/retur-supplier/{{ p.id }}">Periksa rincian dan audit terbaru di PadiFlow →</a></p>
+    </section>
+    {% elif p.efektif_dibatasi %}<p role="status">Pembaca pencatatan efektif sedang dinonaktifkan. Periksa rincian terbaru melalui PadiFlow; angka pengajuan dan pengeluaran awal tetap historis.</p>{% endif %}
     <h3>Barang dalam pengajuan</h3>
     <p class="bantu">Rincian dan bobot berasal dari catatan PadiFlow, bukan hasil timbang terpisah atau dokumen pembanding baru.</p>
     {% for item in p['items'] %}

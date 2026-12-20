@@ -15,6 +15,12 @@ from app.timbangan.models import TimbanganAkun, TimbanganTransaksi, TimbanganAud
 from hmu_identitas import peran as P
 
 
+@pytest.fixture(autouse=True)
+def native_detail_fallback(monkeypatch):
+    # HTTP-only tests guard the retained Native panel, not the React bootstrap.
+    monkeypatch.setenv('TERAFLOW_REACT_DETAIL','0')
+
+
 async def tiket(selesai=True):
     async with database.SessionLocal() as db:
         a=await db.scalar(select(TimbanganAkun).where(TimbanganAkun.username=='budi'))
@@ -143,7 +149,7 @@ async def test_terbuka_dan_muatan_belum_terbaca_tidak_menghalangi_timbang(klien,
 
 
 @pytest.mark.parametrize('http_status',[200,403,409,500])
-async def test_klien_memakai_get_dan_identitas_akun(monkeypatch,http_status):
+async def test_klien_memakai_get_dan_identitas_akun(klien,monkeypatch,http_status):
     calls=[];client=httpx.AsyncClient
     async def handler(req):
         calls.append(req)
@@ -205,3 +211,45 @@ async def test_pointer_asal_tidak_menambah_blokir_koreksi_batal(klien):
         await service.void_transaksi(db,akun=a,trx=t,alasan='Batal aman')
         assert t.status_transaksi=='VOID'
         assert await db.scalar(text('SELECT penerimaan_tiket_id FROM retur_supplier'))==tid
+
+
+def efektif_payload(total='20',cancelled=False,where=None):
+    return dict(versi=1,total_kg=total,dibatalkan_administratif=cancelled,keberadaan=where,
+                items=[dict(item_id=901,jumlah=total,bobot_kg=total)])
+
+
+@pytest.mark.parametrize('total,cancelled,where',[('20',False,None),('0',True,'kembali'),('20.12500000',True,'di_luar')])
+async def test_pencatatan_efektif_terpisah_dari_awal_dan_hasil_fisik(klien,monkeypatch,total,cancelled,where):
+    tid=await tiket();await tautkan('miftah');data,calls=await sumber(monkeypatch,tid,'selesai_gudang')
+    data['pengajuan']['items']=data['pengajuan']['items'][1:];data['pengajuan']['total_kg']='50';data['pengajuan']['items'][0].update(jumlah='50',bobot_kg='50')
+    data['penyelesaian']=dict(kode='KELUAR-AWAL-UJI',waktu='2026-12-20T07:00:00+07:00',total_kg='50',metode_verifikasi='otomatis')
+    data['pencatatan_efektif']=efektif_payload(total,cancelled,where);data['pencatatan_efektif']['harga']='RAHASIA-EFEKTIF'
+    await login(klien,'miftah')
+    async with database.SessionLocal() as db:
+        t=await db.get(TimbanganTransaksi,tid);before=(t.timbang1_kg,t.timbang2_kg,t.berat_barang_kg,t.total_tara_kg)
+        audit=await db.scalar(select(func.count()).select_from(TimbanganAudit))
+    for _ in range(2):
+        r=await klien.get(f'/timbangan/transaksi/{tid}?mode=native');assert r.status_code==200
+        assert 'data-retur-efektif' in r.text and 'Pencatatan efektif terbaru' in r.text and 'RAHASIA-EFEKTIF' not in r.text
+        assert 'KELUAR-AWAL-UJI' in r.text and 'bukan bacaan timbangan baru' in r.text
+        assert 'bukan bukti penerimaan supplier' in r.text and '/retur-supplier/99' in r.text
+    async with database.SessionLocal() as db:
+        t=await db.get(TimbanganTransaksi,tid);assert before==(t.timbang1_kg,t.timbang2_kg,t.berat_barang_kg,t.total_tara_kg)
+        assert await db.scalar(select(func.count()).select_from(TimbanganAudit))==audit
+
+
+@pytest.mark.parametrize('bad',[{'versi':True},{'versi':0},{'total_kg':'NaN'},{'total_kg':'-1'},{'total_kg':'21'}, {'dibatalkan_administratif':'false'},{'keberadaan':'sudah_diterima'},{'items':[]},{'items':[dict(item_id=True,jumlah='20',bobot_kg='20')]},{'items':[dict(item_id=901,jumlah='-1',bobot_kg='20')]}])
+async def test_pencatatan_efektif_rusak_tidak_menjadi_sukses_palsu(klien,monkeypatch,bad):
+    tid=await tiket();await tautkan('miftah');data,_=await sumber(monkeypatch,tid,'selesai_gudang')
+    data['pengajuan']['items']=data['pengajuan']['items'][:1]
+    data['penyelesaian']=dict(kode='KELUAR-UJI',waktu='2026-12-20T07:00:00+07:00',total_kg='50',metode_verifikasi='otomatis')
+    data['pencatatan_efektif']={**efektif_payload(),**bad}
+    await login(klien,'miftah');r=await klien.get(f'/timbangan/transaksi/{tid}?mode=native')
+    assert r.status_code==200 and 'data-retur-efektif' not in r.text and 'Status pengajuan belum dapat dipastikan' in r.text
+
+
+async def test_pembaca_efektif_flag_off_tidak_mengaku_angka_awal_terbaru(klien,monkeypatch):
+    tid=await tiket();await tautkan('miftah');data,_=await sumber(monkeypatch,tid,'selesai_gudang')
+    data['penyelesaian']=dict(kode='KELUAR-UJI',waktu='2026-12-20T07:00:00+07:00',total_kg='50',metode_verifikasi='otomatis')
+    data['pencatatan_efektif']=efektif_payload();await login(klien,'miftah');monkeypatch.setenv('TERAFLOW_READ_RETUR_EFEKTIF','0')
+    r=await klien.get(f'/timbangan/transaksi/{tid}?mode=native');assert 'data-retur-efektif' not in r.text and 'Pembaca pencatatan efektif sedang dinonaktifkan' in r.text
