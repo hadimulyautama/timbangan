@@ -1,0 +1,229 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TeraFlow read-only system settings",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/timbangan/api/v1/pengaturan/sistem": {
+      "get": {
+        "operationId": "bacaSistemPengaturan",
+        "responses": {
+          "200": {
+            "description": "Session-scoped Native-equivalent system view; masked admin-only session status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required"
+          },
+          "409": {
+            "description": "Session changed"
+          },
+          "422": {
+            "description": "Query selectors not accepted"
+          },
+          "503": {
+            "description": "Read unavailable"
+          },
+          "403": {
+            "description": "Existing product access denied"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Parameter": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "nama",
+          "nilai",
+          "env",
+          "arti"
+        ],
+        "properties": {
+          "nama": {
+            "type": "string"
+          },
+          "nilai": {
+            "type": "string"
+          },
+          "env": {
+            "type": "string"
+          },
+          "arti": {
+            "type": "string"
+          }
+        }
+      },
+      "SystemSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "akun",
+          "nama",
+          "peran",
+          "zona",
+          "versi",
+          "perangkat",
+          "contract",
+          "navigasi",
+          "bukti",
+          "sesi",
+          "boleh_ubah_operasional",
+          "aplikasi",
+          "skema"
+        ],
+        "properties": {
+          "scope": {
+            "type": "string"
+          },
+          "akun": {
+            "type": "string"
+          },
+          "nama": {
+            "type": "string"
+          },
+          "peran": {
+            "type": "string"
+          },
+          "zona": {
+            "type": "string"
+          },
+          "versi": {
+            "type": "string"
+          },
+          "perangkat": {
+            "type": "string"
+          },
+          "contract": {
+            "const": 1
+          },
+          "navigasi": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "href",
+                "label"
+              ],
+              "properties": {
+                "href": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "bukti": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "$ref": "#/components/schemas/Parameter"
+            }
+          },
+          "sesi": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "maxItems": 2,
+                "items": {
+                  "$ref": "#/components/schemas/Parameter"
+                }
+              }
+            ]
+          },
+          "boleh_ubah_operasional": {
+            "type": "boolean"
+          },
+          "aplikasi": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "versi",
+              "komit",
+              "revisi"
+            ],
+            "properties": {
+              "versi": {
+                "type": "string"
+              },
+              "komit": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revisi": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "skema": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "keadaan",
+                  "revisi",
+                  "head"
+                ],
+                "properties": {
+                  "keadaan": {
+                    "type": "string"
+                  },
+                  "revisi": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "head": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "timbangan_sesi"
+      }
+    }
+  },
+  "security": [
+    {
+      "session": []
+    }
+  ]
+}
