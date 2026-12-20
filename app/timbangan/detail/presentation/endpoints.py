@@ -38,3 +38,9 @@ async def baca_transfer(request:Request,id:str='',akun=Depends(butuh_akun)):
     from app.timbangan.detail.business.services import TransferActor
     a=actor(akun)
     return await controllers.baca_transfer(request,TransferActor(**vars(a),token_version=akun.token_version),id)
+
+router_shipping_cycle=APIRouter(prefix='/timbangan/api/v1/detail-pengiriman-siklus',tags=['Detail Pengiriman Siklus v1'])
+@router_shipping_cycle.get('')
+async def baca_siklus(request:Request,id:str='',akun=Depends(butuh_akun)):
+    from .linked_shipping import read
+    return await read(request,akun,id)

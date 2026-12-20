@@ -142,6 +142,11 @@ async def rincian(
     from app.timbangan.detail.presentation.controllers import siap, shell, siap_transfer
     # Messages after a legacy action stay on its original page. This branch
     # serves a read-only shell only; all mutations still use their old routes.
+    from app.timbangan.detail.persistence.linked_shipping import enabled as linked_read_enabled, eligible as linked_read_eligible
+    if cycle_binding and linked_read_enabled() and siap() and request.query_params.get('mode')!='native' and not any(k in request.query_params for k in ('err','ok')):
+        bound=await service.ambil_transaksi(db,transaksi_id)
+        if bound and linked_read_eligible(bound.trx,cycle_binding) and await service.pemeriksaan_transaksi(db,transaksi_id) is None:
+            return shell(request,linked_shipping_id=transaksi_id)
     if not cycle_binding and siap() and request.query_params.get('mode')!='native' and not any(k in request.query_params for k in ('err','ok')):
         return shell(request)
     try:

@@ -1,14 +1,30 @@
+import type {components as CycleComponents} from './detail-pengiriman-siklus-generated';
 import type {components as TransferComponents} from './detail-transfer-generated';
 import type {components as IncomingComponents} from './barang-masuk-generated';
 import type {components} from './detail-v3-generated';
 import type {components as ShippingComponents} from './detail-pengiriman-generated';
 import {ApiError} from './antrean';
-export type Detail=components['schemas']['Detail']|ShippingComponents['schemas']['Detail']|Omit<TransferComponents['schemas']['Detail'],'contract'>&{contract:3};
-export type Ticket=components['schemas']['Ticket']|ShippingComponents['schemas']['Ticket']|TransferComponents['schemas']['Ticket'];
+export type LinkedTicket=CycleComponents['schemas']['Ticket'];
+export function isLinked(t:Ticket):t is LinkedTicket{return 'shipping_cycle'in t;}
+export type Detail=Omit<CycleComponents['schemas']['Detail'],'contract'>&{contract:3}|components['schemas']['Detail']|ShippingComponents['schemas']['Detail']|Omit<TransferComponents['schemas']['Detail'],'contract'>&{contract:3};
+export type Ticket=LinkedTicket|components['schemas']['Ticket']|ShippingComponents['schemas']['Ticket']|TransferComponents['schemas']['Ticket'];
 export function isTransfer(t:Ticket):t is TransferComponents['schemas']['Ticket']{return 'transfer' in t&&typeof t.transfer==='object'&&t.transfer!==null;}
 export function nativeAddress(){const u=new URL(location.href);u.searchParams.set('mode','native');return u.pathname+u.search;}
 export async function readDetail(id:string,back:string,signal:AbortSignal,scope:string):Promise<Detail>{
  const q=new URLSearchParams({id,kembali:back});
+ if(document.querySelector<HTMLMetaElement>('meta[name="teraflow-linked-shipping"]')?.content===id){
+  let response:Response;
+  try{response=await fetch('/timbangan/api/v1/detail-pengiriman-siklus?'+q,{signal,credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','X-TeraFlow-Scope':scope}});}
+  catch(error){if(error instanceof DOMException&&error.name==='AbortError')throw error;throw new ApiError(503,'Rincian siklus belum terhubung. Coba lagi atau buka rincian lama.');}
+  if(!response.ok)throw new ApiError(response.status,response.status===409?'Sesi berubah. Muat ulang rincian.':'Rincian siklus belum dapat dibaca.');
+  if(!response.headers.get('content-type')?.includes('application/json'))throw new ApiError(503,'Respons rincian siklus belum sah.');
+  let data:CycleComponents['schemas']['Detail'];try{data=await response.json();}catch{throw new ApiError(503,'Respons rincian siklus belum sah.');}
+  if(!data||typeof data!=='object'||data.contract!==1||!['native','detail'].includes(data.state))throw new ApiError(503,'Kontrak rincian siklus berbeda.');
+  if(data.scope!==scope)throw new ApiError(409,'Sesi berubah. Muat ulang rincian.');
+  if(data.state==='detail'&&(!data.ticket||!data.ticket.shipping_cycle||data.ticket.id!==Number(id)||data.ticket.shipping_cycle.ticket_id!==Number(id)||!['pending','preparing','confirmed','missing'].includes(data.ticket.shipping_cycle.ack)))throw new ApiError(503,'Identitas rincian siklus berbeda.');
+  return {...data,contract:3};
+ }
+
  let r:Response;
  try{r=await fetch('/timbangan/api/v3/detail?'+q,{signal,credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','X-TeraFlow-Scope':scope}});}
  catch(error){if(error&&typeof error==='object'&&'name' in error&&error.name==='AbortError')throw error;throw new ApiError(503,'Tidak terhubung. Periksa koneksi, lalu coba lagi.');}

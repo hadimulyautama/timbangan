@@ -8,7 +8,7 @@ from app.timbangan.antrean.business.services import SesiBerubah
 from app.timbangan.detail.business import services
 
 def siap():return os.getenv('TERAFLOW_REACT_DETAIL','1')=='1' and (DIST/'index.html').is_file()
-def shell(request=None):
+def shell(request=None,*,linked_shipping_id=None):
     # Presentation only; the existing reader, authorization and writers stay put.
     import html
     source=(DIST/'index.html').read_text()
@@ -21,6 +21,7 @@ def shell(request=None):
     source=source.replace('<a href="/timbangan/tiket?tab=truk">Kembali ke Tiket Aktif</a>', '<a href="'+html.escape(fallback,quote=True)+'">Buka rincian lama</a>')
     from app.timbangan.barang_masuk.presentation.controllers import siap as siap_masuk
     if siap_masuk():source=source.replace('</head>','<meta name="teraflow-inbound-ui" content="1"></head>')
+    if linked_shipping_id is not None:source=source.replace('</head>',f'<meta name="teraflow-linked-shipping" content="{int(linked_shipping_id)}"></head>')
     if siap_transfer():source=source.replace('</head>','<meta name="teraflow-detail-transfer" content="1"></head>')
     return HTMLResponse(canonical_assets(source,request),headers={'Cache-Control':'no-store','X-TeraFlow-Frontend':'react-detail-v1'})
 
