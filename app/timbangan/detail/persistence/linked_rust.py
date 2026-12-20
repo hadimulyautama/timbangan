@@ -53,7 +53,7 @@ def decode(body,ident,kind,akun):
  for k in('timbang1_waktu','timbang2_waktu','timbang2_waktu_sistem','created_at','updated_at'):
   if values[k]is not None:values[k]=datetime.fromisoformat(values[k])
  values['tanggal']=date.fromisoformat(values['tanggal'])
- values['muatan']=rows(values['muatan'],dao.MUATAN);values['penimbangan']=rows(values['penimbangan'],dao.LANGKAH);prints=rows(values.pop('cetak'),dao.CETAK)
+ values['muatan']=rows(values['muatan'],dao.MUATAN);values['penimbangan']=rows(values['penimbangan'],dao.LANGKAH);prints=rows(values.pop('cetak'),dao.CETAK+('oleh_id',))
  t=N(**values);binding=raw['binding'];binding=N(**binding)if binding is not None else None
  who=raw['actor_info']
  if not isinstance(who,dict)or set(who)!={'akun_id','token_version','actor_id','actor_version'}or who['akun_id']!=akun.id or who['token_version']!=akun.token_version:raise ValueError('Actor changed')

@@ -27,7 +27,11 @@ async def run():
    old=KP.settings;KP.settings=replace(old,produksi_api_url=origin,produksi_api_token='synthetic-only',produksi_web_url=origin)
    try:
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=B.app),base_url='http://fixture',trust_env=False)as c:
-     A.auth(c);before=await all_state()
+     A.auth(c)
+     if os.getenv('UJI_LINKED_PRINTS')=='1':
+      from linked_prints_probe import seed
+      await seed(cases)
+     before=await all_state()
      for row in cases:
       tid=row['ticket'];z=await c.get('/timbangan/api/v1/detail-pengiriman-siklus',params={'id':tid});assert z.status_code==200,z.text
       d=z.json()
@@ -35,7 +39,7 @@ async def run():
        assert d['state']=='native';normal=await c.get(f'/timbangan/transaksi/{tid}');assert normal.status_code==200 and 'name="teraflow-linked-shipping"'not in normal.text;html=await c.get(f'/timbangan/transaksi/{tid}?mode=native');assert html.status_code==200 and 'tertunda'in html.text;rec('open-pending-Admin-binding-keeps-whole-Native-path');continue
       assert d['state']=='detail'and d['ticket']['shipping_cycle']['ack']==row['ack'],d;assert Decimal(d['ticket']['shipping_cycle']['normative_kg'])==row['total']and Decimal(d['ticket']['berat_barang_kg'])==8000
       assert len(d['ticket']['shipping_cycle']['groups'])==2 and d['ticket']['shipping_cycle']['id']==row['cycle'];assert 'terkonfirmasi'in d['ticket']['shipping_cycle']['binding_label'],d
-      assert z.headers['x-teraflow-detail-reader']==('laravel-rust'if os.getenv('UJI_LINKED_READERS')=='1'else'native-readonly')
+      assert z.headers['x-teraflow-detail-reader']==('laravel-rust'if os.getenv('UJI_LINKED_READERS')=='1'or os.getenv('UJI_LINKED_PRINTS')=='1'else'native-readonly')
       invariant=await all_state();parallel=await asyncio.gather(*(c.get('/timbangan/api/v1/detail-pengiriman-siklus',params={'id':tid})for _ in range(3)));assert all(x.status_code==200 and x.json()==d for x in parallel)and await all_state()==invariant;rec('parallel-retry-one-current-snapshot-no-writes',ack=row['ack'])
       assert z.headers['cache-control']=='private, no-store';rec('stored-normative-physical-cycle-current-receipt-same-Native-binding-GET',ack=row['ack'],normative=row['total'],physical=8000)
       html=await c.get(f'/timbangan/transaksi/{tid}?mode=native');assert html.status_code==200 and 'data-detail-keluar'in html.text

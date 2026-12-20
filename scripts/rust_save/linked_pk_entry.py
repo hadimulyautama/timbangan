@@ -31,6 +31,9 @@ async def run():
      assert await db.scalar(text('SELECT sum(berat_kg)FROM internal_transfers'))==30
      assert await db.scalar(text('SELECT count(*)FROM pengiriman_pk_items WHERE internal_transfer_id IS NOT NULL'))==1
     rec('three-real-Native-vehicle-journeys-one-ticket-each-first-retry-same-receipt',stock_mutations=1,stock_kg=30)
+    if os.getenv('UJI_LINKED_PRINTS')=='1':
+     from linked_prints_probe import seed
+     await seed(cases)
     original=KP._minta;peer_calls=[]
     async def forbidden(*args,**kw):peer_calls.append(args);raise AssertionError('Reader must not call PF or synchronize')
     KP._minta=forbidden
@@ -41,7 +44,7 @@ async def run():
       expected=(None,'selesai','menunggu_admin')[row['stage']]
       if row['stage']==0:assert t['linked_pk']['sync_status']in(None,'baru') and t['timbang2_kg']is None
       else:assert t['linked_pk']['sync_status']==expected and Decimal(t['berat_barang_kg'])==(30 if row['stage']==1 else 29),t
-      assert t['linked_pk']['padi_href']==origin+'/transfer-bertahap?pengiriman='+str(row['journey']);assert z.headers['cache-control']=='private, no-store'and z.headers['x-teraflow-detail-reader']==('laravel-rust'if os.getenv('UJI_LINKED_READERS')=='1'else'native-readonly');assert 'harga'not in json.dumps(t['linked_pk'])
+      assert t['linked_pk']['padi_href']==origin+'/transfer-bertahap?pengiriman='+str(row['journey']);assert z.headers['cache-control']=='private, no-store'and z.headers['x-teraflow-detail-reader']==('laravel-rust'if os.getenv('UJI_LINKED_READERS')=='1'or os.getenv('UJI_LINKED_PRINTS')=='1'else'native-readonly');assert 'harga'not in json.dumps(t['linked_pk'])
       native=await c.get(f'/timbangan/transaksi/{tid}?mode=native');assert native.status_code==200 and f'Perjalanan PK #{row["journey"]}'in native.text
       assert(await c.get('/timbangan/api/v1/detail-transfer-pk',params={'id':tid},headers={'x-teraflow-scope':'wrong-company'})).status_code==409
       repeats=await asyncio.gather(*(c.get('/timbangan/api/v1/detail-transfer-pk',params={'id':tid})for _ in range(3)));assert all(z.status_code==200 and z.json()==d for z in repeats)

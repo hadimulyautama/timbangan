@@ -144,6 +144,9 @@ async def linked_fences():
 async def main():
  try:
   await setup();await rr.mulai()
+  if os.getenv('UJI_LINKED_PRINTS')=='1':
+   from linked_prints_probe import install
+   await install()
   if os.getenv('UJI_LINKED_READERS')=='1':
    from linked_readers_probe import install
    await install()
