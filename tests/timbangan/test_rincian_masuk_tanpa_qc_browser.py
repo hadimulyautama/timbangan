@@ -4,6 +4,7 @@ from copy import deepcopy
 import os,json
 import pytest
 from playwright.async_api import async_playwright,expect
+from profil_browser import mesin
 from sqlalchemy import select,func
 from test_web import app_uji,klien,login
 from test_timbang_pertama_desain_browser import lokal,halaman
@@ -16,7 +17,7 @@ from app.timbangan.models import TimbanganTransaksi,TimbanganAudit,TimbanganCeta
 @pytest.mark.parametrize('width',[390,1280])
 @pytest.mark.parametrize('legacy_qc',[False,True])
 @pytest.mark.parametrize('native',[False,True])
-async def test_detail_penerimaan_tanpa_qc(lokal,monkeypatch,width,legacy_qc,native):
+async def test_detail_penerimaan_tanpa_qc(lokal,monkeypatch,width,legacy_qc,native,tmp_path):
     url,client=lokal
     tid=await tiket(selesai=native)
     await tautkan('wahid');await login(client,'wahid')
@@ -34,10 +35,11 @@ async def test_detail_penerimaan_tanpa_qc(lokal,monkeypatch,width,legacy_qc,nati
     # New frontend through the unchanged first-weigh detail URL.
     monkeypatch.setenv('TERAFLOW_REACT_BARANG_MASUK_UI','1')
     executable=os.environ.get('UJI_QC_CHROME')
-    assert executable and Path(executable).is_file()
-    out=Path(os.environ['UJI_QC_OUT']);out.mkdir(parents=True,exist_ok=True)
+    if executable:assert Path(executable).is_file()
+    out=Path(os.environ.get('UJI_QC_OUT',str(tmp_path)));out.mkdir(parents=True,exist_ok=True)
     async with async_playwright()as pw:
-        browser=await pw.chromium.launch(executable_path=executable,args=['--no-sandbox','--disable-dev-shm-usage'])
+        options = {'executable_path':executable,'args':['--no-sandbox','--disable-dev-shm-usage']} if executable else {}
+        browser=await mesin(pw).launch(**options)
         ctx,page=await halaman(browser,url,client,width)
         errors=[];writes=[];api=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
