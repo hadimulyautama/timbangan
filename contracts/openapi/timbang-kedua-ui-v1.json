@@ -3,7 +3,7 @@
   "info": {
     "title": "TeraFlow bounded second weighing UI",
     "version": "1.0.0",
-    "description": "Read-only stored form projection and canonical server preview. Save, numbering, devices and offline replay retain their existing writers. Manual unlinked Transfer extends only presentation."
+    "description": "Presentation contract for independent incoming, free weighing, manual Transfer and manual customer/supplier Return second forms. Existing canonical preview, queue, authorization and writers remain unchanged."
   },
   "paths": {
     "/timbangan/api/v1/timbang-kedua/{ident}": {
@@ -254,7 +254,9 @@
             "enum": [
               "MASUK",
               "BEBAS",
-              "TRANSFER"
+              "TRANSFER",
+              "RETUR_MASUK",
+              "RETUR_KELUAR"
             ]
           },
           "transfer": {
