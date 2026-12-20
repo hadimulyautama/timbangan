@@ -20,7 +20,8 @@ def source_ok():
 
 def available(kind):
  from . import linked_shipping as shipping,linked_pk as pk
- return kind in('shipping','pk')and (shipping.enabled()if kind=='shipping'else pk.enabled())and os.getenv('TERAFLOW_RUST_LINKED_DETAIL','1')=='1'and settings.database_url.startswith(('postgresql','postgres:'))and source_ok()and rr._aktif()and rr._KLIEN is not None and rr._KUNCI is not None and rr._PROSES is not None and rr._PROSES.returncode is None and rr._KEMAMPUAN.get('detail_tertaut_v1')is True
+ from . import supplier_return as sr
+ return kind in('shipping','pk','supplier_return')and (shipping.enabled()if kind=='shipping'else pk.enabled()if kind=='pk'else sr.enabled()and sr.source_ok()and os.getenv('TERAFLOW_RUST_SUPPLIER_RETURN_DETAIL','1')=='1')and os.getenv('TERAFLOW_RUST_LINKED_DETAIL','1')=='1'and settings.database_url.startswith(('postgresql','postgres:'))and source_ok()and rr._aktif()and rr._KLIEN is not None and rr._KUNCI is not None and rr._PROSES is not None and rr._PROSES.returncode is None and rr._KEMAMPUAN.get('detail_supplier_return_v1'if kind=='supplier_return'else'detail_tertaut_v1')is True
 
 def rows(values,columns):
  if not isinstance(values,list)or len(values)>4096:raise ValueError('Stored rows unavailable')
@@ -35,13 +36,12 @@ def rows(values,columns):
   result.append(N(**value))
  return result
 
-def decode(body,ident,kind,akun):
- fallback={'state':'native','ticket':None}
+def unpack(body,ident,akun,*,supplier=False):
  if not isinstance(body,dict)or set(body)!={'state','ticket'}:raise ValueError('Linked contract differs')
- if body['state']=='missing'and body['ticket']is None:return {'state':'missing','ticket':None},None
+ if body['state']=='missing'and body['ticket']is None:return None,None,None,None,None
  if body['state']!='detail' or not isinstance(body['ticket'],dict):raise ValueError('Linked snapshot unavailable')
  raw=body['ticket']
- if set(raw)!={'ticket','supplier_name','rule_name','rules_empty','inspection','binding','receipt','people','actor_info'}:raise ValueError('Linked snapshot fields differ')
+ if set(raw)!=({'ticket','supplier_name','rule_name','rules_empty','inspection','binding','receipt','people','actor_info'}|({'supplier_ref'}if supplier else set())):raise ValueError('Linked snapshot fields differ')
  values=raw['ticket']
  extra=('pihak_nama','pengiriman_snapshot','lintasan_transfer','pengiriman_pk_id','pengiriman_pk_status','timbang1_petugas_id','timbang2_petugas_id','perangkat_kode','updated_at','muatan','penimbangan','cetak')
  if not isinstance(values,dict)or set(values)!=set(dao.SCALARS+dao.WEIGHTS+extra)or type(values['id'])is not int or values['id']!=ident:raise ValueError('Ticket identity differs')
@@ -58,6 +58,12 @@ def decode(body,ident,kind,akun):
  who=raw['actor_info']
  if not isinstance(who,dict)or set(who)!={'akun_id','token_version','actor_id','actor_version'}or who['akun_id']!=akun.id or who['token_version']!=akun.token_version:raise ValueError('Actor changed')
  if binding and binding.company_id!=__import__('hmu_identitas.ruang_data',fromlist=['RuangData']).RuangData.lingkungan(wajib=True).company_id:raise ValueError('Binding scope differs')
+ return raw,t,prints,binding,who
+
+def decode(body,ident,kind,akun):
+ fallback={'state':'native','ticket':None}
+ raw,t,prints,binding,who=unpack(body,ident,akun)
+ if raw is None:return {'state':'missing','ticket':None},None
  from . import linked_shipping as shipping,linked_pk as pk
  if raw['inspection']or not(shipping.eligible(t,binding)if kind=='shipping'else pk.eligible(t)):return fallback,None
  if kind=='pk'and pk.prepare(t)is None:return fallback,None
@@ -92,7 +98,10 @@ async def read(kind,ident,akun):
    async for chunk in response.aiter_bytes():
     data.extend(chunk)
     if len(data)>1024*1024:return None
-  result,binding=decode(json.loads(data),ident,kind,akun)
+  if kind=='supplier_return':
+   from .supplier_return import decode as decode_return
+   result,binding=decode_return(json.loads(data),ident,akun)
+  else:result,binding=decode(json.loads(data),ident,kind,akun)
  except(httpx.HTTPError,ValueError,TypeError,KeyError,AttributeError,ArithmeticError):return None
  # Rust transaction has ended before the existing GET; never ACK or a writer.
  if binding and result['state']=='detail':

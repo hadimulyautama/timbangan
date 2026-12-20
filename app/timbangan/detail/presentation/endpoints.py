@@ -50,3 +50,8 @@ linked_pk_router=APIRouter(prefix='/timbangan/api/v1')
 async def linked_pk_detail(request:Request,id:str,akun=Depends(butuh_akun)):
     from .linked_pk import read
     return await read(request,akun,id)
+
+@linked_pk_router.get('/detail-retur-supplier')
+async def supplier_return_detail(request:Request,id:str,akun=Depends(butuh_akun)):
+    from .supplier_return import read
+    return await read(request,akun,id)
