@@ -289,12 +289,10 @@ async def form_timbang_pertama(
     cycle_proof=None
     cycle_owner=None
     cycle_id=request.query_params.get('siklus_pengiriman_id','')
-    if jenis_kode.upper()=='PENGIRIMAN' and (cycle.aktif() or cycle_id):
-        # Beranda/bookmark lama tidak membawa UUID. Arahkan ke alur resmi;
-        # jangan membuat identitas atau mengambil alih draf/kiriman lama.
-        if not cycle_id:
-            return render(request, 'pengiriman_mulai.html',
-                          pengiriman_padiflow=settings.produksi_web_url + '/barang-keluar')
+    # Timbang pertama boleh mendahului perintah/tautan PadiFlow. Hanya
+    # tautan siklus eksplisit yang memakai proof dan pemilik dari sumber.
+    # Tiket mandiri memakai UUID kiriman formulir, bukan siklus rekaan.
+    if jenis_kode.upper()=='PENGIRIMAN' and cycle_id:
         try:
             if cycle_id:
                 from app.timbangan.models import TimbanganSiklusPengiriman
@@ -616,6 +614,15 @@ async def simpan_timbang_pertama(
         perangkat_kode=akun.perangkat_kode,
     )
 
+    # Gagal validasi tetap kembali ke identitas perjalanan yang sama.
+    # Segel tidak masuk URL; GET siklus akan menyiapkan proof yang sah lagi.
+    gagal_ke=f"/timbang/{jenis_kode}"
+    if siklus_pengiriman_id:
+        gagal_ke += '?' + urlencode({'siklus_pengiriman_id':siklus_pengiriman_id})
+    elif segel_siklus:
+        gagal_ke='/tiket'  # pasangan field tidak lengkap tidak menjadi tiket mandiri
+    elif pengiriman_pk_id.isdigit():
+        gagal_ke += '?' + urlencode({'pengiriman_pk_id':pengiriman_pk_id})
     try:
         if pengiriman_pk_id and (not pengiriman_pk_id.isdigit() or int(pengiriman_pk_id)<=0):
             raise service.LayananError('Identitas pengiriman PK tidak sah.')
@@ -627,11 +634,11 @@ async def simpan_timbang_pertama(
             db, akun=akun, data=data,
             ip=request.client.host if request.client else None, komit=not kiriman.aktif(request))
     except (service.LayananError, logic.ValidasiError) as e:
-        return redirect(f"/timbang/{jenis_kode}"+(f"?pengiriman_pk_id={pengiriman_pk_id}" if pengiriman_pk_id.isdigit() else ""), err=str(e))
+        return redirect(gagal_ke, err=str(e))
     except DBAPIError as e:
         # R-T-01: galat basis data bukan layar hitam — kembali ke borang
         # dengan kalimat yang menyebut bahwa timbangannya TIDAK tersimpan.
-        return redirect(f"/timbang/{jenis_kode}"+(f"?pengiriman_pk_id={pengiriman_pk_id}" if pengiriman_pk_id.isdigit() else ""), err=await galat_db(db, e, "menyimpan timbangan"))
+        return redirect(gagal_ke, err=await galat_db(db, e, "menyimpan timbangan"))
 
     if trx.selesai:
         return redirect(f"/transaksi/{trx.id}", ok="Timbangan tersimpan.")
@@ -1105,9 +1112,14 @@ async def simpan_timbang_kedua(
     # Simpan sementara hanya menyimpan bacaan jembatan; pelanggan dan muatan
     # boleh menyusul dari Produksi. Gangguan jaringan tidak boleh menahan ini.
     data_muatan = None
+    bukti_tautan_mandiri = None
     if baris.trx.arah == logic.KELUAR and aksi != "sementara":
         try:
-            data_muatan = await pengiriman.baca(db, transaksi_id)
+            if cycle.aktif() and baris.trx.jenis_kode=='PENGIRIMAN':
+                from app.timbangan import pengiriman_mandiri
+                data_muatan,bukti_tautan_mandiri=await pengiriman_mandiri.baca(db,akun,baris.trx)
+            else:
+                data_muatan = await pengiriman.baca(db, transaksi_id)
             muatan = pengiriman.input_muatan(data_muatan)
         except (klien_produksi.ProduksiTakTersedia, pengiriman.MuatanTidakSah,
                 service.LayananError) as e:
@@ -1138,7 +1150,8 @@ async def simpan_timbang_kedua(
             selesaikan=aksi != "sementara",
             retur_curah_proof=retur_curah_proof,
             pengiriman_snapshot=(data_muatan if data_muatan and data_muatan.get('sidik_sumber') else None),
-            ip=request.client.host if request.client else None, komit=not kiriman.aktif(request))
+            ip=request.client.host if request.client else None, komit=not kiriman.aktif(request),
+            **({'bukti_tautan_mandiri':bukti_tautan_mandiri} if bukti_tautan_mandiri else {}))
     except (service.LayananError, logic.ValidasiError) as e:
         return redirect(f"/tiket/{transaksi_id}", err=str(e))
     except DBAPIError as e:

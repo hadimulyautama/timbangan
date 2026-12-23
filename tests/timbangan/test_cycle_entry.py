@@ -1,4 +1,4 @@
-"""Incident #62: keep old drafts/keys intact; guide the no-cycle entry."""
+"""Independent first weighing; retain guards for explicit cycles and old drafts."""
 import re
 from uuid import uuid4
 import pytest
@@ -8,14 +8,15 @@ from test_cycle_writer_v2 import ctx, first, fields, snapshot, envelope
 
 pytestmark=pytest.mark.asyncio
 
-async def test_no_cycle_entry_guides_without_creating_or_resolving_cycle(ctx):
+async def test_no_cycle_entry_opens_local_form_without_creating_or_resolving_cycle(ctx):
  c=ctx
  response=await c.client.get('/timbangan/timbang/PENGIRIMAN')
  assert response.status_code==200
- assert 'Mulai dari pengiriman PadiFlow' in response.text
+ assert 'Mulai dari pengiriman PadiFlow' not in response.text
  assert 'Identitas/kunci siklus tidak sah.' not in response.text
- assert 'data-simpan-luring' not in response.text
- assert '/barang-keluar' in response.text and '/timbangan/tiket' in response.text
+ assert 'data-simpan-luring' in response.text
+ assert fields(response.text)['kunci']
+ assert 'segel_siklus' not in fields(response.text)
  async with c.S()as db:
   assert await db.scalar(select(func.count()).select_from(TimbanganTransaksi))==0
   assert await db.scalar(select(func.count()).select_from(Binding))==0
@@ -23,7 +24,7 @@ async def test_no_cycle_entry_guides_without_creating_or_resolving_cycle(ctx):
 async def test_existing_cycle_and_invalid_scope_keep_same_guards(ctx):
  c=ctx;cid,tid,_=await first(c);before=await snapshot(c,tid)
  bare=await c.client.get('/timbangan/timbang/PENGIRIMAN')
- assert 'Mulai dari pengiriman PadiFlow' in bare.text
+ assert 'data-simpan-luring' in bare.text and 'Mulai dari pengiriman PadiFlow' not in bare.text
  same=await c.client.get('/timbangan/timbang/PENGIRIMAN',params={'siklus_pengiriman_id':cid})
  assert f'/timbangan/tiket/{tid}' in str(same.url)
  bad=await c.client.get('/timbangan/timbang/PENGIRIMAN',params={'siklus_pengiriman_id':'legacy-invalid'})

@@ -1939,13 +1939,28 @@ async def pastikan_waktu_wajar(
 async def simpan_timbang_pertama(db, *, akun, data, ip=None, komit=True):
     from app.timbangan import siklus_pengiriman as cycle
     regular=data.arah==logic.KELUAR and data.jenis_kode=='PENGIRIMAN' and not data.pengiriman_pk_id
-    if data.siklus_pengiriman_id or (cycle.aktif() and regular):
+    if cycle.aktif() and regular and data.cara_timbang!=CARA_DUA_KALI:
+        raise LayananError('Pengiriman reguler menggunakan dua kali timbang; jalur Partai atau Sekali tidak dapat menggantikannya.')
+    if data.siklus_pengiriman_id or data.segel_siklus:
         return await cycle.first(db,akun=akun,data=data,ip=ip,komit=komit)
+    # Mengaktifkan integrasi tidak membuat perintah PadiFlow menjadi syarat
+    # bacaan pertama. Jalur lokal sudah menjatah nomor dan menahan replay
+    # dengan kunci kiriman; ia tidak membuat binding siklus lintas aplikasi.
+    # Jangan memakai jalur ini untuk mengulang tiket tertaut tanpa proof.
+    if data.kunci and data.arah==logic.KELUAR and data.jenis_kode=='PENGIRIMAN':
+        existing=await ambil_kunci(db,data.kunci)
+        if existing is not None and await cycle.binding(db,existing.id):
+            raise LayananError('Tiket siklus tertaut wajib dikirim ulang dengan identitas dan pratinjau siklus yang sama.')
+    if regular and cycle.aktif():
+        from app.timbangan import pengiriman_mandiri
+        return await _simpan_timbang_pertama_native(db,akun=akun,data=data,ip=ip,komit=komit,
+            pengiriman_mandiri=pengiriman_mandiri.asal(data,akun))
     return await _simpan_timbang_pertama_native(db,akun=akun,data=data,ip=ip,komit=komit)
 
 
 async def _simpan_timbang_pertama_native(
-    db: AsyncSession, *, akun: TimbanganAkun, data: InputTimbang, ip: str | None = None, komit: bool = True
+    db: AsyncSession, *, akun: TimbanganAkun, data: InputTimbang, ip: str | None = None, komit: bool = True,
+    pengiriman_mandiri: dict | None = None
 ) -> TimbanganTransaksi:
     """Timbang pertama → tiket terbuka (atau langsung selesai bila SEKALI).
 
@@ -2257,6 +2272,7 @@ async def _simpan_timbang_pertama_native(
                  "isian_awal": {"muatan": [dataclasses.asdict(m) for m in data.muatan or []],
                      "pemilik": {k: getattr(trx, k) for k in ('supplier_id', 'pelanggan_id', 'jasa', 'jasa_id')},
                      "tara_lain_kg": data.tara_lain_kg, "catatan": data.catatan},
+                 **({"pengiriman_mandiri": pengiriman_mandiri} if pengiriman_mandiri else {}),
                  **({"lintasan_transfer": trx.lintasan_transfer} if trx.lintasan_transfer else {})},
         perangkat=trx.perangkat_kode, ip=ip,
     )
@@ -2474,10 +2490,12 @@ async def selesaikan_partai(
 async def simpan_timbang_kedua(db, *, akun, kode, **kw):
     from app.timbangan import siklus_pengiriman as cycle
     t=await ambil_kode(db,kode)
+    tautan=kw.pop('bukti_tautan_mandiri',None)
     if kw.get('selesaikan') is False and kw.get('pengiriman_snapshot')is None:
         return await _simpan_timbang_kedua_native(db,akun=akun,kode=kode,**kw)
     if t and cycle.aktif() and t.arah==logic.KELUAR and t.jenis_kode=='PENGIRIMAN' and not await cycle.binding(db,t.id):
-        raise LayananError('Tiket legacy belum mempunyai identitas siklus terbukti; jangan membuat pengganti atau menebak tautannya.')
+        from app.timbangan import pengiriman_mandiri
+        await pengiriman_mandiri.pastikan(db,akun,t,kw.get('pengiriman_snapshot'),tautan)
     if t and await cycle.binding(db,t.id):
         raise LayananError('Tiket siklus tertaut wajib diselesaikan melalui sumber siklus dan receipt Native.')
     return await _simpan_timbang_kedua_native(db,akun=akun,kode=kode,**kw)
