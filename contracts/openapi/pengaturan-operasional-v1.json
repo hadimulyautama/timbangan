@@ -1,0 +1,182 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TeraFlow operational UI v1",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/timbangan/api/v1/pengaturan/operasional": {
+      "get": {
+        "operationId": "readOperationalSettings",
+        "responses": {
+          "200": {
+            "description": "Authorized local parameter projection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationalSettings"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "OperationalSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "contract",
+          "scope",
+          "akun",
+          "nama",
+          "peran",
+          "zona",
+          "versi",
+          "perangkat",
+          "navigasi",
+          "boleh_ubah",
+          "parameter",
+          "catatan"
+        ],
+        "properties": {
+          "contract": {
+            "type": "integer",
+            "const": 1
+          },
+          "scope": {
+            "type": "string"
+          },
+          "akun": {
+            "type": "string"
+          },
+          "nama": {
+            "type": "string"
+          },
+          "peran": {
+            "type": "string"
+          },
+          "zona": {
+            "type": "string"
+          },
+          "versi": {
+            "type": "string"
+          },
+          "perangkat": {
+            "type": "string"
+          },
+          "navigasi": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "href",
+                "label"
+              ],
+              "properties": {
+                "href": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "boleh_ubah": {
+            "type": "boolean"
+          },
+          "parameter": {
+            "type": "array",
+            "minItems": 7,
+            "maxItems": 7,
+            "items": {
+              "$ref": "#/components/schemas/OperationalParameter"
+            }
+          },
+          "catatan": {
+            "type": "string"
+          }
+        }
+      },
+      "OperationalParameter": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kunci",
+          "nama",
+          "satuan",
+          "arti",
+          "env",
+          "asal",
+          "nilai",
+          "angka",
+          "bawaan",
+          "batas",
+          "boleh_reset"
+        ],
+        "properties": {
+          "kunci": {
+            "type": "string",
+            "enum": [
+              "kapasitas_jembatan_kg",
+              "kelipatan_tera_kg",
+              "kapasitas_timbangan_kecil_kg",
+              "jam_kunci_otomatis",
+              "jam_tiket_menganggur",
+              "jam_mundur_maksimum",
+              "maks_foto_mb"
+            ]
+          },
+          "nama": {
+            "type": "string"
+          },
+          "satuan": {
+            "type": "string"
+          },
+          "arti": {
+            "type": "string"
+          },
+          "env": {
+            "type": "string"
+          },
+          "asal": {
+            "type": "string",
+            "enum": [
+              "data",
+              "environment"
+            ]
+          },
+          "nilai": {
+            "type": "string"
+          },
+          "angka": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bawaan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "batas": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "boleh_reset": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

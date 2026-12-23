@@ -142,6 +142,9 @@ async def pengaturan(
         return shell(request, system=True)
     if not bagian and not any(k in request.query_params for k in ("ok", "err")) and request.query_params.get("mode") != "native" and siap():
         return shell(request)
+    from app.timbangan.pengaturan.presentation.controllers import siap_operasional
+    if bagian=="operasional" and request.query_params.get("mode")!="native" and not any(k in request.query_params for k in ("ok","err")) and siap_operasional():
+        return shell(request,operational=True)
     kelola = akun.is_super or (akun.is_admin and not await ada_super_aktif(db))
     kategori = kategori_untuk(admin=akun.is_admin, kelola=kelola)
     if bagian == "pihak" and not akun.is_admin:
