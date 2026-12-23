@@ -39,3 +39,8 @@ async def akun_saya(request:Request,akun=Depends(butuh_akun)):
 async def sistem(request: Request, akun=Depends(butuh_akun), db=Depends(get_db)):
     from .sistem import baca
     return await baca(request, akun, db)
+
+@router.get("/operasional")
+async def operasional(request:Request,akun=Depends(butuh_akun),db=Depends(get_db)):
+    from .operasional import baca
+    return await baca(request,akun,db)
