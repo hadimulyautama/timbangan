@@ -66,3 +66,54 @@ async def test_operational_navigation_save_fallback(klien,app_uji,alamat_ui,monk
             assert not errors
             async with database.SessionLocal() as db:assert await db.scalar(select(func.count()).select_from(TimbanganTransaksi))==0
         finally:await browser.close()
+
+
+@pytest.mark.parametrize("width",[390,1280])
+async def test_cancelled_navigation_recovers_native_submit(klien,app_uji,alamat_ui,monkeypatch,width):
+    """Only the P2 delta: cancel before forwarding; recover and retry once."""
+    import asyncio
+    from playwright.async_api import expect
+    monkeypatch.setenv("TERAFLOW_REACT_PENGATURAN","1")
+    monkeypatch.setenv("TERAFLOW_REACT_OPERASIONAL","1")
+    await _jadi_super(app_uji);await login(klien,"wahid")
+    async with async_playwright() as pw:
+        browser,ctx,page=await browser_uji(pw,klien,alamat_ui,width)
+        release=asyncio.Event();held=[];errors=[]
+        await page.add_init_script("window.__qaPageshow=0;addEventListener('pageshow',()=>window.__qaPageshow++)")
+        page.on('pageerror',lambda e:errors.append(str(e)))
+        async def delay_post(route):
+            if route.request.method!='POST':return await route.continue_()
+            held.append(route);await release.wait()
+            try:await route.abort()
+            except Exception:
+                # Escape already cancelled this deliberately unforwarded request.
+                if not page.is_closed() and route.request.failure is None:raise
+        try:
+            await buka(page,alamat_ui+'/timbangan/pengaturan?bagian=operasional')
+            field=page.get_by_label('Kapasitas jembatan timbang',exact=True)
+            await field.fill('18000')
+            button=field.locator('xpath=ancestor::form').get_by_role('button',name='Simpan',exact=True)
+            before=await page.evaluate('window.__qaPageshow')
+            await page.route('**/timbangan/pengaturan',delay_post)
+            async with page.expect_request(lambda r:r.method=='POST' and r.url==alamat_ui+'/timbangan/pengaturan'):
+                await button.click(no_wait_after=True)
+            await expect(button).to_be_disabled()
+            await page.keyboard.press('Escape')
+            # No page replacement/pageshow or input reset is allowed to unlock it.
+            await expect(button).to_be_enabled(timeout=10000)
+            assert await page.evaluate('window.__qaPageshow')==before
+            assert await field.input_value()=='18000'
+            assert len(held)==1
+            async with database.SessionLocal() as db:
+                assert await db.scalar(select(func.count()).select_from(TimbanganConfig))==0
+                assert await db.scalar(select(func.count()).select_from(TimbanganAudit).where(TimbanganAudit.aksi=='UBAH_SETELAN'))==0
+            release.set();await page.unroute('**/timbangan/pengaturan',delay_post)
+            await button.click()
+            await page.wait_for_url(lambda u:'ok=' in str(u),wait_until='domcontentloaded')
+            async with database.SessionLocal() as db:
+                assert (await db.scalar(select(TimbanganConfig).where(TimbanganConfig.kunci=='kapasitas_jembatan_kg'))).nilai=='18000'
+                assert await db.scalar(select(func.count()).select_from(TimbanganAudit).where(TimbanganAudit.aksi=='UBAH_SETELAN'))==1
+                assert await db.scalar(select(func.count()).select_from(TimbanganTransaksi))==0
+            assert not errors
+        finally:
+            release.set();await browser.close()
