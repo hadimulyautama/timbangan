@@ -1112,9 +1112,14 @@ async def simpan_timbang_kedua(
     # Simpan sementara hanya menyimpan bacaan jembatan; pelanggan dan muatan
     # boleh menyusul dari Produksi. Gangguan jaringan tidak boleh menahan ini.
     data_muatan = None
+    bukti_tautan_mandiri = None
     if baris.trx.arah == logic.KELUAR and aksi != "sementara":
         try:
-            data_muatan = await pengiriman.baca(db, transaksi_id)
+            if cycle.aktif() and baris.trx.jenis_kode=='PENGIRIMAN':
+                from app.timbangan import pengiriman_mandiri
+                data_muatan,bukti_tautan_mandiri=await pengiriman_mandiri.baca(db,akun,baris.trx)
+            else:
+                data_muatan = await pengiriman.baca(db, transaksi_id)
             muatan = pengiriman.input_muatan(data_muatan)
         except (klien_produksi.ProduksiTakTersedia, pengiriman.MuatanTidakSah,
                 service.LayananError) as e:
@@ -1145,7 +1150,8 @@ async def simpan_timbang_kedua(
             selesaikan=aksi != "sementara",
             retur_curah_proof=retur_curah_proof,
             pengiriman_snapshot=(data_muatan if data_muatan and data_muatan.get('sidik_sumber') else None),
-            ip=request.client.host if request.client else None, komit=not kiriman.aktif(request))
+            ip=request.client.host if request.client else None, komit=not kiriman.aktif(request),
+            **({'bukti_tautan_mandiri':bukti_tautan_mandiri} if bukti_tautan_mandiri else {}))
     except (service.LayananError, logic.ValidasiError) as e:
         return redirect(f"/tiket/{transaksi_id}", err=str(e))
     except DBAPIError as e:

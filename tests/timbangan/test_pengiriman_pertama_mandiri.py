@@ -155,3 +155,17 @@ async def test_validation_redirect_retains_explicit_cycle_without_exposing_seal(
     assert missing.status_code==303
     assert missing.headers['location'].startswith('/timbangan/tiket?err=')
     assert await count(c,TimbanganTransaksi)==0 and await count(c,Binding)==0
+
+
+@pytest.mark.parametrize('path,extra', [
+    (PATH, {'cara_timbang':'SEKALI'}),
+    (PATH, {'cara_timbang':'PARTAI'}),
+    ('/timbangan/partai/PENGIRIMAN/baru', {'aksi':'selesai','jumlah_karung':'1'}),
+])
+async def test_integrated_shipping_cannot_finish_through_once_or_partai(ctx, path, extra):
+    c=ctx;key=str(uuid4());before=await count(c,TimbanganAudit)
+    r=await c.client.post(path,data={**body(key),**extra},headers=headers(key))
+    assert r.status_code==422 and not r.json()['tersimpan'],r.text
+    assert 'dua kali timbang' in r.json()['pesan']
+    assert await count(c,TimbanganTransaksi)==await count(c,TimbanganKiriman)==0
+    assert await count(c,TimbanganAudit)==before
