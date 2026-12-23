@@ -1938,9 +1938,16 @@ async def pastikan_waktu_wajar(
 
 async def simpan_timbang_pertama(db, *, akun, data, ip=None, komit=True):
     from app.timbangan import siklus_pengiriman as cycle
-    regular=data.arah==logic.KELUAR and data.jenis_kode=='PENGIRIMAN' and not data.pengiriman_pk_id
-    if data.siklus_pengiriman_id or (cycle.aktif() and regular):
+    if data.siklus_pengiriman_id or data.segel_siklus:
         return await cycle.first(db,akun=akun,data=data,ip=ip,komit=komit)
+    # Mengaktifkan integrasi tidak membuat perintah PadiFlow menjadi syarat
+    # bacaan pertama. Jalur lokal sudah menjatah nomor dan menahan replay
+    # dengan kunci kiriman; ia tidak membuat binding siklus lintas aplikasi.
+    # Jangan memakai jalur ini untuk mengulang tiket tertaut tanpa proof.
+    if data.kunci and data.arah==logic.KELUAR and data.jenis_kode=='PENGIRIMAN':
+        existing=await ambil_kunci(db,data.kunci)
+        if existing is not None and await cycle.binding(db,existing.id):
+            raise LayananError('Tiket siklus tertaut wajib dikirim ulang dengan identitas dan pratinjau siklus yang sama.')
     return await _simpan_timbang_pertama_native(db,akun=akun,data=data,ip=ip,komit=komit)
 
 
