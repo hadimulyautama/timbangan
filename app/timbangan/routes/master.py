@@ -291,38 +291,11 @@ async def jejak_audit(
     mengawasi wewenang menghapus — maka yang membacanya jangan sama dengan
     yang memakainya sehari-hari.
     """
-    q = request.query_params
-    f = service.FilterAudit(
-        aksi=q.get("aksi") or None,
-        cari=q.get("cari") or None,
-        akun_id=int(q["oleh"]) if (q.get("oleh") or "").isdigit() else None,
-    )
-    # Bawaan 7 hari, bukan 30 seperti Catatan: audit bertambah jauh lebih
-    # cepat daripada transaksi — satu penimbangan saja menulis beberapa baris.
-    try:
-        f.dari = date.fromisoformat(q["dari"]) if q.get("dari") else \
-            hari_ini() - timedelta(days=7)
-        f.sampai = date.fromisoformat(q["sampai"]) if q.get("sampai") else hari_ini()
-    except ValueError:
-        f.dari, f.sampai = hari_ini() - timedelta(days=7), hari_ini()
+    from app.timbangan.audit_ui import presentation, reader
+    if presentation.siap() and request.query_params.get("mode") != "native" and not any(k in request.query_params for k in ("ok","err")):
+        return presentation.shell(request,akun)
+    return render(request, "audit.html", **await reader.bahan(db, request.query_params))
 
-    halaman = max(1, int(q.get("hal", 1) or 1))
-    per_halaman = 50
-    semua_akun = await service.daftar_akun(db)
-    return render(
-        request, "audit.html",
-        f=f, halaman=halaman, per_halaman=per_halaman,
-        total=await service.hitung_audit(db, f),
-        baris=await service.daftar_audit(
-            db, f, batas=per_halaman, offset=(halaman - 1) * per_halaman
-        ),
-        aksi_ada=await service.daftar_aksi_audit(db),
-        orang=semua_akun,
-        # `entitas_id` untuk akun berisi nomor id — tidak berarti apa-apa bagi
-        # yang membacanya. Dipetakan ke namanya di sini, sekali saja.
-        nama_akun={str(o.id): o.nama for o in semua_akun},
-        kembali=f"{PREFIX}/pengaturan?bagian=pengguna",
-    )
 
 
 @router.get("/akun")

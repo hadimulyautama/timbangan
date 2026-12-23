@@ -2448,7 +2448,7 @@ async def test_jejak_audit_tidak_punya_pintu_ubah_atau_hapus(klien, app_uji):
     await _jadi_super(app_uji)
     jalur = [r.path for r in app_uji.routes
              if isinstance(r, APIRoute) and "audit" in r.path]
-    assert jalur == [f"{PREFIX}/audit"]
+    assert jalur == [f"{PREFIX}/api/v1/audit", f"{PREFIX}/audit"]
     for r in app_uji.routes:
         if isinstance(r, APIRoute) and "audit" in r.path:
             assert r.methods == {"GET"}
