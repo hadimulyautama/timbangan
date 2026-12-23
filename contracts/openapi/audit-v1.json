@@ -1,0 +1,306 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Jejak audit TeraFlow",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/timbangan/api/v1/audit": {
+      "get": {
+        "operationId": "bacaJejakAudit",
+        "responses": {
+          "200": {
+            "description": "Proyeksi baca-saja untuk Super Admin existing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AuditPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "contract",
+          "scope",
+          "akun",
+          "nama",
+          "peran",
+          "zona",
+          "versi",
+          "navigasi",
+          "filter",
+          "halaman",
+          "per_halaman",
+          "total",
+          "baris",
+          "aksi_ada",
+          "orang",
+          "sebelumnya",
+          "berikutnya",
+          "kembali"
+        ],
+        "properties": {
+          "contract": {
+            "type": "integer",
+            "enum": [
+              1
+            ]
+          },
+          "scope": {
+            "type": "string"
+          },
+          "akun": {
+            "type": "string"
+          },
+          "nama": {
+            "type": "string"
+          },
+          "peran": {
+            "type": "string"
+          },
+          "zona": {
+            "type": "string"
+          },
+          "versi": {
+            "type": "string"
+          },
+          "navigasi": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "href",
+                "label"
+              ],
+              "properties": {
+                "href": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "filter": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "dari",
+              "sampai",
+              "aksi",
+              "oleh",
+              "cari"
+            ],
+            "properties": {
+              "dari": {
+                "type": "string"
+              },
+              "sampai": {
+                "type": "string"
+              },
+              "aksi": {
+                "type": "string"
+              },
+              "oleh": {
+                "type": "string"
+              },
+              "cari": {
+                "type": "string"
+              }
+            }
+          },
+          "halaman": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "per_halaman": {
+            "type": "integer",
+            "enum": [
+              10,
+              20,
+              50,
+              100
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "baris": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditRow"
+            },
+            "maxItems": 100
+          },
+          "aksi_ada": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "orang": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "nama"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "nama": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "sebelumnya": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "berikutnya": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kembali": {
+            "type": "string",
+            "enum": [
+              "/timbangan/pengaturan?bagian=pengguna"
+            ]
+          }
+        }
+      },
+      "AuditRow": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "waktu",
+          "oleh",
+          "penanda",
+          "aksi",
+          "nada",
+          "objek",
+          "ringkasan",
+          "perangkat",
+          "ip",
+          "sebelum",
+          "sesudah"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "waktu": {
+            "type": "string"
+          },
+          "oleh": {
+            "type": "string"
+          },
+          "penanda": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "sistem",
+              "akun dihapus",
+              null
+            ]
+          },
+          "aksi": {
+            "type": "string"
+          },
+          "nada": {
+            "type": "string",
+            "enum": [
+              "bahaya",
+              "hati",
+              "netral"
+            ]
+          },
+          "objek": {
+            "type": "string"
+          },
+          "ringkasan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "perangkat": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ip": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sebelum": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "label",
+                "nilai"
+              ],
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "nilai": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "sesudah": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "label",
+                "nilai"
+              ],
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "nilai": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

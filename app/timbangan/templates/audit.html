@@ -8,6 +8,8 @@
 {% block isi %}
 
   <form method="get" class="kartu saring">
+    <input type="hidden" name="per_halaman" value="{{ per_halaman }}">
+    {% if mode_native %}<input type="hidden" name="mode" value="native">{% endif %}
     <div class="grup">
       <div class="lbl">Dari</div>
       <input class="fld" type="date" name="dari" value="{{ f.dari|iso }}">
@@ -150,20 +152,24 @@
     </div>
   {% endif %}
 
-  {% if total > per_halaman %}
-    {% set sama = 'dari=' ~ f.dari|iso ~ '&sampai=' ~ f.sampai|iso
-                  ~ '&aksi=' ~ (f.aksi or '') ~ '&oleh=' ~ (f.akun_id or '')
-                  ~ '&cari=' ~ (f.cari or '') %}
-    <div class="aksi-baris">
-      {% if halaman > 1 %}
-        <a class="tbl halus" href="?hal={{ halaman - 1 }}&{{ sama }}">
-          Sebelumnya</a>
-      {% endif %}
-      {% if halaman * per_halaman < total %}
-        <a class="tbl halus" href="?hal={{ halaman + 1 }}&{{ sama }}">
-          Berikutnya</a>
-      {% endif %}
-    </div>
-  {% endif %}
+  <nav class="aksi-baris" aria-label="Halaman jejak audit">
+    <span>{% if total %}{{ (halaman-1)*per_halaman+1 }}–{{ [halaman*per_halaman,total]|min }} dari {{ total }} data{% else %}0 data{% endif %}</span>
+    <form method="get" class="aksi-baris">
+      <input type="hidden" name="hal" value="1">
+      <input type="hidden" name="dari" value="{{ f.dari|iso }}">
+      <input type="hidden" name="sampai" value="{{ f.sampai|iso }}">
+      <input type="hidden" name="aksi" value="{{ f.aksi or '' }}">
+      <input type="hidden" name="oleh" value="{{ f.akun_id or '' }}">
+      <input type="hidden" name="cari" value="{{ f.cari or '' }}">
+      {% if mode_native %}<input type="hidden" name="mode" value="native">{% endif %}
+      <label for="audit-per-halaman">Tampilkan</label>
+      <select class="fld" id="audit-per-halaman" name="per_halaman" aria-label="Jumlah data per halaman">
+        {% for n in [10,20,50,100] %}<option value="{{ n }}" {{ 'selected' if per_halaman == n }}>{{ n }}</option>{% endfor %}
+      </select><span>per halaman</span><button type="submit" class="tbl halus">Terapkan jumlah</button>
+    </form>
+    {% if sebelumnya %}<a class="tbl halus" href="{{ sebelumnya }}">Sebelumnya</a>{% else %}<button class="tbl halus" disabled>Sebelumnya</button>{% endif %}
+    <span>Hal. {{ halaman }}/{{ [1,((total+per_halaman-1)//per_halaman)]|max }}</span>
+    {% if berikutnya %}<a class="tbl halus" href="{{ berikutnya }}">Berikutnya</a>{% else %}<button class="tbl halus" disabled>Berikutnya</button>{% endif %}
+  </nav>
 
 {% endblock %}

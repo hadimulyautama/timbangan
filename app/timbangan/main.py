@@ -89,6 +89,8 @@ async def health(response: Response = None) -> dict:
     """
     if response is not None:
         response.headers['Cache-Control']='no-store'
+        from app.timbangan.audit_ui.presentation import siap as audit_ui_ready
+        response.headers["X-TeraFlow-Audit-UI"]="react-ready" if audit_ui_ready() else "native"
         from app.timbangan.barang_masuk.write.native_plain import status as plain_status
         response.headers['X-TeraFlow-Native-Plain-Receipt']=plain_status()
         from app.timbangan.barang_masuk.write.native_plain import external_status
