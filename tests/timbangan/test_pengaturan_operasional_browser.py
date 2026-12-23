@@ -71,7 +71,7 @@ async def test_operational_navigation_save_fallback(klien,app_uji,alamat_ui,monk
 @pytest.mark.parametrize("width",[390,1280])
 async def test_cancelled_navigation_recovers_native_submit(klien,app_uji,alamat_ui,monkeypatch,width):
     """Only the P2 delta: cancel before forwarding; recover and retry once."""
-    import asyncio
+    import asyncio,json,time
     from playwright.async_api import expect
     monkeypatch.setenv("TERAFLOW_REACT_PENGATURAN","1")
     monkeypatch.setenv("TERAFLOW_REACT_OPERASIONAL","1")
@@ -84,7 +84,7 @@ async def test_cancelled_navigation_recovers_native_submit(klien,app_uji,alamat_
         async def delay_post(route):
             if route.request.method!='POST':return await route.continue_()
             held.append(route);await release.wait()
-            try:await route.abort()
+            try:await route.abort('aborted')
             except Exception:
                 # Escape already cancelled this deliberately unforwarded request.
                 if not page.is_closed() and route.request.failure is None:raise
@@ -94,20 +94,33 @@ async def test_cancelled_navigation_recovers_native_submit(klien,app_uji,alamat_
             await field.fill('18000')
             button=field.locator('xpath=ancestor::form').get_by_role('button',name='Simpan',exact=True)
             before=await page.evaluate('window.__qaPageshow')
+            fail=[]
+            page.on('requestfailed',lambda req: fail.append(req.failure) if req.method=='POST' else None)
+            await button.evaluate('''el=>{
+                window.__qaBtn=el;window.__qaLock=[];
+                new MutationObserver(()=>window.__qaLock.push([el.disabled,performance.now()])).observe(el,{attributes:true,attributeFilter:['disabled']});
+            }''')
             await page.route('**/timbangan/pengaturan',delay_post)
             async with page.expect_request(lambda r:r.method=='POST' and r.url==alamat_ui+'/timbangan/pengaturan'):
                 await button.click(no_wait_after=True)
-            await expect(button).to_be_disabled()
-            await page.keyboard.press('Escape')
+            try:
+                await asyncio.wait_for(page.keyboard.press('Escape'),2)
+            finally:
+                release.set()
+            await expect(button).to_be_disabled(timeout=3000)
             # No page replacement/pageshow or input reset is allowed to unlock it.
             await expect(button).to_be_enabled(timeout=10000)
+            events=await button.evaluate('(el)=>window.__qaBtn===el && el.isConnected && window.__qaLock')
+            assert [e[0] for e in events]==[True,False] and fail==['net::ERR_ABORTED']
+            elapsed=events[1][1]-events[0][1]
+            assert 7900<=elapsed<=10500
             assert await page.evaluate('window.__qaPageshow')==before
             assert await field.input_value()=='18000'
             assert len(held)==1
             async with database.SessionLocal() as db:
                 assert await db.scalar(select(func.count()).select_from(TimbanganConfig))==0
                 assert await db.scalar(select(func.count()).select_from(TimbanganAudit).where(TimbanganAudit.aksi=='UBAH_SETELAN'))==0
-            release.set();await page.unroute('**/timbangan/pengaturan',delay_post)
+            await page.unroute('**/timbangan/pengaturan',delay_post)
             await button.click()
             await page.wait_for_url(lambda u:'ok=' in str(u),wait_until='domcontentloaded')
             async with database.SessionLocal() as db:
@@ -115,5 +128,6 @@ async def test_cancelled_navigation_recovers_native_submit(klien,app_uji,alamat_
                 assert await db.scalar(select(func.count()).select_from(TimbanganAudit).where(TimbanganAudit.aksi=='UBAH_SETELAN'))==1
                 assert await db.scalar(select(func.count()).select_from(TimbanganTransaksi))==0
             assert not errors
+            (OUT/f'delta-{width}.json').write_text(json.dumps(dict(width=width,held=len(held),failure=fail,ms=round(elapsed,2),same_element=True,no_pageshow=True,retained='18000',before_retry_config_and_audits=0,final_audits=1,weighings=0)))
         finally:
             release.set();await browser.close()
