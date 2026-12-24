@@ -135,3 +135,15 @@ CorrectionCandidate. Final pada feed/tiket lain tidak memengaruhi keputusan ini.
 Journal otoritatif harus mempertahankan bukti final sebelumnya; jangan memotong
 riwayat lalu memperlakukan pengganti sebagai final pertama. Tidak ada perubahan
 status bisnis/approval PF atau penerbitan ulang tiket dari aturan ini.
+
+## Review revision 4 — object-only pada byte JSON asli
+Setiap contractobject dan Actor hanya menerima map/object, bukan representasi
+array posisi Serde. Helper deserialize privat menerima MapAccess langsung, tanpa
+buffering ke Value atau serialize-normalize. Array observations dan selectedIDs
+yang memang bagian schema tetap array. Kunci ganda dan field asing tetap ditolak
+sebelum normalisasi; token integer mentah, nullable wajib dan hasil resmi utuh.
+Tidak ada endpoint atau perintah baru.
+
+Enum family/mode/stage/observationrole wajib string literal canonical. Bentuk map
+eksternal seperti family={incoming:null} ditolak, bukan dinormalisasi menjadi
+string. Seluruh sembilan literal variant diuji round-trip, tanpa perubahan wire.
