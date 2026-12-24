@@ -49,7 +49,7 @@ fn entity(r: &EntityRef) -> bool {
 fn actor(a: &Actor) -> bool {
     match a {
         Actor::Human { subject } | Actor::Service { subject } => entity(subject),
-        Actor::LegacyUnknown => true,
+        Actor::LegacyUnknown {} => true,
     }
 }
 pub fn validate(f: &PhysicalFact) -> Result<(), Error> {
@@ -189,7 +189,7 @@ pub fn assess(
     }
     // Koreksi baru memerlukan aktor yang dapat dipastikan. Receipt lama yang
     // benar-benar identik telah ditangani di atas, bukan diberi aktor rekaan.
-    if next.correction_reason.is_some() && matches!(next.actor, Actor::LegacyUnknown) {
+    if next.correction_reason.is_some() && matches!(next.actor, Actor::LegacyUnknown {}) {
         return Err(Error::CorrectionActorRequired);
     }
     let head = journal
@@ -222,7 +222,12 @@ pub fn assess(
             return Err(Error::ObservationChanged);
         }
     }
-    if head.stage == Stage::Final {
+    // Reopen tidak menghapus fakta bahwa feed pernah final. Semua pengganti
+    // sesudah final tetap koreksi, walaupun head saat ini provisional.
+    let has_prior_final = journal
+        .iter()
+        .any(|e| same_feed(e, next) && e.stage == Stage::Final);
+    if has_prior_final {
         if next.correction_reason.is_none() {
             return Err(Error::ReasonRequired);
         }

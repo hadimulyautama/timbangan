@@ -36,7 +36,7 @@ pub enum Actor {
         subject: EntityRef,
     },
     /// Hanya catatan historis tanpa aktor yang dapat dipastikan.
-    LegacyUnknown,
+    LegacyUnknown {},
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

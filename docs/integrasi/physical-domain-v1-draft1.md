@@ -125,3 +125,13 @@ teks; whitespace tepi U+0020/00A0/1680/2000–200A/2028/2029/202F/205F/3000
 dilarang. U+FEFF bukan whitespace tepi kontrak ini. Rust dan regex schema memakai
 set yang sama, bukan definisi implisit\s/trim lintas runtime. Tambahan3vektor
 Unicode melengkapi13vektor r2;2token leksikal terpisah.
+
+## Review revision 3 — strict actor dan riwayat final
+LegacyUnknown memakai empty struct variant agar field asing tetap ditolak oleh
+decoder, termasuk aktor pada observasi. BentukJSON tetap kind=legacy_unknown.
+Satu feed yang pernah final tetap jalur koreksi saat reopen provisional dan
+finalisasi ulang: alasan dan aktor koreksi baru tetap wajib, klasifikasi tetap
+CorrectionCandidate. Final pada feed/tiket lain tidak memengaruhi keputusan ini.
+Journal otoritatif harus mempertahankan bukti final sebelumnya; jangan memotong
+riwayat lalu memperlakukan pengganti sebagai final pertama. Tidak ada perubahan
+status bisnis/approval PF atau penerbitan ulang tiket dari aturan ini.
