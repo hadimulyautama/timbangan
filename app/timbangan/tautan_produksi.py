@@ -1,5 +1,9 @@
 """Apakah sebuah tiket timbang sudah dipakai sistem penggilingan?
 
+Jawabannya dari klaim yang dilaporkan PadiFlow lewat API (`klaim/`). Pembacaan
+tabel PadiFlow di bawah hanya dipakai sampai laporan pertamanya lengkap, dan
+dibuang sesudah basis datanya dipisah.
+
 **Hanya membaca.** Tabel batch, retur, dan pengiriman yang dibaca di sini
 dimiliki repo penggilingan; modul ini tak pernah
 menulis, mengunci, atau memigrasikannya. Kontrak batch tertulis di
@@ -22,6 +26,10 @@ from __future__ import annotations
 from sqlalchemy import inspect, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.timbangan.klaim.business import penjaga
+from app.timbangan.klaim.persistence import dao
+from app.timbangan.klaim.persistence.models import DIPEGANG
+
 #: Satu kueri untuk dua tabel. Keunikan `timbangan_transaksi_id` berlaku PER
 #: TABEL di sisi produksi, jadi satu tiket masih mungkin muncul di keduanya —
 #: memeriksa satu saja berarti melewatkan separuh kemungkinan.
@@ -32,6 +40,13 @@ _SQL = text("""
     SELECT kode_batch FROM pk_purchase_batches
      WHERE timbangan_transaksi_id = :tid
 """)
+
+
+async def _klaim(db: AsyncSession, trx):
+    """Semua klaim tiket ini, atau `None` selama PadiFlow belum melaporkan seluruh pemakaiannya."""
+    if not getattr(trx, "id", None) or not await dao.lengkap(db):
+        return None
+    return await dao.semua_klaim(db, trx.id)
 
 
 async def batch_tertaut(db: AsyncSession, trx_id: int | None) -> list[str]:
@@ -88,16 +103,22 @@ async def pastikan_retur_supplier(db: AsyncSession, trx, *, tindakan: str,
     Hapus juga menjaga tiket penerimaan asal, termasuk pengajuan dibatalkan;
     sumber beras/hasil samping tidak selalu terjaring pembaca batch generik.
     """
-    if not getattr(trx, 'id', None) or not await db.run_sync(
+    if not getattr(trx, 'id', None):
+        return
+    klaim = await _klaim(db, trx)
+    if klaim is None and not await db.run_sync(
         lambda sesi: inspect(sesi.connection()).has_table('retur_supplier')
     ):
         return
     await db.refresh(trx, with_for_update=True)
-    tertaut = await _retur_supplier(db, trx, termasuk_riwayat=termasuk_riwayat)
+    if klaim is not None:
+        tertaut = penjaga.pengajuan_retur(await _klaim(db, trx), termasuk_riwayat=termasuk_riwayat)
+    else:
+        tertaut = await _retur_supplier(db, trx, termasuk_riwayat=termasuk_riwayat)
     if tertaut:
         from app.timbangan.service import LayananError
         raise LayananError(
-            f'{tindakan} tidak bisa: tiket mempunyai hubungan pengajuan Retur ke Supplier '
+            f'{tindakan} tidak bisa: tiket mempunyai hubungan penerimaan atau pengajuan Retur ke Supplier '
             'PadiFlow. Periksa pengajuan melalui PadiFlow; '
             'hubungan tidak boleh diputus melalui koreksi atau penghapusan tiket.'
         )
@@ -117,7 +138,8 @@ async def pastikan_bebas_tautan(db: AsyncSession, trx, *, tindakan: str) -> None
     await db.refresh(trx, with_for_update=True)
     if getattr(trx,'pengiriman_pk_id',None):
         raise LayananError(tindakan+' tidak bisa dilakukan terpisah: tiket terhubung ke perjalanan PK PadiFlow. Periksa muatan dan jejak perjalanan.')
-    kode = await pemakaian(db, trx)
+    klaim = await _klaim(db, trx)
+    kode = await pemakaian(db, trx) if klaim is None else penjaga.sebutan(penjaga.menahan(klaim))
     if not kode:
         return
     raise LayananError(
@@ -162,6 +184,8 @@ async def produk_tertaut(db: AsyncSession, trx) -> list[str]:
     Pembaca kompatibel dengan instalasi mandiri yang belum memiliki tabel
     PadiFlow. Tidak menebak hubungan dari nama pemilik atau saldo saat ini.
     """
+    if (klaim := await _klaim(db, trx)) is not None:
+        return penjaga.sebutan([k for k in penjaga.menahan(klaim) if (k.rincian or {}).get("produk")])
     tabel = await db.run_sync(lambda s: set(inspect(s.connection()).get_table_names()))
     hasil = []
     for nama, label in (("finished_goods_stock", "stok beras"),
@@ -203,6 +227,9 @@ async def retur_supplier_curah(db: AsyncSession, trx) -> bool:
     if (getattr(trx, 'arah', None) != 'RETUR_KELUAR'
             or getattr(trx, 'jenis_kode', None) != 'RETUR_SUPPLIER'):
         return False
+    if (klaim := await _klaim(db, trx)) is not None:
+        return any(k.status == DIPEGANG and k.pemakai == 'retur_supplier' and (k.rincian or {}).get('curah') is True
+                   and k.rincian.get('supplier_id') == trx.supplier_id for k in klaim)
     tabel = await db.run_sync(lambda s: set(inspect(s.connection()).get_table_names()))
     if not {'retur_supplier', 'retur_supplier_items'} <= tabel:
         return False

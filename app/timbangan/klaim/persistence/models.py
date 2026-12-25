@@ -9,7 +9,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, Index, Integer, String, Text, func, text
+from sqlalchemy import JSON, BigInteger, Boolean, CheckConstraint, DateTime, Index, Integer, String, Text, func, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -65,6 +66,12 @@ class KlaimTiket(Base):
     acuan: Mapped[str | None] = mapped_column(String(64))
     alasan_lepas: Mapped[str | None] = mapped_column(Text)
     asal: Mapped[str] = mapped_column(String(12), nullable=False, server_default=PADIFLOW)
+    #: Yang perlu diketahui pos timbang tentang pemakaiannya, tanpa bertanya
+    #: lagi: retur curah, stok produk, jumlah penerima kiriman.
+    rincian: Mapped[dict | None] = mapped_column(JSON().with_variant(JSONB(), "postgresql"))
+    #: Pengguna PadiFlow yang memakainya. Tanpa foreign key: akunnya milik sana.
+    pelaku_id: Mapped[int | None] = mapped_column(Integer)
+    pelaku_nama: Mapped[str | None] = mapped_column(String(120))
     dibuat: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     tercatat_pada: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     dilepas_pada: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -84,3 +91,16 @@ class SelisihPenjaga(Base):
     aktif: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
     pertama: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     terakhir: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+#: Pemakaian PadiFlow sudah dilaporkan seluruhnya; penjaga memakai klaim.
+PEMAKAIAN_LENGKAP = "pemakaian_lengkap"
+
+
+class Sambungan(Base):
+    """Keadaan sambungan ke PadiFlow. Bukan setelan: `timbangan_config` dibekukan penulis Rust."""
+    __tablename__ = "timbangan_sambungan"
+
+    nama: Mapped[str] = mapped_column(String(40), primary_key=True)
+    nilai: Mapped[str | None] = mapped_column(Text)
+    waktu: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

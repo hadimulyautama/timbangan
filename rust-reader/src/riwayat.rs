@@ -313,6 +313,22 @@ async fn daftar(_cfg: &Konfigurasi, f: &FilterRiwayat) -> Result<HalamanRiwayat,
             })
             .map(|b| b.trx["id"].as_i64().unwrap() as i32)
             .collect();
+        // Ringkasan kiriman bersama menurut laporan PadiFlow.
+        if !keluar.is_empty() {
+            for row in sqlx::query("SELECT transaksi_id AS tid,(rincian->>'penerima')::bigint AS pelanggan,(rincian->>'barang')::bigint AS barang FROM timbangan_klaim WHERE transaksi_id=ANY($1) AND status<>'dilepas' AND pemakai='pengiriman' AND rincian->>'bersama'='true'").bind(&keluar).fetch_all(&mut *tx).await? {
+                let id: i32 = row.try_get("tid")?;
+                if let Some(b) = baris
+                    .iter_mut()
+                    .find(|b| b.trx["id"].as_i64() == Some(id as i64))
+                {
+                    b.pengiriman_ringkasan = Some(format!(
+                        "Pengiriman · {} pelanggan · {} baris barang",
+                        row.try_get::<i64, _>("pelanggan")?,
+                        row.try_get::<i64, _>("barang")?
+                    ));
+                }
+            }
+        }
         if !keluar.is_empty()
             && sqlx::query("SELECT to_regclass('kiriman_keluar') IS NOT NULL")
                 .fetch_one(&mut *tx)

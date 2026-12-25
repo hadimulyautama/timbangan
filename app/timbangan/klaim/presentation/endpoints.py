@@ -56,10 +56,32 @@ class Isian(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
+class Pelaku(Isian):
+    id: int = Field(ge=1, strict=True)
+    nama: str | None = Field(default=None, max_length=120)
+
+
 class AjukanKlaim(Isian):
+    pelaku: Pelaku | None = None
     kunci: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
     pemakai: Literal[services.PEMAKAI]
     versi: int = Field(ge=1, strict=True)
+
+
+class Pemakaian(Isian):
+    kunci: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    tiket_id: int = Field(ge=1, le=2147483647, strict=True)
+    pemakai: Literal[services.PEMAKAI]
+    keadaan: Literal["dipegang", "tercatat", "dilepas"]
+    acuan: str | None = Field(default=None, max_length=64)
+    alasan: str | None = Field(default=None, max_length=500)
+    rincian: dict | None = None
+    pelaku: Pelaku | None = None
+
+
+class Laporan(Isian):
+    baris: list[Pemakaian] = Field(max_length=200)
+    hidup: int | None = Field(default=None, ge=0, strict=True)
 
 
 class Tercatat(Isian):
@@ -92,7 +114,8 @@ async def tiket(tid: TiketId):
 @router.post("/tiket/{tid}/klaim", dependencies=[Depends(terintegrasi)])
 async def ajukan(tid: TiketId, isian: AjukanKlaim):
     return await _jalankan(lambda db: services.ajukan(db, tid=tid, kunci=isian.kunci, pemakai=isian.pemakai,
-                                                      versi=isian.versi))
+                                                      versi=isian.versi,
+                                                      pelaku=isian.pelaku.model_dump() if isian.pelaku else None))
 
 
 @router.post("/klaim/{kunci}/tercatat")
@@ -103,3 +126,19 @@ async def tercatat(kunci: Kunci, isian: Tercatat):
 @router.post("/klaim/{kunci}/lepas")
 async def lepas(kunci: Kunci, isian: Lepas):
     return await _jalankan(lambda db: services.lepas(db, kunci=kunci, alasan=isian.alasan))
+
+
+@router.get("/sambungan")
+async def sambungan():
+    return await _jalankan(services.sambungan)
+
+
+@router.get("/pemakaian")
+async def daftar_hidup(sesudah: str = Query(default="", max_length=64), batas: int = Query(default=1000, ge=1, le=1000)):
+    return await _jalankan(lambda db: services.daftar_hidup(db, sesudah=sesudah, batas=batas))
+
+
+@router.post("/pemakaian")
+async def laporkan(isian: Laporan):
+    return await _jalankan(lambda db: services.laporkan(db, baris=[b.model_dump() for b in isian.baris],
+                                                       hidup=isian.hidup))

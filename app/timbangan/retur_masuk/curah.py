@@ -33,6 +33,15 @@ async def descriptor(db,kode,akun,*,lock=False):
  JOIN hmu_company_products c ON c.company_id=m.company_id AND c.produk='teraflow' AND c.aktif
  WHERE a.id=:account AND u.id=:user AND a.status='aktif' AND u.status='aktif')"""),dict(company=room.company_id,account=akun.akun_id,user=akun.user_id))
  if not allowed:return None
+ from app.timbangan.klaim.persistence import dao as klaim_dao
+ if await klaim_dao.lengkap(db):
+  # PadiFlow menilai asal, jumlah, dan sisa returnya, lalu menyatakannya di
+  # klaim. `sidik` muatannya ikut dibuktikan supaya perubahan tetap terlihat.
+  if lock:await db.execute(text('SELECT id FROM timbangan_transaksi WHERE id=:id FOR UPDATE'),{'id':t['id']})
+  k=await klaim_dao.klaim_hidup(db,t['id']);isi=k.rincian or{}if k else{}
+  if not k or k.pemakai!='retur_pelanggan'or k.status!='dipegang'or isi.get('curah')is not True or not isi.get('pelanggan_id')or isi['pelanggan_id']!=t['pelanggan_id']:return None
+  state=dict(contract=2,room=room.klaim(),actor=akun.akun_id,ticket=dict(t),claim=dict(kunci=k.kunci,rincian=isi))
+  return hashlib.sha256(json.dumps(state,sort_keys=True,separators=(',',':'),default=str).encode()).hexdigest()
  tables=await db.scalar(text("SELECT to_regclass('retur_rincian') IS NOT NULL AND to_regclass('outgoing_items') IS NOT NULL AND to_regclass('customer_returns') IS NOT NULL"))
  if not tables:return None
  r=(await db.execute(text('SELECT id,outgoing_record_id FROM retur_rincian WHERE timbangan_transaksi_id=:id'),{'id':t['id']})).mappings().first()
