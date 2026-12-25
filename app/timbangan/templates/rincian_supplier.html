@@ -48,7 +48,7 @@
     {% endfor %}
     <p><b>Total bobot pengajuan: {{ p.total_kg|kg(2) }}</b></p>
     <p><a href="{{ produksi_url }}/retur-supplier/{{ p.id }}">Buka pengajuan di PadiFlow →</a></p>
-    <p><a href="{{ produksi_url }}/barang-masuk/{{ p.penerimaan_tiket_id }}">Buka penerimaan asal di PadiFlow →</a></p>
+    {% if p.penerimaan_tiket_id %}<p><a href="{{ produksi_url }}/barang-masuk/{{ p.penerimaan_tiket_id }}">Buka penerimaan asal di PadiFlow →</a></p>{% else %}<p>Penerimaan asal dicatat di PadiFlow tanpa tiket timbang.</p>{% endif %}
     <p class="bantu">Tautan mengikuti sesi dan izin PadiFlow. Koreksi rincian pengajuan dilakukan melalui alur PadiFlow; membaca halaman ini tidak memindahkan stok.</p>
   {% elif retur_supplier.status == 'belum_terhubung' %}
     <p>Belum ada relasi pengajuan untuk tiket ini. Kode atau nama dalam catatan tidak dianggap sebagai tautan.</p>

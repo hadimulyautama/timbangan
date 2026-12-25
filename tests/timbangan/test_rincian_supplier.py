@@ -76,8 +76,16 @@ async def test_panel_baca_saja_berizin(klien,monkeypatch,status,role):
         assert [await db.scalar(select(func.count()).select_from(m)) for m in (TimbanganTransaksi,TimbanganAudit,TimbanganCetak)]==before
 
 
+async def test_asal_tanpa_tiket_tetap_terbaca(klien,monkeypatch):
+    tid=await tiket();await tautkan();d,_=await sumber(monkeypatch,tid)
+    d['pengajuan'].update(penerimaan_tiket_id=None,penerimaan='MANUAL-12')
+    await login(klien,'wahid');r=await klien.get(f'/timbangan/transaksi/{tid}')
+    assert r.status_code==200 and 'MANUAL-12' in r.text and '/retur-supplier/99' in r.text
+    assert 'tanpa tiket timbang' in r.text and '/barang-masuk/None' not in r.text
+
+
 @pytest.mark.parametrize('keadaan',['tanpa-akun','403','timeout','salah-tiket','salah-kode','salah-arah','salah-supplier',
- 'supplier-pengajuan','asal-sendiri','id-tidak-sah','status-baru','items-kosong','item-ganda','angka-nan','total-hilang'])
+ 'supplier-pengajuan','asal-sendiri','asal-tak-disebut','id-tidak-sah','status-baru','items-kosong','item-ganda','angka-nan','total-hilang'])
 async def test_tidak_bocor_dan_tidak_sukses_palsu(klien,monkeypatch,keadaan):
     tid=await tiket()
     if keadaan!='tanpa-akun':await tautkan()
@@ -92,6 +100,7 @@ async def test_tidak_bocor_dan_tidak_sukses_palsu(klien,monkeypatch,keadaan):
     if keadaan=='salah-supplier':d['supplier_id']+=1
     if keadaan=='supplier-pengajuan':d['pengajuan']['supplier_id']+=1
     if keadaan=='asal-sendiri':d['pengajuan']['penerimaan_tiket_id']=tid
+    if keadaan=='asal-tak-disebut':del d['pengajuan']['penerimaan_tiket_id']
     if keadaan=='id-tidak-sah':d['pengajuan']['id']='//host-lain'
     if keadaan=='status-baru':d['status']='terverifikasi'
     if keadaan=='items-kosong':d['pengajuan']['items']=[]

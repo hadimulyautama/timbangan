@@ -88,7 +88,12 @@ def periksa(data, trx):
         return status, None
     if not isinstance(p, dict) or _id(p.get('supplier_id')) != trx.supplier_id:
         raise ValueError('Supplier pengajuan berbeda.')
-    if _id(p.get('penerimaan_tiket_id')) == trx.id:
+    # Kosong = PadiFlow menerima barangnya tanpa tiket timbang. Kuncinya tetap
+    # wajib ada: jawaban yang tidak menyebutnya bukan kontrak yang dikenal.
+    if 'penerimaan_tiket_id' not in p:
+        raise ValueError('Penerimaan asal tidak disebutkan.')
+    asal = p['penerimaan_tiket_id']
+    if asal is not None and _id(asal) == trx.id:
         raise ValueError('Tiket asal tidak boleh tiket retur itu sendiri.')
     if not isinstance(p.get('items'), list) or not p['items']:
         raise ValueError('Rincian sumber belum tersedia.')
@@ -96,7 +101,7 @@ def periksa(data, trx):
     # Kunci tambahan dari layanan (misalnya data finansial) tidak ikut dibawa.
     hasil = {k: _teks(p, k, wajib=k in ('kode', 'supplier', 'penerimaan', 'alasan'))
              for k in ('kode', 'supplier', 'penerimaan', 'nota', 'alasan', 'catatan')}
-    hasil.update(id=_id(p.get('id')), penerimaan_tiket_id=p['penerimaan_tiket_id'],
+    hasil.update(id=_id(p.get('id')), penerimaan_tiket_id=asal,
                  total_kg=_angka(p.get('total_kg')), items=[])
     kunci = set()
     for item in p['items']:
