@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.timbangan.db import sekarang
 from app.timbangan.klaim.persistence import dao
-from app.timbangan.klaim.persistence.models import DILEPAS, DIPEGANG, TERCATAT, KlaimTiket
+from app.timbangan.klaim.persistence.models import DILEPAS, DIPEGANG, PADIFLOW, TERCATAT, KlaimTiket
 from app.timbangan.models import TIKET_DITUTUP_PAKSA, TRX_VOID
 
 #: Alur PadiFlow yang memakai tiket. Dipakai menjelaskan penolakan, bukan
@@ -79,7 +79,7 @@ async def ajukan(db: AsyncSession, *, tid: int, kunci: str, pemakai: str, versi:
         tiket = await dao.kunci_tiket(db, tid)
         lama = await dao.klaim(db, kunci)
         if lama is not None:
-            if (lama.transaksi_id, lama.pemakai) != (tid, pemakai):
+            if (lama.transaksi_id, lama.pemakai, lama.asal) != (tid, pemakai, PADIFLOW):
                 raise Tolak(409, "KUNCI_DIPAKAI", "Formulir ini sudah dipakai untuk tiket lain. Buka formulir baru.")
             if lama.status == DILEPAS:
                 raise Tolak(409, "KLAIM_DILEPAS", "Pemakaian tiket ini sudah dilepas. Buka formulir baru.")
@@ -100,7 +100,7 @@ async def ajukan(db: AsyncSession, *, tid: int, kunci: str, pemakai: str, versi:
             raise Tolak(409, "VERSI_BERUBAH", f"Tiket {tiket['kode']} berubah sejak dibuka. Periksa angkanya lagi.",
                         versi=kini["versi"])
         baru = KlaimTiket(kunci=kunci, transaksi_id=tid, kode_tiket=tiket["kode"], pemakai=pemakai,
-                          versi_tiket=versi, status=DIPEGANG)
+                          versi_tiket=versi, status=DIPEGANG, asal=PADIFLOW)
         db.add(baru)
         await db.flush()
         jawaban = await _jawab(db, baru, ulangan=False)
@@ -120,7 +120,8 @@ async def ajukan(db: AsyncSession, *, tid: int, kunci: str, pemakai: str, versi:
 
 async def _ambil(db: AsyncSession, kunci: str) -> KlaimTiket:
     k = await dao.klaim(db, kunci, kunci_baris=True)
-    if k is None:
+    # Klaim salinan pemantau mengikuti tabel PadiFlow, bukan perintah API.
+    if k is None or k.asal != PADIFLOW:
         raise Tolak(404, "KLAIM_TIDAK_ADA", "Klaim tiket tidak ditemukan.")
     return k
 

@@ -36,10 +36,37 @@ Kode penolakan: `TIDAK_ADA`, `TIKET_BATAL`, `TIKET_DITUTUP`, `SUDAH_DIPAKAI`, `V
 - Perubahan ditahan selama ada transaksi lebih lama yang belum selesai **di seluruh server Postgres**, termasuk basis data lain. Akibatnya terlambat, bukan terlewat.
 - Bobot dikirim sebagai teks desimal.
 
+## Pemantau (tahap 2)
+
+Yang menahan tombol petugas tetap penjaga lama (`tautan_produksi.py`). Di latar, `klaim/business/pantau.py` setiap menit:
+
+1. menyalin pemakaian tiket dari tabel PadiFlow menjadi klaim bertanda `asal='pantau'`, termasuk seluruh tiket lama;
+2. mengadu putusan penjaga lama dan penjaga baru atas 25 tiket, dari yang terbaru. Sesudah semua tiket diperiksa, putaran berikutnya dimulai satu jam kemudian;
+3. mencatat beda yang masih ada sesudah disalin ulang ke `timbangan_klaim_selisih`.
+
+Ia tidak dipanggil dari permintaan petugas, tidak mengunci tiket, dan hanya membaca tabel PadiFlow. Klaim yang diajukan lewat API tidak disentuhnya. `TERAFLOW_KLAIM_PANTAU=0` mematikannya.
+
+Hasilnya terbaca di header `X-TeraFlow-Klaim` pada `/health`: `putaran` (berapa kali seluruh tiket selesai diperiksa sejak layanan menyala), `selisih` (harus 0), `dikenal`, dan `galat`. `mati` berarti belum jalan, dimatikan, atau tabel PadiFlow tidak ada.
+
+| Tindakan | Penjaga baru menolak bila |
+| --- | --- |
+| Batal, tutup paksa, koreksi identitas | Ada klaim hidup, kecuali pengajuan retur supplier yang belum keluar gudang |
+| Ganti pihak atau jenis barang | Ada klaim hidup |
+| Hapus permanen | Ada klaim hidup, atau pernah ada penerimaan, penolakan, atau retur supplier |
+
+Tiket dengan `pengiriman_pk_id` selalu ditolak, sama seperti sekarang.
+
+Dua beda disengaja dan dihitung sebagai `dikenal`:
+
+- `penerimaan_sudah_dibatalkan`: penjaga lama masih menahan tiket yang penerimaannya sudah dibatalkan di PadiFlow. Penjaga baru membolehkannya dibatalkan.
+- `retur_supplier_sudah_keluar`: penjaga lama membolehkan tiket retur supplier dibatalkan walau barangnya sudah tercatat keluar. Penjaga baru menolaknya.
+
+`tak_dikenal` dan `pemakaian_ganda` harus ditelusuri sebelum penjaga baru dipakai.
+
 ## Yang belum dijaga
 
-- Pembatalan, penghapusan, dan koreksi di TeraFlow **belum** melihat klaim. Penjaga lama (`tautan_produksi.py`) tetap berlaku. Klaim ikut menjaga pada tahap 2.
-- Karena itu token jangan disetel di produksi sebelum tahap 2 dan 3 siap.
+- Pembatalan, penghapusan, dan koreksi di TeraFlow **belum** memakai klaim.
+- Klaim salinan baru muncul paling lambat semenit sesudah PadiFlow menyimpan. Token jangan disetel di produksi sebelum tahap 3 siap.
 
 ## Saat basis data dipindah (tahap 7)
 
@@ -53,4 +80,4 @@ Setelah itu PadiFlow mulai menyalin dari awal dengan `sesudah` kosong.
 
 ## Mundur
 
-Kode lama aman berjalan di atas skema 0053; pemicunya tetap mengisi versi. `/health` kode lama akan menyebut skema tidak selaras. Migrasi 0053 bisa diturunkan selama tabel klaim masih kosong.
+Kode lama aman berjalan di atas skema 0053; pemicunya tetap mengisi versi. `/health` kode lama akan menyebut skema tidak selaras. Migrasi 0054 bisa diturunkan kapan saja; klaim pantauan ikut dibuang dan dapat disalin ulang. Migrasi 0053 bisa diturunkan selama tabel klaim kosong.

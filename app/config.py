@@ -56,6 +56,9 @@ class Settings:
     # ── Seam Produksi → Timbangan (tiket untuk PadiFlow) ──
     # Kosong = seluruh alamat `/internal/v1` menjawab 404.
     internal_api_token: str = os.getenv("TERAFLOW_INTERNAL_TOKEN", "")
+    #: Pemantau klaim di latar. `0` mematikannya tanpa rilis; tak ada tombol
+    #: petugas yang bergantung kepadanya.
+    klaim_pantau: bool = os.getenv("TERAFLOW_KLAIM_PANTAU", "1") != "0"
     produksi_web_url: str = os.getenv(
         "PRODUKSI_WEB_URL", "https://penggilingan-beras-production.up.railway.app"
     ).rstrip("/")

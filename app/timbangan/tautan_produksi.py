@@ -68,6 +68,14 @@ async def pengiriman_tertaut(db: AsyncSession, trx_id: int | None) -> list[str]:
     """), {"tid": trx_id})).scalars().all())
 
 
+async def _retur_supplier(db: AsyncSession, trx, *, termasuk_riwayat: bool) -> list:
+    return list((await db.execute(text('''
+        SELECT 1 FROM retur_supplier
+        WHERE (timbangan_transaksi_id = :tid AND (:riwayat OR status <> 'dibatalkan'))
+           OR (:riwayat AND penerimaan_tiket_id = :tid)
+    '''), {'tid': trx.id, 'riwayat': termasuk_riwayat})).scalars().all())
+
+
 async def pastikan_retur_supplier(db: AsyncSession, trx, *, tindakan: str,
                                  termasuk_riwayat: bool = False) -> None:
     """Lindungi pointer eksplisit tanpa menyamakan pengajuan dengan stok.
@@ -85,11 +93,7 @@ async def pastikan_retur_supplier(db: AsyncSession, trx, *, tindakan: str,
     ):
         return
     await db.refresh(trx, with_for_update=True)
-    tertaut = (await db.execute(text('''
-        SELECT 1 FROM retur_supplier
-        WHERE (timbangan_transaksi_id = :tid AND (:riwayat OR status <> 'dibatalkan'))
-           OR (:riwayat AND penerimaan_tiket_id = :tid)
-    '''), {'tid': trx.id, 'riwayat': termasuk_riwayat})).scalars().all()
+    tertaut = await _retur_supplier(db, trx, termasuk_riwayat=termasuk_riwayat)
     if tertaut:
         from app.timbangan.service import LayananError
         raise LayananError(
@@ -113,6 +117,17 @@ async def pastikan_bebas_tautan(db: AsyncSession, trx, *, tindakan: str) -> None
     await db.refresh(trx, with_for_update=True)
     if getattr(trx,'pengiriman_pk_id',None):
         raise LayananError(tindakan+' tidak bisa dilakukan terpisah: tiket terhubung ke perjalanan PK PadiFlow. Periksa muatan dan jejak perjalanan.')
+    kode = await pemakaian(db, trx)
+    if not kode:
+        return
+    raise LayananError(
+        f"{tindakan} tidak bisa: tiket ini sudah dicatat produksi sebagai "
+        f"{', '.join(kode)} — minta produksi melepas tautannya dulu."
+    )
+
+
+async def pemakaian(db: AsyncSession, trx) -> list[str]:
+    """Kode catatan PadiFlow yang memakai tiket ini. Membaca saja, tanpa mengunci."""
     kode = await batch_tertaut(db, getattr(trx, "id", None))
     kode.extend(await pengiriman_tertaut(db, getattr(trx, "id", None)))
     kode.extend(await produk_tertaut(db, trx))
@@ -123,12 +138,22 @@ async def pastikan_bebas_tautan(db: AsyncSession, trx, *, tindakan: str) -> None
             SELECT kode FROM customer_returns WHERE timbangan_transaksi_id = :tid
         """), {"tid": trx.id})).scalars().all()
         kode.extend(retur)
-    if not kode:
-        return
-    raise LayananError(
-        f"{tindakan} tidak bisa: tiket ini sudah dicatat produksi sebagai "
-        f"{', '.join(kode)} — minta produksi melepas tautannya dulu."
-    )
+    return kode
+
+
+async def tertahan(db: AsyncSession, trx) -> dict[str, bool]:
+    """Putusan penjaga INI untuk ketiga jenis tindakan, tanpa mengunci tiket.
+
+    Untuk diadu dengan penjaga berbasis klaim (`klaim/business/pantau.py`).
+    Susunannya mengikuti pemanggilnya di `service.py`: membatalkan hanya
+    memeriksa pemakaian; mengganti pihak/jenis dan menghapus juga memeriksa
+    pengajuan retur supplier.
+    """
+    dipakai = bool(getattr(trx, 'pengiriman_pk_id', None)) or bool(await pemakaian(db, trx))
+    retur = {False: [], True: []}
+    if await db.run_sync(lambda sesi: inspect(sesi.connection()).has_table('retur_supplier')):
+        retur = {r: await _retur_supplier(db, trx, termasuk_riwayat=r) for r in (False, True)}
+    return {"batal": dipakai, "ubah": dipakai or bool(retur[False]), "hapus": dipakai or bool(retur[True])}
 
 
 async def produk_tertaut(db: AsyncSession, trx) -> list[str]:
