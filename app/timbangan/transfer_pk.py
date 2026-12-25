@@ -7,14 +7,19 @@ memaksa petugas menimbang lagi dan tidak menggandakan perpindahan.
 import asyncio,logging
 from decimal import Decimal
 from sqlalchemy import select,update,text,inspect
-from app.timbangan import klien_produksi
+from app.timbangan import klien_produksi,mode_mandiri
 from app.timbangan.db import sesi_db
 from app.timbangan.models import TimbanganTransaksi
 log=logging.getLogger(__name__)
+# Pembatalan perjalanan di PadiFlow tidak bisa ditarik kembali, jadi status ini
+# akhir: tiketnya tinggal hasil timbang fisik dan tidak dikirim ulang.
+DIBATALKAN='dibatalkan'
 
 async def pilihan(ident,akun,lihat=None):
     from app.timbangan.service import LayananError
     if not akun.akun_id:raise LayananError('Pilih akun bersama yang memiliki akses gudang asal PadiFlow.')
+    async with sesi_db() as db:
+        if await mode_mandiri.aktif(db):raise LayananError(mode_mandiri.PESAN_PERJALANAN_PK)
     try:data=await klien_produksi._minta('GET',f'/internal/pk/pengiriman/{ident}',operator_akun_id=akun.akun_id,lihat=lihat)
     except klien_produksi.ProduksiTakTersedia as e:raise LayananError(str(e)) from e
     try:
@@ -62,11 +67,14 @@ async def penjaga_koreksi(db,trx,perubahan,muatan):
     if not trx.pengiriman_pk_id:return
     if 'lintasan_transfer' in perubahan and perubahan['lintasan_transfer']!=trx.lintasan_transfer:raise LayananError('Lintasan mengikuti perjalanan PadiFlow; tidak diubah terpisah dari muatannya.')
     affects=muatan is not None or bool({'timbang1_kg','timbang2_kg','tara_lain_kg'}&perubahan.keys())
-    if not affects:return
+    if not affects or trx.pengiriman_pk_status==DIBATALKAN:return
     exists=await db.run_sync(lambda d:inspect(d.connection()).has_table('pengiriman_pk'))
     if not exists:raise LayananError('Status stok PadiFlow tidak dapat dibuktikan; koreksi bobot ditahan.')
     status=await db.scalar(text('SELECT status FROM pengiriman_pk WHERE id=:id'),{'id':trx.pengiriman_pk_id})
-    if status not in ('dalam_perjalanan','menunggu_admin'):raise LayananError('Stok perjalanan sudah diselesaikan atau dibatalkan. Koreksi bobot harus menjaga seluruh muatan PadiFlow.')
+    if status==DIBATALKAN:
+        # Stoknya tak pernah berpindah lewat tiket ini; angkanya milik TeraFlow.
+        trx.pengiriman_pk_status=DIBATALKAN;return
+    if status not in ('dalam_perjalanan','menunggu_admin'):raise LayananError('Stok perjalanan sudah diselesaikan. Koreksi bobot harus menjaga seluruh muatan PadiFlow.')
     trx.pengiriman_pk_status='baru'
 
 async def sinkron_satu(tid):
@@ -74,12 +82,15 @@ async def sinkron_satu(tid):
     if not klien_produksi.terkonfigurasi():return
     async with sesi_db() as db:
         t=await db.get(TimbanganTransaksi,tid)
-        if not t or not t.pengiriman_pk_id or t.status_tiket!='SELESAI' or t.status_transaksi=='VOID':return
+        if not t or not t.pengiriman_pk_id or t.status_tiket!='SELESAI' or t.status_transaksi=='VOID' or t.pengiriman_pk_status==DIBATALKAN:return
+        # Integrasi mati bukan gangguan: tidak dicoba dan tidak memenuhi log.
+        # Statusnya dibiarkan, sehingga poller melanjutkan saat integrasi nyala.
+        if await mode_mandiri.aktif(db):return
         pid=t.pengiriman_pk_id;revisi=t.jumlah_revisi;bobot=t.berat_barang_kg
     try:
         result=await klien_produksi._minta('POST',f'/internal/pk/pengiriman/{pid}/sinkron/{tid}')
         status=result.get('status')
-        if result.get('ok') is not True or status not in ('selesai','menunggu_admin'):raise klien_produksi.ProduksiTakTersedia('Balasan penyelesaian transfer belum lengkap.')
+        if result.get('ok') is not True or status not in ('selesai','menunggu_admin',DIBATALKAN):raise klien_produksi.ProduksiTakTersedia('Balasan penyelesaian transfer belum lengkap.')
     except klien_produksi.ProduksiTakTersedia:
         log.warning('Penyelesaian perjalanan PK %s tertunda; akan dicoba ulang.',pid)
         return
@@ -92,6 +103,7 @@ _terakhir=0
 async def sinkron_tertunda():
     global _terakhir
     async with sesi_db() as db:
+        if await mode_mandiri.aktif(db):return
         ids=list((await db.scalars(select(TimbanganTransaksi.id).where(TimbanganTransaksi.id>_terakhir,TimbanganTransaksi.pengiriman_pk_id.is_not(None),TimbanganTransaksi.status_tiket=='SELESAI',TimbanganTransaksi.status_transaksi!='VOID',((TimbanganTransaksi.pengiriman_pk_status.is_(None))|TimbanganTransaksi.pengiriman_pk_status.in_(['baru','tertunda','menunggu_admin']))).order_by(TimbanganTransaksi.id).limit(30))).all())
     _terakhir=ids[-1] if ids else 0
     for tid in ids:await sinkron_satu(tid)

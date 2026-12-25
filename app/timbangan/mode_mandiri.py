@@ -22,6 +22,8 @@ KARUNG = 'karung'
 CURAH = 'curah'
 PESAN_MODE_BERUBAH = ('Integrasi PadiFlow baru diaktifkan, jadi karung dan tara mengikuti '
                       'muatan PadiFlow. Buka ulang tiket sebelum menyelesaikan.')
+PESAN_PERJALANAN_PK = ('Integrasi PadiFlow tidak aktif, jadi muatan perjalanan PK tidak bisa dibaca. '
+                       'Timbang lewat Transfer Internal biasa, tanpa memilih perjalanan.')
 
 
 async def aktif(db) -> bool:

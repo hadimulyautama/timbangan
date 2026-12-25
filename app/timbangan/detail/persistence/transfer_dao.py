@@ -8,7 +8,7 @@ from app.timbangan import riwayat_rust as rr,lintasan_transfer
 from . import dao
 PATH='/timbangan/api/v1/detail-transfer'
 _FIELDS={'lintasan_data','pihak_nama','perangkat_kode','petugas1','petugas2','petugas_cetak'}
-_SOURCE_HASHES={'rincian_transfer.py': '366041c0c301d92f4af88ea8d2b80c7d16f8b4f3bddee5b6a4db6320c854b745', 'lintasan_transfer.py': 'f654b035723d338fe2b9e691957a684515abbd6261097bc9e67fa093cd5d3532'}
+_SOURCE_HASHES={'rincian_transfer.py': '4c17923139c81c089d789d70bade7ef34d0a3c5fbc611ddac91f59a146181b58', 'lintasan_transfer.py': 'f654b035723d338fe2b9e691957a684515abbd6261097bc9e67fa093cd5d3532'}
 @lru_cache(maxsize=1)
 def sumber_cocok():
     root=Path(__file__).resolve().parents[2]

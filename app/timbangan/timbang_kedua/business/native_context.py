@@ -56,6 +56,7 @@ async def build(request,akun,db,baris):
         tara=tara, asal_tara_id=asal_id,
         retur_curah=bool(curah_proof) or await retur_supplier_curah(db, baris.trx),retur_curah_proof=curah_proof,
         integrasi_muatan=integrasi_muatan, integrasi_error=integrasi_error,cycle_binding=cycle_binding,cycle_binding_status=cycle_binding_status,
+        pk_mandiri=bool(baris.trx.pengiriman_pk_id) and await mode_mandiri.aktif(db),
         mandiri=mandiri, tara_kemasan=(await kemasan_tara.daftar(db) or []) if mandiri else [],
         boleh_koreksi=service.boleh_mengubah(baris.trx, akun)[0],
         kembali=asal_truk or asal_detail_baca or f"{PREFIX}/tiket",

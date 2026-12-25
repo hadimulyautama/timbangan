@@ -79,3 +79,68 @@ async def test_satu_perjalanan_satu_tiket_dan_identitas_tidak_boleh_dibuang(klie
   t=await db.get(TimbanganTransaksi,tid)
   from app.timbangan.tautan_produksi import pastikan_bebas_tautan
   with pytest.raises(service.LayananError):await pastikan_bebas_tautan(db,t,tindakan="Membatalkan")
+
+
+@pytest.fixture
+def sakelar(monkeypatch):
+ """Sakelar integrasi yang bisa dibalik; pembaca aslinya diuji di mode mandiri Pengiriman."""
+ from app.timbangan import mode_mandiri
+ keadaan=dict(mandiri=False)
+ async def aktif(db):return keadaan['mandiri']
+ monkeypatch.setattr(mode_mandiri,'aktif',aktif)
+ return keadaan
+
+async def koreksi(tid,kg):
+ async with database.SessionLocal() as db:
+  t=await db.get(TimbanganTransaksi,tid)
+  a=await db.scalar(select(TimbanganAkun).where(TimbanganAkun.username=='wahid'))
+  await service.koreksi_transaksi(db,trx=t,akun=a,perubahan={'timbang2_kg':kg},alasan='Salah baca jembatan',versi=service.versi_tiket(t))
+  await db.commit()
+
+async def status_tiket(tid):
+ async with database.SessionLocal() as db:
+  t=await db.get(TimbanganTransaksi,tid);return t.pengiriman_pk_status,t.berat_barang_kg
+
+async def test_integrasi_mati_selesai_tanpa_padiflow_lalu_dilanjutkan(klien,plan,monkeypatch,sakelar):
+ tid,_=await first(klien);sakelar['mandiri']=True
+ calls=[];jawaban=dict(ok=True,status='selesai')
+ async def minta(method,path,**kw):calls.append(path);return jawaban
+ monkeypatch.setattr(rpc,'terkonfigurasi',lambda:True);monkeypatch.setattr(rpc,'_minta',minta)
+ assert 'belum mencatat stok perjalanan' in (await klien.get(f'/timbangan/tiket/{tid}')).text
+ r=await klien.post(f'/timbangan/tiket/{tid}',data={'berat_kg':'6500'})
+ assert r.status_code==200 and 'integrasi tidak aktif' in r.text and 'Menunggu penyelesaian otomatis' not in r.text
+ p._terakhir=0;await p.sinkron_tertunda()
+ assert not calls and await status_tiket(tid)==('baru',2000)
+ # Masih menunggu di PadiFlow: berat tetap boleh dikoreksi tanpa jaringan.
+ await koreksi(tid,6490);assert not calls and await status_tiket(tid)==('baru',2010)
+ # Integrasi nyala lagi: hasil terakhir dilanjutkan tepat sekali.
+ sakelar['mandiri']=False
+ for _ in range(2):p._terakhir=0;await p.sinkron_tertunda()
+ assert len(calls)==1 and await status_tiket(tid)==('selesai',2010)
+
+@pytest.mark.parametrize('lewat',['poller','koreksi'])
+async def test_perjalanan_batal_berhenti_dikirim_dan_boleh_dikoreksi(klien,plan,monkeypatch,sakelar,lewat):
+ tid,_=await first(klien);sakelar['mandiri']=True
+ calls=[]
+ async def minta(method,path,**kw):calls.append(path);return dict(ok=True,status='dibatalkan')
+ monkeypatch.setattr(rpc,'terkonfigurasi',lambda:True);monkeypatch.setattr(rpc,'_minta',minta)
+ await klien.post(f'/timbangan/tiket/{tid}',data={'berat_kg':'6500'})
+ async with database.SessionLocal() as db:
+  await db.execute(text("UPDATE pengiriman_pk SET status='dibatalkan' WHERE id=51"));await db.commit()
+ if lewat=='koreksi':await koreksi(tid,6490)
+ sakelar['mandiri']=False
+ for _ in range(3):p._terakhir=0;await p.sinkron_tertunda()
+ assert len(calls)==(1 if lewat=='poller' else 0) and (await status_tiket(tid))[0]=='dibatalkan'
+ # Sesudah tabel PadiFlow terpisah pun, status akhir ini cukup untuk koreksi.
+ async with database.SessionLocal() as db:await db.execute(text('DROP TABLE pengiriman_pk'));await db.commit()
+ await koreksi(tid,6480);assert await status_tiket(tid)==('dibatalkan',2020)
+ page=await klien.get(f'/timbangan/transaksi/{tid}?mode=native')
+ assert 'Perjalanan dibatalkan di PadiFlow' in page.text and 'diulang otomatis' not in page.text
+
+async def test_muatan_perjalanan_ditolak_jelas_saat_integrasi_mati(klien,monkeypatch,sakelar):
+ await login(klien);sakelar['mandiri']=True
+ async def terlarang(*a,**kw):raise AssertionError('Tidak boleh memanggil PadiFlow')
+ monkeypatch.setattr(rpc,'_minta',terlarang)
+ async with database.SessionLocal() as db:a=await db.scalar(select(TimbanganAkun).where(TimbanganAkun.username=='wahid'))
+ a.akun_id=1
+ with pytest.raises(service.LayananError,match='Transfer Internal biasa'):await p.pilihan(51,a)
