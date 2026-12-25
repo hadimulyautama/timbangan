@@ -511,6 +511,167 @@
      }
     }
    }
+  },
+  "/internal/v1/salinan/perubahan": {
+   "post": {
+    "tags": [
+     "Salinan internal v1"
+    ],
+    "summary": "Perubahan",
+    "operationId": "perubahan_internal_v1_salinan_perubahan_post",
+    "parameters": [
+     {
+      "name": "x-internal-token",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Token"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Halaman"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/internal/v1/salinan/ringkasan": {
+   "get": {
+    "tags": [
+     "Salinan internal v1"
+    ],
+    "summary": "Ringkasan",
+    "operationId": "ringkasan_internal_v1_salinan_ringkasan_get",
+    "parameters": [
+     {
+      "name": "x-internal-token",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Token"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/internal/v1/akun/perintah": {
+   "post": {
+    "tags": [
+     "Salinan internal v1"
+    ],
+    "summary": "Perintah Akun",
+    "operationId": "perintah_akun_internal_v1_akun_perintah_post",
+    "parameters": [
+     {
+      "name": "x-internal-token",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Token"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PerintahAkun"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {
@@ -573,6 +734,35 @@
     },
     "type": "object",
     "title": "HTTPValidationError"
+   },
+   "Halaman": {
+    "properties": {
+     "sesudah": {
+      "prefixItems": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "type": "array",
+      "maxItems": 3,
+      "minItems": 3,
+      "title": "Sesudah",
+      "default": [
+       0,
+       "",
+       "{}"
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "title": "Halaman"
    },
    "Laporan": {
     "properties": {
@@ -739,6 +929,76 @@
      "keadaan"
     ],
     "title": "Pemakaian"
+   },
+   "PerintahAkun": {
+    "properties": {
+     "kunci": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 8,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "title": "Kunci"
+     },
+     "sasaran": {
+      "type": "string",
+      "enum": [
+       "profil",
+       "akun",
+       "mandiri",
+       "pengguna"
+      ],
+      "title": "Sasaran"
+     },
+     "nilai": {
+      "type": "integer",
+      "maximum": 2147483647.0,
+      "minimum": 1.0,
+      "title": "Nilai"
+     },
+     "putus_sesi": {
+      "type": "boolean",
+      "title": "Putus Sesi",
+      "default": false
+     },
+     "aktifkan": {
+      "type": "boolean",
+      "title": "Aktifkan",
+      "default": false
+     },
+     "sandi_hash": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 255,
+        "minLength": 20
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sandi Hash"
+     },
+     "pelaku": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 120
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pelaku"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "kunci",
+     "sasaran",
+     "nilai"
+    ],
+    "title": "PerintahAkun"
    },
    "Tercatat": {
     "properties": {

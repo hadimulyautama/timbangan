@@ -6,7 +6,7 @@ truk tidak menunggu orang mengetik kata sandi.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, Request
 from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,6 +25,7 @@ from app.timbangan.security import (
     cek_sandi,
     tujuan_aman,
 )
+from app.timbangan.salinan import services as salinan
 from app.timbangan.web import BASE_DIR, PREFIX, redirect, render
 from hmu_identitas import masuk as identitas
 
@@ -45,6 +46,7 @@ async def halaman_masuk(request: Request):
 @router.post("/masuk")
 async def proses_masuk(
     request: Request,
+    latar: BackgroundTasks,
     username: str = Form(...),
     sandi: str = Form(...),
     tujuan: str = Form(""),
@@ -142,12 +144,16 @@ async def proses_masuk(
     await db.commit()
 
     aman = request.url.scheme == "https"
-    balasan = RedirectResponse(tujuan or f"{PREFIX}/", status_code=303)
+    balasan = RedirectResponse(tujuan or f"{PREFIX}/", status_code=303, background=latar)
     # Sesi akun bersama membawa nomor & versi akun BERSAMA: keluar-semua,
     # ganti sandi, reset, dan penonaktifan di Pos Produksi memutusnya di sini.
     if bersama is not None:
         token = buat_token_bersama(bersama.id, versi=bersama.token_version or 1)
-        await identitas.catat_login(db, bersama)
+        if await salinan.terpisah(db):
+            # Catatan saja; masuk tidak menunggu PadiFlow.
+            latar.add_task(salinan.catat_masuk_bersama, bersama.id)
+        else:
+            await identitas.catat_login(db, bersama)
     else:
         token = buat_token(akun.id, versi=akun.token_version or 1)
     balasan.set_cookie(
@@ -170,16 +176,25 @@ async def proses_keluar(
     # dan kadang tertinggal di mana saja; "Keluar" yang tak benar-benar
     # mengeluarkan adalah janji yang tak ditepati. Temuan QA T-19.
     akun.token_version = (akun.token_version or 1) + 1
+    putus = True
     if akun.tertaut:
         # Akun bersama: versinya naik di paket → putus di semua aplikasi.
-        await identitas.naikkan_versi(db, akun.akun_id)
+        if await salinan.terpisah(db):
+            putus = await salinan.keluar_bersama(akun.akun_id)
+        else:
+            await identitas.naikkan_versi(db, akun.akun_id)
     await service.catat_audit(
         db, akun=akun, aksi="LOGOUT", entitas="akun", entitas_id=akun.id,
-        ringkasan="keluar dari semua perangkat",
+        ringkasan="keluar dari semua perangkat" if putus else "keluar dari perangkat ini; PadiFlow tidak terjangkau",
         ip=request.client.host if request.client else None,
     )
     await db.commit()
-    balasan = RedirectResponse(f"{PREFIX}/masuk", status_code=303)
+    if putus:
+        balasan = RedirectResponse(f"{PREFIX}/masuk", status_code=303)
+    else:
+        balasan = render(request, "masuk.html", tujuan="", pesan_err=(
+            "Perangkat ini sudah keluar. Perangkat lain BELUM, karena PadiFlow belum bisa dihubungi. "
+            "Masuk lalu tekan Keluar sekali lagi beberapa menit lagi."))
     balasan.delete_cookie(NAMA_COOKIE, path=PREFIX)
     return balasan
 

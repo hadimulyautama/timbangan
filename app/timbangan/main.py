@@ -56,6 +56,8 @@ async def lifespan(app: FastAPI):
     tugas=asyncio.create_task(pekerja())
     from app.timbangan.klaim.business.pantau import pekerja as pantau_klaim
     tugas_klaim=asyncio.create_task(pantau_klaim())
+    from app.timbangan.salinan.services import pekerja as tarik_salinan
+    tugas_salinan=asyncio.create_task(tarik_salinan())
     from app.timbangan import riwayat_rust
     try:
         await riwayat_rust.mulai()
@@ -63,7 +65,7 @@ async def lifespan(app: FastAPI):
     finally:
         await riwayat_rust.tutup()
         await pengumpul.tutup()
-        for t in (tugas,tugas_klaim):
+        for t in (tugas,tugas_klaim,tugas_salinan):
             t.cancel()
             with suppress(asyncio.CancelledError):await t
 
@@ -75,6 +77,8 @@ app.add_middleware(MonitoringHTTP,pengumpul=monitoring_web.pengumpul,pelaku=moni
 app.include_router(monitoring_web.router)
 from app.timbangan.klaim.presentation.endpoints import router as klaim_router
 app.include_router(klaim_router)
+from app.timbangan.salinan.endpoints import router as salinan_router
+app.include_router(salinan_router)
 pasang(app)
 
 
@@ -96,6 +100,9 @@ async def health(response: Response = None) -> dict:
         response.headers['Cache-Control']='no-store'
         from app.timbangan.klaim.business.pantau import ringkasan as ringkas_klaim
         response.headers['X-TeraFlow-Klaim']=ringkas_klaim()
+        from app.timbangan.salinan.services import ringkasan_kesehatan
+        try:response.headers['X-TeraFlow-Salinan']=await ringkasan_kesehatan()
+        except Exception:response.headers['X-TeraFlow-Salinan']='tak-terbaca'
         from app.timbangan.audit_ui.presentation import siap as audit_ui_ready
         response.headers["X-TeraFlow-Audit-UI"]="react-ready" if audit_ui_ready() else "native"
         from app.timbangan.pengaturan.presentation.controllers import siap_operasional

@@ -32,6 +32,14 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt tzdata
 
+# pg_dump/pg_restore untuk memindahkan TeraFlow ke basis datanya sendiri
+# (scripts/pindah_basis.py). Dari PGDG karena versinya tak boleh lebih tua
+# daripada server Postgres yang disalin. Boleh dibuang sesudah pindah.
+RUN apt-get update && apt-get install -y --no-install-recommends postgresql-common ca-certificates \
+    && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
+    && apt-get install -y --no-install-recommends postgresql-client \
+    && rm -rf /var/lib/apt/lists/* && pg_dump --version
+
 # Paket bersama (repo core/, di-vendor oleh core/scripts/sinkron.py).
 COPY hmu_dokumen ./hmu_dokumen
 COPY hmu_core ./hmu_core

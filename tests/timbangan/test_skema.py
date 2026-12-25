@@ -56,6 +56,7 @@ MIGRASI = (
     AKAR / "migrations" / "versions" / "0053_versi_klaim_tiket.py",
     AKAR / "migrations" / "versions" / "0054_pantau_klaim.py",
     AKAR / "migrations" / "versions" / "0055_pemakaian_padiflow.py",
+    AKAR / "migrations" / "versions" / "0056_salinan.py",
 )
 
 # Daftar di atas DITULIS TANGAN, dan karena itu ia basi tiap kali ada migrasi
@@ -153,7 +154,7 @@ def test_migrasi_membuat_semua_tabel_model(kolom_migrasi):
     # Pekerjaan cetak terikat konteks menambah satu tabel pada 0049.
     # Versi dan klaim tiket menambah dua tabel pada 0053.
     # Catatan selisih penjaga menambah satu tabel pada 0054.
-    assert len(kolom_migrasi) == 25
+    assert len(kolom_migrasi) == 28
 
 
 @pytest.mark.parametrize("nama", tabel_model())
