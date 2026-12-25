@@ -93,6 +93,23 @@
         {{ isian('jumlah_karung', 'Jumlah karung', m.jumlah_karung if m and m.jumlah_karung else '', 'karung', 'text',
                  'Wajib diisi sebelum penimbangan diselesaikan.', true, false, 'inputmode="numeric" enterkeyhint="next" data-jumlah-karung') }}
         {% endif %}
+      {% elif mandiri %}
+        <input type="hidden" name="isian_mandiri" value="1">
+        <label style="display:flex;gap:8px;align-items:flex-start;font-size:14px">
+          <input type="checkbox" name="muatan_curah" value="1" data-muatan-curah>
+          <span>Muatan curah, tanpa karung</span>
+        </label>
+        <div data-isian-karung style="display:flex;flex-direction:column;gap:14px">
+        {{ isian('jumlah_karung', 'Jumlah karung',
+                 m.jumlah_karung if m and m.jumlah_karung else '', 'karung', 'text',
+                 'Hitung semua karung di truk. Wajib diisi sebelum penimbangan diselesaikan.',
+                 true, false, 'inputmode="numeric" enterkeyhint="next" data-jumlah-karung') }}
+        {{ isian('tara_per_karung_kg', 'Tara per karung',
+                 angka_isian(m.tara_per_karung_kg) if m and m.tara_per_karung_kg else '', 'kg', 'text',
+                 'Berat satu kemasan kosong, misalnya 0,08. Kemasan campuran: isi rata-ratanya.',
+                 true, false, 'inputmode="decimal" enterkeyhint="done" autocomplete="off"' ~ (' list="tara-kemasan"' if tara_kemasan else '')) }}
+        {% if tara_kemasan %}<datalist id="tara-kemasan">{% for k in tara_kemasan %}<option value="{{ angka_isian(k.tara_per_karung_kg) }}">{{ k.jenis }} {{ angka_isian(k.ukuran_kg) }} kg</option>{% endfor %}</datalist>{% endif %}
+        </div>
       {% elif trx.arah == KELUAR %}
         {% if integrasi_error %}
           <div class="bantu peringatan">Muatan belum dapat dimuat dari Produksi: {{ integrasi_error }}</div>
@@ -244,10 +261,10 @@
     <div class="tk-guide-content" data-tk-guide-content>
       <section><h3>{{ aturan.nama }} · {{ ARAH_LABEL.get(trx.arah, trx.arah) }}</h3><p>{{ ringkas_aturan(aturan) }}</p>{% if trx.jasa %}<p>JASA — titipan pelanggan. Barangnya tetap milik pelanggan.</p>{% endif %}</section>
       <section><h3>Penimbangan</h3><p>Timbang kedua · {{ 'kosong setelah selesai bongkar' if bongkar else 'bermuatan setelah selesai muat' }}. Tanggal transaksi mengikuti jam ini — bukan jam timbang pertama.</p><p>Netto timbangan adalah selisih berat truk bermuatan dan kosong. Berat barang memperhitungkan tara sesuai aturan komoditas. Retur tidak memakai potongan tara kemasan.</p></section>
-      {% if trx.arah == KELUAR %}<section><h3>Pengiriman</h3><p>Pengiriman · rincian muatan dan tara mengikuti Produksi. Peringatan integrasi tetap muncul di dekat muatan bila data belum tersedia.</p></section>{% endif %}
+      {% if mandiri %}<section><h3>Pengiriman</h3><p>Integrasi PadiFlow tidak aktif. Jumlah karung dan tara diisi petugas; tandai muatan curah bila barang dimuat tanpa karung.</p></section>{% elif trx.arah == KELUAR %}<section><h3>Pengiriman</h3><p>Pengiriman · rincian muatan dan tara mengikuti Produksi. Peringatan integrasi tetap muncul di dekat muatan bila data belum tersedia.</p></section>{% endif %}
       <section><h3>Pratinjau & penyimpanan</h3><p>Belum menjadi hasil resmi. Backend menghitung dan memvalidasi saat disimpan. Pratinjau belum tersimpan atau diverifikasi Produksi. Backend menghitung dan menjalankan seluruh validasi saat disimpan.</p>
     <div class="bantu" style="text-align:center;margin-top:-4px">
-      {% if trx.arah == "KELUAR" %}
+      {% if trx.arah == "KELUAR" and not mandiri %}
       Berat tersimpan dan tiket tetap terbuka. Nama pelanggan mengikuti perintah
       Produksi saat tiket armada dipilih; tidak perlu diisi di sini.
       {% elif retur_curah %}

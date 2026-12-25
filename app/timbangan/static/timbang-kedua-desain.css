@@ -32,3 +32,6 @@ body.padiflow-ui .tk-page .tk-heading>.tbl{width:auto;min-height:44px;flex:0 0 a
 @container(min-width:660px){.tk-page .tk-cargo-pair>div:last-child{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
 @media(max-width:650px){.tk-heading{align-items:start}.tk-heading h1{min-width:0}.tk-page .fw-identity .baris{align-items:start}.tk-page .fw-identity .baris b{font-size:14px}}
 @media print{.tk-heading>button,.tk-guide-fallback,.tk-page dialog{display:none!important}}
+
+/* Panah daftar tara menimpa satuan "kg"; pilihannya tetap muncul saat diketik. */
+input[list="tara-kemasan"]::-webkit-calendar-picker-indicator { display: none !important; }

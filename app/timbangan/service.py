@@ -2491,6 +2491,13 @@ async def simpan_timbang_kedua(db, *, akun, kode, **kw):
     from app.timbangan import siklus_pengiriman as cycle
     t=await ambil_kode(db,kode)
     tautan=kw.pop('bukti_tautan_mandiri',None)
+    if kw.get('muatan_mandiri'):
+        # Diperiksa ulang di sini, bukan dipercaya dari rutenya: hanya sakelar
+        # integrasi yang mati yang membolehkan muatan tanpa sumber PadiFlow.
+        from app.timbangan import mode_mandiri
+        if not t or kw.get('pengiriman_snapshot') is not None or not await mode_mandiri.pengiriman(db,t):
+            raise LayananError(mode_mandiri.PESAN_MODE_BERUBAH)
+        return await _simpan_timbang_kedua_native(db,akun=akun,kode=kode,**kw)
     if kw.get('selesaikan') is False and kw.get('pengiriman_snapshot')is None:
         return await _simpan_timbang_kedua_native(db,akun=akun,kode=kode,**kw)
     if t and cycle.aktif() and t.arah==logic.KELUAR and t.jenis_kode=='PENGIRIMAN' and not await cycle.binding(db,t.id):
@@ -2516,6 +2523,7 @@ async def _simpan_timbang_kedua_native(
     komit: bool = True,
     pengiriman_snapshot: dict | None = None,
     retur_curah_proof: str | None = None,
+    muatan_mandiri: str | None = None,
 ) -> TimbanganTransaksi:
     """Timbang kedua → hitung, beri status, tutup tiket.
 
@@ -2612,7 +2620,7 @@ async def _simpan_timbang_kedua_native(
 
     # Tolak sebelum angka, tanggal, atau baris muatan tiket disentuh.
     aturan = aturan_dari_snapshot(trx) or await aturan_untuk(db, trx.jenis_kode)
-    wajib_karung = not curah_terbukti and not await retur_supplier_curah(db, trx) and not samping_curah(aturan)
+    wajib_karung = muatan_mandiri != 'curah' and not curah_terbukti and not await retur_supplier_curah(db, trx) and not samping_curah(aturan)
     periksa_jumlah_karung(muatan if muatan is not None else trx.muatan,
                           wajib=selesaikan and wajib_karung and (pengiriman_snapshot is None or
                                 pengiriman.perlu_jumlah_karung(pengiriman_snapshot)))
@@ -2679,6 +2687,9 @@ async def _simpan_timbang_kedua_native(
             "selisih_kg": float(trx.selisih_kg),
             "status_kontrol": trx.status_kontrol,
             **({"pengiriman_snapshot": trx.pengiriman_snapshot} if pengiriman_snapshot is not None else {}),
+            # Penanda bahwa karung/tara diisi petugas, bukan dari PadiFlow.
+            **({"muatan_mandiri": muatan_mandiri, "jumlah_karung": trx.jumlah_karung,
+                "total_tara_kg": float(trx.total_tara_kg)} if muatan_mandiri else {}),
         },
         perangkat=trx.perangkat_kode, ip=ip,
     )

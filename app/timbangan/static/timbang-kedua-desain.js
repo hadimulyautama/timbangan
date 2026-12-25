@@ -32,6 +32,19 @@
   form.addEventListener('change', labels);
   page.addEventListener('draf-dipulihkan', labels);
   labels();
+  // Curah: isian karung dimatikan supaya angka lama tidak ikut terkirim.
+  var curah = page.querySelector('[data-muatan-curah]');
+  var karung = page.querySelector('[data-isian-karung]');
+  if (curah && karung) {
+    var aturKarung = function () {
+      karung.hidden = curah.checked;
+      karung.style.display = curah.checked ? 'none' : 'flex';
+      karung.querySelectorAll('input').forEach(function (el) { el.disabled = curah.checked; });
+    };
+    curah.addEventListener('change', aturKarung);
+    page.addEventListener('draf-dipulihkan', aturKarung);
+    aturKarung();
+  }
   var panel = page.querySelector('[data-fw-hasil]');
   function hierarchy() {
     // Jangan menyentuh pesan kesalahan/ketidakpastian maupun angka server.

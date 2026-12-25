@@ -20,7 +20,9 @@ async def build(request,akun,db,baris):
     from app.timbangan import siklus_pengiriman as cycle
     cycle_binding=await cycle.binding(db,transaksi_id)
     cycle_binding_status=await cycle.binding_status(db,akun,baris.trx)if cycle_binding else None
-    if baris.trx.arah == logic.KELUAR:
+    from app.timbangan import kemasan_tara, mode_mandiri
+    mandiri = await mode_mandiri.pengiriman(db, baris.trx)
+    if baris.trx.arah == logic.KELUAR and not mandiri:
         try:
             from app.timbangan import klien_produksi
             if cycle_binding:
@@ -54,6 +56,7 @@ async def build(request,akun,db,baris):
         tara=tara, asal_tara_id=asal_id,
         retur_curah=bool(curah_proof) or await retur_supplier_curah(db, baris.trx),retur_curah_proof=curah_proof,
         integrasi_muatan=integrasi_muatan, integrasi_error=integrasi_error,cycle_binding=cycle_binding,cycle_binding_status=cycle_binding_status,
+        mandiri=mandiri, tara_kemasan=(await kemasan_tara.daftar(db) or []) if mandiri else [],
         boleh_koreksi=service.boleh_mengubah(baris.trx, akun)[0],
         kembali=asal_truk or asal_detail_baca or f"{PREFIX}/tiket",
         asal_detail_baca=asal_detail_baca,

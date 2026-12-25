@@ -17,7 +17,7 @@ from app.timbangan import service,siklus_pengiriman as cycle,klien_produksi
 from app.timbangan.models import TimbanganAkun,TimbanganTransaksi,TimbanganAudit,TimbanganSiklusPengiriman as Binding,TimbanganKoreksiSiklus as Receipt
 from app.timbangan.security import hash_sandi
 from app.timbangan.web import pasang
-from hmu_core import Perusahaan,ProdukAplikasiPerusahaan,User
+from hmu_core import IntegrasiProdukPerusahaan,Perusahaan,ProdukAplikasiPerusahaan,User
 from hmu_identitas.model import Akun
 
 URL=os.getenv('TF_CYCLE_TEST_URL','sqlite+aiosqlite://')
@@ -43,7 +43,7 @@ async def ctx(monkeypatch):
   await c.run_sync(Base.metadata.drop_all);await c.run_sync(Base.metadata.create_all)
   await c.execute(text('DROP TABLE IF EXISTS setelan_pabrik'));await c.execute(text('CREATE TABLE setelan_pabrik(kunci varchar(120) PRIMARY KEY,nilai text NOT NULL)'))
  async with S()as db:
-  db.add(Perusahaan(id=141,kode='CYCLE-SYNTHETIC',nama='Perusahaan uji siklus',aktif=True));await db.flush();db.add(ProdukAplikasiPerusahaan(company_id=141,produk='teraflow',aktif=True,warisan=True))
+  db.add(Perusahaan(id=141,kode='CYCLE-SYNTHETIC',nama='Perusahaan uji siklus',aktif=True));await db.flush();db.add(ProdukAplikasiPerusahaan(company_id=141,produk='teraflow',aktif=True,warisan=True));db.add(IntegrasiProdukPerusahaan(company_id=141,kode='padiflow_teraflow',aktif=True))
   db.add(User(id=11,nama='Operator bersama',role='admin',status='aktif'));await db.flush();db.add(Akun(id=31,user_id=11,username='cycle-operator',password_hash=hash_sandi('fixture-pass'),status='aktif',token_version=1));await db.flush()
   db.add(TimbanganAkun(id=1,username='cycle-operator',nama='Operator lokal',role='ADMIN',password_hash=hash_sandi('fixture-pass'),perangkat_kode='UJI',status='aktif',token_version=1,akun_id=31,user_id=11));db.add(TimbanganAkun(id=2,username='legacy',nama='Operator legacy',role='ADMIN',password_hash=hash_sandi('fixture-pass'),perangkat_kode='UJI',status='aktif',token_version=1));db.add(Pelanggan(id=71,nama_pelanggan='Pemilik sumber sintetis',kledo_contact_id=71001));await db.commit();await service.pastikan_jenis(db)
  app=FastAPI();pasang(app);client=httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://cycle.test',follow_redirects=True)

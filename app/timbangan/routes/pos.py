@@ -31,7 +31,7 @@ from app.timbangan.models import (
     TimbanganAkun,
 )
 from app.timbangan.security import butuh_akun
-from app.timbangan import pengiriman
+from app.timbangan import mode_mandiri, pengiriman
 from app.timbangan.partai_form.write.writer import entry as partai_write
 from app.timbangan.partai_form.write.finish import entry as partai_finish_write
 from app.timbangan.partai_form.write.add_finish import entry as partai_add_finish_write
@@ -986,6 +986,7 @@ async def pratinjau_timbang_kedua(
     berat_acuan_kg: str = Form(""),
     nomor_acuan: str = Form(""),
     retur_curah_proof: str = Form(""),
+    muatan_curah: str = Form(""),
     akun: TimbanganAkun = Depends(butuh_akun),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1028,7 +1029,12 @@ async def pratinjau_timbang_kedua(
             raise service.LayananError("Acuan retur curah berubah. Buka ulang formulir.")
         wajib_karung = not current and not await retur_supplier_curah(db, t)
         lama = t.muatan[0] if t.muatan else None
-        if t.arah == logic.KELUAR:
+        if await mode_mandiri.pengiriman(db, t):
+            muatan = service._baris_logic(mode_mandiri.muatan(
+                t, jumlah_karung=jumlah_karung, tara_per_karung_kg=tara_per_karung_kg,
+                curah=bool(muatan_curah)))
+            wajib_karung = not muatan_curah
+        elif t.arah == logic.KELUAR:
             from app.timbangan import siklus_pengiriman as cycle
             if await cycle.binding(db,transaksi_id):
                 data,cycle_proof=await cycle.second_preview(db,akun=akun,trx=t,berat_kg=kedua)
@@ -1087,6 +1093,8 @@ async def simpan_timbang_kedua(
     berat_acuan_kg: str = Form(""),
     nomor_acuan: str = Form(""),
     retur_curah_proof: str = Form(""),
+    muatan_curah: str = Form(""),
+    isian_mandiri: str = Form(""),
     waktu: str = Form(""),
     catatan: str = Form(""),
     aksi: str = Form("selesai"),
@@ -1113,7 +1121,19 @@ async def simpan_timbang_kedua(
     # boleh menyusul dari Produksi. Gangguan jaringan tidak boleh menahan ini.
     data_muatan = None
     bukti_tautan_mandiri = None
-    if baris.trx.arah == logic.KELUAR and aksi != "sementara":
+    mandiri = await mode_mandiri.pengiriman(db, baris.trx)
+    if isian_mandiri and not mandiri and aksi != "sementara":
+        # Karung/tara yang sudah diketik tidak dibuang diam-diam.
+        return redirect(f"/tiket/{transaksi_id}", err=mode_mandiri.PESAN_MODE_BERUBAH)
+    if mandiri:
+        if aksi != "sementara" or jumlah_karung or tara_per_karung_kg or muatan_curah:
+            try:
+                muatan = mode_mandiri.muatan(
+                    baris.trx, jumlah_karung=jumlah_karung, tara_per_karung_kg=tara_per_karung_kg,
+                    curah=bool(muatan_curah), selesai=aksi != "sementara")
+            except (service.LayananError, logic.ValidasiError) as e:
+                return redirect(f"/tiket/{transaksi_id}", err=str(e))
+    elif baris.trx.arah == logic.KELUAR and aksi != "sementara":
         try:
             if cycle.aktif() and baris.trx.jenis_kode=='PENGIRIMAN':
                 from app.timbangan import pengiriman_mandiri
@@ -1151,7 +1171,9 @@ async def simpan_timbang_kedua(
             retur_curah_proof=retur_curah_proof,
             pengiriman_snapshot=(data_muatan if data_muatan and data_muatan.get('sidik_sumber') else None),
             ip=request.client.host if request.client else None, komit=not kiriman.aktif(request),
-            **({'bukti_tautan_mandiri':bukti_tautan_mandiri} if bukti_tautan_mandiri else {}))
+            **({'bukti_tautan_mandiri':bukti_tautan_mandiri} if bukti_tautan_mandiri else {}),
+            **({'muatan_mandiri': mode_mandiri.CURAH if muatan_curah else mode_mandiri.KARUNG}
+               if mandiri and aksi != "sementara" else {}))
     except (service.LayananError, logic.ValidasiError) as e:
         return redirect(f"/tiket/{transaksi_id}", err=str(e))
     except DBAPIError as e:
@@ -1169,7 +1191,7 @@ async def simpan_timbang_kedua(
         await kiriman.sebelum_integrasi(request, db, f"{PREFIX}/transaksi/{trx.id}")
         await transfer_pk.sinkron_satu(trx.id)
         return redirect(f'/transaksi/{trx.id}',ok='Timbang tersimpan. Status penyelesaian perjalanan tersedia di bawah; sambungan yang tertunda dicoba ulang otomatis.')
-    if baris.trx.arah == logic.KELUAR:
+    if baris.trx.arah == logic.KELUAR and not mandiri:
         await kiriman.sebelum_integrasi(request, db, f"{PREFIX}/transaksi/{trx.id}")
         if not akun.akun_id:
             return redirect(
