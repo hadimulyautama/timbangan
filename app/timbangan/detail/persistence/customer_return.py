@@ -12,7 +12,7 @@ from app.timbangan.db import sesi_db
 from app.timbangan.models import TimbanganCetak,TimbanganAkun
 from . import dao,linked_rust as LR
 from .supplier_return import safe
-_SOURCE_HASHES={'app/timbangan/rincian_retur.py': '211d5d9518d96005289b9f46ae3597d6c318354a9515c9119c895a9ebfcf0bc4', 'app/timbangan/klien_produksi.py': 'b3e643bfb43af5677d41eb471fe814fe4cceda1bf4bac73b4c0fd17fc6db07ee', 'app/timbangan/detail/persistence/supplier_return.py': '8e4faae457a877b0c4fe5ea01b1a906464ddd607d632f7969a32d72a03eb8ff7'}
+_SOURCE_HASHES={'app/timbangan/rincian_retur.py': '211d5d9518d96005289b9f46ae3597d6c318354a9515c9119c895a9ebfcf0bc4', 'app/timbangan/klien_produksi.py': '643e67c294e17b1a327e777d3724478ffb69cecbbe5a5157ff40a5117d4c4281', 'app/timbangan/detail/persistence/supplier_return.py': '58bdcfcbb2cd95cbc20bba157f7e4fac6b5ef9e7b47203ebcf93115894ac1039'}
 def enabled():return os.getenv('TERAFLOW_REACT_CUSTOMER_RETURN_DETAIL','1')=='1'
 @lru_cache(maxsize=1)
 def source_ok():

@@ -134,3 +134,15 @@ async def test_gangguan_padiflow_bukan_mode_mandiri(ctx, monkeypatch):
                 muatan=[service.InputMuatan(jenis_kode='PENGIRIMAN', jumlah_karung=320)],
                 muatan_mandiri='karung')
     assert await final_count(c) == 0
+
+
+async def test_pintu_perjalanan_pk_ikut_sakelar(ctx, monkeypatch):
+    """Gerbang di klien, bukan hanya di pemanggil, menahan jalur PK."""
+    monkeypatch.setattr(klien_produksi, 'terkonfigurasi', lambda: True)
+    def terlarang(*a, **k):
+        raise AssertionError('Tidak boleh membuka jaringan')
+    monkeypatch.setattr(klien_produksi.httpx, 'AsyncClient', terlarang)
+    await sakelar(ctx, False)
+    for jalan in ('/internal/pk/pengiriman/1', '/internal/pk/pengiriman/1/sinkron/2'):
+        with pytest.raises(klien_produksi.ProduksiDilarang, match='tidak diaktifkan'):
+            await klien_produksi._minta('GET', jalan)

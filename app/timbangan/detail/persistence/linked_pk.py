@@ -73,5 +73,11 @@ def compose(t,pihak,prints,view,rule_name,akun):
 async def read(ident,akun):
  from .linked_rust import read as rust_read
  result=await rust_read('pk',ident,akun)
- if result is not None:return result
- return await read_native(ident,akun)
+ if result is None:result=await read_native(ident,akun)
+ if result['state']=='detail'and result['ticket']['linked_pk']['sync_status']!='selesai':
+  # Kontrak layar ini hanya mengenal "menunggu otomatis". Saat integrasi mati
+  # tidak ada yang akan menyelesaikannya; halaman server yang menjelaskannya.
+  from app.timbangan import mode_mandiri
+  async with sesi_db()as db:
+   if await mode_mandiri.aktif(db):return {'state':'native','ticket':None}
+ return result

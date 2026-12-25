@@ -1190,6 +1190,8 @@ async def simpan_timbang_kedua(
         from app.timbangan import transfer_pk
         await kiriman.sebelum_integrasi(request, db, f"{PREFIX}/transaksi/{trx.id}")
         await transfer_pk.sinkron_satu(trx.id)
+        if await mode_mandiri.aktif(db):
+            return redirect(f'/transaksi/{trx.id}',ok='Timbang tersimpan. Integrasi PadiFlow tidak aktif, jadi stok perjalanan belum dicatat lewat tiket ini.')
         return redirect(f'/transaksi/{trx.id}',ok='Timbang tersimpan. Status penyelesaian perjalanan tersedia di bawah; sambungan yang tertunda dicoba ulang otomatis.')
     if baris.trx.arah == logic.KELUAR and not mandiri:
         await kiriman.sebelum_integrasi(request, db, f"{PREFIX}/transaksi/{trx.id}")
