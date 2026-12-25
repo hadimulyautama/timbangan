@@ -257,7 +257,7 @@
     {% elif muatan_curah %}
       <div class="kartu bantu">Hasil samping curah. Berat mengikuti timbangan dan nota; jumlah karung tidak diperlukan.</div>
     {% elif aturan.arah == KELUAR %}
-      <div class="kartu bantu">Jumlah karung dan tara per kemasan mengikuti catatan barang di Produksi. Pos Timbang mengambilnya otomatis saat timbang kedua.</div>
+      <div class="kartu bantu">Jumlah karung dan tara dilengkapi saat timbang kedua. Bila integrasi PadiFlow aktif, keduanya terisi otomatis dari catatan muat.</div>
     {% else %}
     <div class="kartu">
       <div class="kartu__judul">Muatan</div>
@@ -329,7 +329,7 @@
       <section><h3>{{ aturan.nama }} · {{ ARAH_LABEL.get(aturan.arah, aturan.arah) }}</h3><p>{{ ringkas_aturan(aturan) }}</p></section>
       <section><h3>Penimbangan</h3><p>Kapasitas jembatan {{ KAPASITAS_KG|kg }}. {% if bebas %}Dua kali: bermuatan lalu kosong. Sekali saja: langsung selesai, tanpa pembanding.{% else %}{{ 'Truk bermuatan sebelum bongkar, kemudian ditimbang lagi setelah bongkar.' if bongkar else 'Truk kosong sebelum muat, kemudian ditimbang lagi setelah muat.' }}{% endif %}</p><p>Jam timbang terisi otomatis. Ubah hanya bila mencatat terlambat.</p></section>
       {% if aturan.arah == KELUAR %}
-      <section><h3>Pengiriman</h3><p>Catat armada dan berat truk kosong. Produksi akan memilih tiket ini; rincian barang dan kemasan diambil otomatis setelah selesai dimuat.</p><p>Pelanggan ditentukan pada perintah barang keluar di Produksi.</p></section>
+      <section><h3>Pengiriman</h3><p>Catat armada dan berat truk kosong. Bila integrasi PadiFlow aktif, PadiFlow memilih tiket ini dan rincian barang diambil otomatis setelah selesai dimuat. Bila tidak, jumlah karung dan tara diisi petugas saat timbang kedua.</p><p>Pelanggan ditentukan pada perintah barang keluar di PadiFlow.</p></section>
       {% elif transfer %}
       <section><h3>Lintasan</h3><p>Pilihan lokasi tiket, bukan perintah pemindahan stok PadiFlow.</p></section>
       {% else %}
