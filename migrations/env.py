@@ -25,6 +25,7 @@ from app.config import settings
 from app.database import Base
 from app.models import Supplier  # noqa: F401  (daftarkan sasaran foreign key)
 from app.timbangan import models  # noqa: F401  (daftarkan tabel modul)
+from app.timbangan.klaim.persistence import models as models_klaim  # noqa: F401
 
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.database_url)

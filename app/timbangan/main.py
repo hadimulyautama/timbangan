@@ -70,6 +70,8 @@ from app.timbangan import monitoring as monitoring_web
 from hmu_identitas.monitoring import MonitoringHTTP
 app.add_middleware(MonitoringHTTP,pengumpul=monitoring_web.pengumpul,pelaku=monitoring_web.pelaku_state,skrip='/timbangan/monitoring/aktivitas.js?v='+monitoring_web.VERSI)
 app.include_router(monitoring_web.router)
+from app.timbangan.klaim.presentation.endpoints import router as klaim_router
+app.include_router(klaim_router)
 pasang(app)
 
 

@@ -23,6 +23,7 @@ from alembic.operations import Operations
 import app.models  # noqa: F401  (daftarkan suppliers)
 from app.database import Base
 from app.timbangan import models as M  # noqa: F401
+from app.timbangan.klaim.persistence import models as MK  # noqa: F401
 
 AKAR = pathlib.Path(__file__).resolve().parents[2]
 MIGRASI = (
@@ -52,6 +53,7 @@ MIGRASI = (
     AKAR / "migrations" / "versions" / "0049_pekerjaan_cetak.py",
     AKAR / "migrations" / "versions" / "0051_pengiriman_pk.py",
     AKAR / "migrations" / "versions" / "0052_siklus_pengiriman.py",
+    AKAR / "migrations" / "versions" / "0053_versi_klaim_tiket.py",
 )
 
 # Daftar di atas DITULIS TANGAN, dan karena itu ia basi tiap kali ada migrasi
@@ -147,7 +149,8 @@ def test_migrasi_membuat_semua_tabel_model(kolom_migrasi):
         "tambahkan, kalau tidak uji ini menjaga skema yang sudah usang")
     assert sorted(kolom_migrasi) == tabel_model()
     # Pekerjaan cetak terikat konteks menambah satu tabel pada 0049.
-    assert len(kolom_migrasi) == 21
+    # Versi dan klaim tiket menambah dua tabel pada 0053.
+    assert len(kolom_migrasi) == 23
 
 
 @pytest.mark.parametrize("nama", tabel_model())
