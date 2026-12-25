@@ -18,7 +18,7 @@ from app.config import settings
 from app.timbangan import tautan_produksi
 from app.timbangan.db import sesi_db
 from app.timbangan.klaim.business import penjaga
-from app.timbangan.klaim.persistence import pemakaian
+from app.timbangan.klaim.persistence import dao, pemakaian
 from app.timbangan.klaim.persistence.models import KlaimTiket, SelisihPenjaga
 from app.timbangan.models import TimbanganTransaksi
 
@@ -34,6 +34,7 @@ _KUNCI = 20261225
 @dataclass
 class Keadaan:
     aktif: bool = False
+    selesai: bool = False
     putaran: int = 0
     selisih: int = 0
     dikenal: int = 0
@@ -50,6 +51,8 @@ def ringkasan() -> str:
     """Untuk `/health`: jumlah saja, tanpa kode tiket."""
     if not K.aktif:
         return "mati"
+    if K.selesai:
+        return "penjaga=klaim; pemantau=selesai"
     return f"putaran={K.putaran}; selisih={K.selisih}; dikenal={K.dikenal}; galat={K.galat}"
 
 
@@ -117,6 +120,9 @@ async def sekali() -> None:
     kini = time.monotonic()
     arsip = K.arsip_pada is None or kini - K.arsip_pada >= JEDA_ARSIP
     async with sesi_db() as db:
+        if await dao.lengkap(db):
+            K.aktif = K.selesai = True
+            return
         if not await selaraskan(db, arsip=arsip):
             return
         K.aktif = True

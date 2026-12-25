@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import json
 
-from sqlalchemy import select, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .models import DILEPAS, KlaimTiket
+from .models import DILEPAS, PADIFLOW, PANTAU, PEMAKAIAN_LENGKAP, KlaimTiket, Sambungan
 
 _ISI = """
   jsonb_build_object(
@@ -77,3 +77,48 @@ async def klaim(db: AsyncSession, kunci: str, *, kunci_baris: bool = False) -> K
 
 async def klaim_hidup(db: AsyncSession, tid: int) -> KlaimTiket | None:
     return await db.scalar(select(KlaimTiket).where(KlaimTiket.transaksi_id == tid, KlaimTiket.status != DILEPAS))
+
+
+async def semua_klaim(db: AsyncSession, tid: int) -> list[KlaimTiket]:
+    return list((await db.scalars(select(KlaimTiket).where(KlaimTiket.transaksi_id == tid)
+                                  .order_by(KlaimTiket.dibuat).execution_options(populate_existing=True))).all())
+
+
+async def hidup_padiflow(db: AsyncSession, *, sesudah: str = "", batas: int | None = None):
+    """Jumlahnya, atau satu halaman kuncinya bila `batas` diisi."""
+    syarat = (KlaimTiket.asal == PADIFLOW, KlaimTiket.status != DILEPAS)
+    if batas is None:
+        return await db.scalar(select(func.count()).select_from(KlaimTiket).where(*syarat))
+    return (await db.execute(select(KlaimTiket.kunci, KlaimTiket.transaksi_id, KlaimTiket.pemakai).where(*syarat, KlaimTiket.kunci > sesudah)
+                             .order_by(KlaimTiket.kunci).limit(batas))).all()
+
+
+async def lengkap(db: AsyncSession) -> bool:
+    return await db.get(Sambungan, PEMAKAIAN_LENGKAP) is not None
+
+
+async def tandai_lengkap(db: AsyncSession) -> None:
+    if not await lengkap(db):
+        db.add(Sambungan(nama=PEMAKAIAN_LENGKAP))
+        # Salinan pemantau sudah digantikan laporan PadiFlow sendiri.
+        await db.execute(delete(KlaimTiket).where(KlaimTiket.asal == PANTAU))
+
+
+async def identitas_basis(db: AsyncSession) -> str | None:
+    """Sidik basis data ini. Dua aplikasi yang jawabannya berbeda memang terpisah."""
+    if db.get_bind().dialect.name != "postgresql":
+        return None
+    return await db.scalar(text("""
+        SELECT left(encode(sha256(convert_to(system_identifier::text || '/' ||
+               (SELECT oid FROM pg_database WHERE datname = current_database()), 'UTF8')), 'hex'), 12)
+          FROM pg_control_system()"""))
+
+
+async def pelanggan_ada(db: AsyncSession, pid: int) -> bool:
+    return bool(await db.scalar(text("SELECT EXISTS(SELECT 1 FROM pelanggan WHERE id = :id)"), {"id": pid}))
+
+
+async def akun_pengguna(db: AsyncSession, uid: int | None) -> int | None:
+    """Akun timbang milik pengguna PadiFlow, bila ia punya."""
+    return await db.scalar(text("SELECT id FROM timbangan_akun WHERE user_id = :uid ORDER BY id LIMIT 1"),
+                           {"uid": uid}) if uid else None

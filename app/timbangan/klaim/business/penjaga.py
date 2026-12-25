@@ -17,6 +17,27 @@ ARTI = {BATAL: "membatalkan, menutup paksa, atau mengoreksi identitas", UBAH: "m
 _BERIWAYAT = {"penerimaan", "penolakan", "retur_supplier"}
 
 
+#: Pengajuan retur yang barangnya belum bergerak belum menyentuh stok.
+_BELUM_STOK = ("retur_supplier", "retur_pelanggan")
+
+
+def menahan(klaim) -> list:
+    """Klaim yang melarang tiketnya dibatalkan, ditutup paksa, atau dikoreksi identitasnya."""
+    return [k for k in klaim if k.status != DILEPAS and (k.status == TERCATAT or k.pemakai not in _BELUM_STOK)]
+
+
+def pengajuan_retur(klaim, *, termasuk_riwayat: bool) -> bool:
+    """Hubungan yang melarang ganti pihak/jenis; dengan riwayat, juga melarang hapus permanen."""
+    if any(k.status != DILEPAS and k.pemakai == "retur_supplier" for k in klaim):
+        return True
+    # Klaim yang dilepas sebelum sempat tercatat tidak meninggalkan catatan.
+    return termasuk_riwayat and any(k.acuan and k.pemakai in _BERIWAYAT for k in klaim)
+
+
+def sebutan(klaim) -> list[str]:
+    return [k.acuan or "catatan yang sedang disimpan" for k in klaim]
+
+
 def tertahan(klaim, *, perjalanan_pk: bool) -> dict[str, bool]:
     """`True` = tindakan harus ditolak. `klaim` = semua klaim tiket ini, termasuk yang dilepas."""
     hidup = [k for k in klaim if k.status != DILEPAS]
@@ -24,7 +45,7 @@ def tertahan(klaim, *, perjalanan_pk: bool) -> dict[str, bool]:
     return {
         # Pengajuan retur supplier yang belum keluar gudang belum menyentuh
         # stok; tiketnya masih boleh dibatalkan seperti selama ini.
-        BATAL: perjalanan_pk or any(k.status == TERCATAT or k.pemakai != "retur_supplier" for k in hidup),
+        BATAL: perjalanan_pk or bool(menahan(klaim)),
         UBAH: ubah,
         HAPUS: ubah or any(k.pemakai in _BERIWAYAT for k in klaim),
     }

@@ -1,6 +1,6 @@
 # API tiket internal v1
 
-Pintu yang kelak dipakai PadiFlow untuk membaca dan memakai tiket timbang setelah basis datanya dipisah. Tahap 1 hanya menyediakannya: **belum ada pemanggil**, dan layar petugas tidak berubah. Kontrak: `contracts/openapi/tiket-internal-v1.json`.
+Pintu PadiFlow untuk membaca dan memakai tiket timbang. Kontrak: `contracts/openapi/tiket-internal-v1.json`.
 
 ## Menyalakan
 
@@ -15,6 +15,9 @@ Setel `TERAFLOW_INTERNAL_TOKEN`. Selama kosong, semua alamat menjawab 404. Peman
 | `POST /internal/v1/tiket/{id}/klaim` | Pegang tiket: `kunci`, `pemakai`, `versi` | Ditolak |
 | `POST /internal/v1/klaim/{kunci}/tercatat` | Catatan PadiFlow sudah tersimpan: `acuan` | Tetap jalan |
 | `POST /internal/v1/klaim/{kunci}/lepas` | Catatan tidak jadi atau dibatalkan: `alasan` | Tetap jalan |
+| `POST /internal/v1/pemakaian` | Keadaan terakhir pemakaian tiket menurut PadiFlow, sampai 200 sekali kirim | Tetap jalan |
+| `GET /internal/v1/pemakaian` | Klaim PadiFlow yang masih hidup di sini | Tetap jalan |
+| `GET /internal/v1/sambungan` | Bukti token cocok, penjaga yang berlaku, dan sidik basis data | Tetap jalan |
 
 Dua yang terakhir tetap jalan supaya pemakaian yang sudah dibuka bisa diselesaikan.
 
@@ -28,6 +31,18 @@ Dua yang terakhir tetap jalan supaya pemakaian yang sudah dibuka bisa diselesaik
 
 Kode penolakan: `TIDAK_ADA`, `TIKET_BATAL`, `TIKET_DITUTUP`, `SUDAH_DIPAKAI`, `VERSI_BERUBAH`, `TIKET_SIBUK`, `KUNCI_DIPAKAI`, `KLAIM_DILEPAS`, `KLAIM_TIDAK_ADA`, `ACUAN_BERBEDA`, `PENANDA_TIDAK_SAH`, `PENANDA_ASING`.
 
+## Laporan pemakaian
+
+PadiFlow memakai `tiket/{id}/klaim` sebelum menyimpan catatan, lalu `pemakaian` untuk semua perubahan sesudahnya. `tercatat` dan `lepas` dipertahankan untuk PadiFlow lama.
+
+- Satu baris: `kunci`, `tiket_id`, `pemakai`, `keadaan` (`dipegang`, `tercatat`, `dilepas`), `acuan`, `rincian`, `pelaku`. Jawabannya per kunci: `ok`, `bentrok`, `sibuk`, `tiket_tidak_ada`. Aman diulang.
+- `pelaku` adalah pengguna PadiFlow dan masuk ke jejak audit bila tiketnya ikut berubah.
+- `rincian` memuat yang perlu diketahui pos timbang: `curah` dan `supplier_id`/`pelanggan_id` (retur tanpa karung), `produk` (bobotnya sudah jadi stok), `bersama`, `penerima`, `barang` (ringkasan kiriman).
+- Dua hal mengubah tiketnya, dan yang mengubah tetap TeraFlow: `tutup_paksa` pada `penolakan` menutup tiket yang masih terbuka; `pelanggan_id` pada `pengiriman` mengisi pelanggan yang masih kosong.
+- `hidup` = jumlah klaim hidup menurut PadiFlow, hanya dikirim dalam cara `api` dan bila tak ada laporan tertunda. **Jumlah yang sama mengalihkan penjaga ke klaim untuk seterusnya** (`timbangan_sambungan.pemakaian_lengkap`); pemantau berhenti dan salinannya dibuang.
+
+Sejak penjaga beralih: tiket yang penerimaannya dibatalkan di PadiFlow boleh dibatalkan (VOID) tetapi tidak boleh dihapus permanen, dan tiket retur supplier yang barangnya sudah keluar tidak boleh dibatalkan.
+
 ## Versi dan perubahan
 
 - `timbangan_versi_tiket` diisi pemicu basis data atas tiket, muatan, dan penimbangan, siapa pun penulisnya. Perubahan `updated_at` saja tidak dihitung. Versi bisa naik lebih dari satu dalam satu penyimpanan; yang dijanjikan hanya "berubah berarti lebih besar".
@@ -38,7 +53,7 @@ Kode penolakan: `TIDAK_ADA`, `TIKET_BATAL`, `TIKET_DITUTUP`, `SUDAH_DIPAKAI`, `V
 
 ## Pemantau (tahap 2)
 
-Yang menahan tombol petugas tetap penjaga lama (`tautan_produksi.py`). Di latar, `klaim/business/pantau.py` setiap menit:
+Sampai PadiFlow melaporkan seluruh pemakaiannya, yang menahan tombol petugas adalah penjaga lama (`tautan_produksi.py`). Di latar, `klaim/business/pantau.py` setiap menit:
 
 1. menyalin pemakaian tiket dari tabel PadiFlow menjadi klaim bertanda `asal='pantau'`, termasuk seluruh tiket lama;
 2. mengadu putusan penjaga lama dan penjaga baru atas 25 tiket, dari yang terbaru. Sesudah semua tiket diperiksa, putaran berikutnya dimulai satu jam kemudian;
@@ -65,7 +80,7 @@ Dua beda disengaja dan dihitung sebagai `dikenal`:
 
 ## Yang belum dijaga
 
-- Pembatalan, penghapusan, dan koreksi di TeraFlow **belum** memakai klaim.
+- Pembatalan, penghapusan, dan koreksi memakai klaim hanya sesudah laporan pertama lengkap (lihat Laporan pemakaian).
 - Klaim salinan baru muncul paling lambat semenit sesudah PadiFlow menyimpan. Token jangan disetel di produksi sebelum tahap 3 siap.
 
 ## Saat basis data dipindah (tahap 7)

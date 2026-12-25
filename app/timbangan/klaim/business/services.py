@@ -13,7 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.timbangan.db import sekarang
 from app.timbangan.klaim.persistence import dao
 from app.timbangan.klaim.persistence.models import DILEPAS, DIPEGANG, PADIFLOW, PANTAU, TERCATAT, KlaimTiket
-from app.timbangan.models import TIKET_DITUTUP_PAKSA, TRX_VOID
+from app.timbangan import logic
+from app.timbangan.models import (TIKET_DITUTUP_PAKSA, TIKET_TERBUKA, TRX_VOID, TimbanganAudit,
+                                  TimbanganTransaksi)
 
 #: Alur PadiFlow yang memakai tiket. Dipakai menjelaskan penolakan, bukan
 #: menentukan aturan: semua alur berebut tiket dengan cara yang sama.
@@ -35,6 +37,10 @@ def _sibuk(e: DBAPIError) -> bool:
 def ringkas(k: KlaimTiket) -> dict:
     return {"kunci": k.kunci, "tiket_id": k.transaksi_id, "kode_tiket": k.kode_tiket, "pemakai": k.pemakai,
             "versi_tiket": k.versi_tiket, "status": k.status, "acuan": k.acuan}
+
+
+def _pelaku(p: dict | None) -> dict:
+    return {"pelaku_id": p["id"], "pelaku_nama": p.get("nama")} if p else {}
 
 
 def urai_penanda(teks: str) -> tuple[int, int]:
@@ -73,7 +79,7 @@ async def _jawab(db: AsyncSession, k: KlaimTiket, *, ulangan: bool) -> dict:
     return {"kontrak": 1, "klaim": ringkas(k), "ulangan": ulangan, **(isi or {})}
 
 
-async def ajukan(db: AsyncSession, *, tid: int, kunci: str, pemakai: str, versi: int) -> dict:
+async def ajukan(db: AsyncSession, *, tid: int, kunci: str, pemakai: str, versi: int, pelaku: dict | None = None) -> dict:
     """Pegang satu tiket. Kunci yang sama selalu mendapat klaim yang sama."""
     # Klaim salinan pemantau bisa tertinggal sampai semenit. Penerimaan yang
     # baru saja dibatalkan di PadiFlow harus langsung bisa dicatat ulang.
@@ -106,7 +112,7 @@ async def ajukan(db: AsyncSession, *, tid: int, kunci: str, pemakai: str, versi:
             raise Tolak(409, "VERSI_BERUBAH", f"Tiket {tiket['kode']} berubah sejak dibuka. Periksa angkanya lagi.",
                         versi=kini["versi"])
         baru = KlaimTiket(kunci=kunci, transaksi_id=tid, kode_tiket=tiket["kode"], pemakai=pemakai,
-                          versi_tiket=versi, status=DIPEGANG, asal=PADIFLOW)
+                          versi_tiket=versi, status=DIPEGANG, asal=PADIFLOW, **_pelaku(pelaku))
         db.add(baru)
         await db.flush()
         jawaban = await _jawab(db, baru, ulangan=False)
@@ -152,3 +158,122 @@ async def lepas(db: AsyncSession, *, kunci: str, alasan: str) -> dict:
         k.status, k.alasan_lepas, k.dilepas_pada = DILEPAS, alasan, sekarang()
         await db.commit()
     return {"kontrak": 1, "klaim": ringkas(k)}
+
+
+async def _ikuti(db: AsyncSession, tid: int, k: KlaimTiket) -> bool:
+    """Akibat pemakaian pada tiketnya sendiri. Tiket milik aplikasi ini, jadi
+    PadiFlow menyatakan faktanya dan yang mengubah tetap di sini. Aman diulang.
+
+    → False bila data acuannya belum sampai ke sini; PadiFlow mengulang nanti.
+    """
+    from app.timbangan import service
+    isi = k.rincian or {}
+    tutup = isi.get("tutup_paksa") if k.pemakai == "penolakan" else None
+    pelanggan = isi.get("pelanggan_id") if k.pemakai == "pengiriman" else None
+    if not tutup and not pelanggan:
+        return True
+    trx = await db.get(TimbanganTransaksi, tid, populate_existing=True)
+    if trx.status_transaksi == TRX_VOID:
+        return True
+    if tutup and trx.status_tiket == TIKET_TERBUKA:
+        # Keputusan pemilik 4 Oktober 2026: PK luar yang ditolak PadiFlow tidak
+        # menunggu timbang kedua. Pagar "sudah ditaut" sengaja tidak berlaku,
+        # sebab penolakan itulah yang menautnya.
+        trx.status_tiket, trx.tutup_paksa_alasan = TIKET_DITUTUP_PAKSA, str(tutup)
+        service._kosongkan_hasil(trx)
+        await _audit(db, trx, k, "TUTUP_PAKSA", trx.tutup_paksa_alasan)
+        await service._sinkronkan_proses_bersama(db, trx)
+    if pelanggan and trx.arah == logic.KELUAR and trx.pelanggan_id is None:
+        if not await dao.pelanggan_ada(db, pelanggan):
+            return False
+        trx.pelanggan_id, trx.pihak_nama = pelanggan, isi.get("pelanggan") or trx.pihak_nama
+        await _audit(db, trx, k, "KOREKSI_PIHAK", f"Pelanggan mengikuti {k.acuan} di PadiFlow")
+    return True
+
+
+async def _audit(db: AsyncSession, trx, k: KlaimTiket, aksi: str, ringkasan: str) -> None:
+    akun = await dao.akun_pengguna(db, k.pelaku_id)
+    db.add(TimbanganAudit(akun_id=akun, akun_nama=(k.pelaku_nama or "PadiFlow")[:100], aksi=aksi, entitas="transaksi",
+                          entitas_id=trx.kode, ringkasan=ringkasan))
+
+
+async def _laporkan_satu(db: AsyncSession, b: dict) -> str:
+    """Satu pemakaian menurut PadiFlow. PadiFlow yang tahu; di sini dicatat apa adanya."""
+    tid, kunci, keadaan = b["tiket_id"], b["kunci"], b["keadaan"]
+    tiket = await dao.kunci_tiket(db, tid)
+    lama = await dao.klaim(db, kunci, kunci_baris=True)
+    if lama is not None and (lama.transaksi_id != tid or lama.asal != PADIFLOW):
+        return "bentrok"
+    if keadaan == DILEPAS:
+        if lama is None and tiket is None:
+            return "tiket_tidak_ada"
+    else:
+        if tiket is None:
+            return "tiket_tidak_ada"
+        pemegang = await dao.klaim_hidup(db, tid)
+        if pemegang is not None and pemegang.kunci != kunci:
+            if pemegang.asal != PANTAU:
+                return "bentrok"
+            await db.delete(pemegang)
+            await db.flush()
+    k = lama
+    if k is None:
+        versi = (await dao.baca_tiket(db, tid))["versi"]
+        k = KlaimTiket(kunci=kunci, transaksi_id=tid, kode_tiket=tiket["kode"], versi_tiket=versi, asal=PADIFLOW)
+        db.add(k)
+    berubah = k.status != keadaan
+    k.status, k.pemakai = keadaan, b["pemakai"]
+    k.acuan = b.get("acuan") or k.acuan
+    if b.get("rincian") is not None:
+        k.rincian = b["rincian"]
+    for nama, nilai in _pelaku(b.get("pelaku")).items():
+        setattr(k, nama, nilai)
+    if keadaan == DILEPAS:
+        if berubah:
+            k.dilepas_pada, k.alasan_lepas = sekarang(), b.get("alasan") or "Tidak lagi dipakai di PadiFlow"
+    else:
+        k.dilepas_pada = k.alasan_lepas = None
+        if keadaan == TERCATAT and berubah:
+            k.tercatat_pada = sekarang()
+        if not await _ikuti(db, tid, k):
+            return "sibuk"
+    await db.flush()
+    return "ok"
+
+
+async def laporkan(db: AsyncSession, *, baris: list[dict], hidup: int | None) -> dict:
+    """Pemakaian tiket menurut PadiFlow, sekaligus banyak. Aman diulang.
+
+    `hidup` hanya dikirim bila PadiFlow tak punya laporan tertunda dan setiap
+    alurnya wajib klaim. Jumlah yang sama berarti kedua catatan lengkap, dan
+    sejak itu penjaga di sini tidak membaca tabel PadiFlow lagi.
+    """
+    hasil = {}
+    for b in baris:
+        try:
+            async with db.begin_nested():
+                hasil[b["kunci"]] = await _laporkan_satu(db, b)
+        except IntegrityError:
+            hasil[b["kunci"]] = "bentrok"
+        except DBAPIError as e:
+            if not _sibuk(e):
+                raise
+            hasil[b["kunci"]] = "sibuk"
+    jawab = {"kontrak": 1, "hasil": hasil}
+    if hidup is not None:
+        di_sini = await dao.hidup_padiflow(db)
+        if di_sini == hidup:
+            await dao.tandai_lengkap(db)
+        jawab.update(hidup=di_sini, cocok=di_sini == hidup)
+    await db.commit()
+    return jawab
+
+
+async def daftar_hidup(db: AsyncSession, *, sesudah: str, batas: int) -> dict:
+    baris = await dao.hidup_padiflow(db, sesudah=sesudah, batas=batas)
+    return {"kontrak": 1, "klaim": [{"kunci": k, "tiket_id": t, "pemakai": p} for k, t, p in baris]}
+
+
+async def sambungan(db: AsyncSession) -> dict:
+    return {"kontrak": 1, "aplikasi": "teraflow", "basis": await dao.identitas_basis(db),
+            "penjaga": "klaim" if await dao.lengkap(db) else "lama"}

@@ -75,19 +75,22 @@ pub(crate) async fn unit(p:&Value,claims:&Value,operation:crate::business::model
   if !cargo.as_array().is_some_and(|a|a.len()==1&&a[0]["jenis_kode"]=="RETUR_PELANGGAN"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Muatan retur berubah. Periksa tiket dengan kunci asal."})))}
   // The PadiFlow writer also takes this ticket FOR UPDATE before linking.
   // Read only: no stock, return receipt or callback is owned by this unit.
-  for table in ["retur_rincian","customer_returns"]{
+  for table in ["timbangan_klaim","retur_rincian","customer_returns"]{
    let exists:bool=sqlx::query_scalar("SELECT to_regclass($1) IS NOT NULL").bind(table).fetch_one(&mut *tx).await?;
-   if exists{let linked:bool=sqlx::query_scalar(if table=="retur_rincian"{"SELECT EXISTS(SELECT 1 FROM retur_rincian WHERE timbangan_transaksi_id=$1)"}else{"SELECT EXISTS(SELECT 1 FROM customer_returns WHERE timbangan_transaksi_id=$1)"}).bind(id).fetch_one(&mut *tx).await?;if linked{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Retur sudah tertaut ke PadiFlow. Periksa ulang dengan kunci yang sama melalui jalur Native."})))}}
+   if exists{let linked:bool=sqlx::query_scalar(if table=="timbangan_klaim"{"SELECT EXISTS(SELECT 1 FROM timbangan_klaim WHERE transaksi_id=$1 AND status<>'dilepas')"}else if table=="retur_rincian"{"SELECT EXISTS(SELECT 1 FROM retur_rincian WHERE timbangan_transaksi_id=$1)"}else{"SELECT EXISTS(SELECT 1 FROM customer_returns WHERE timbangan_transaksi_id=$1)"}).bind(id).fetch_one(&mut *tx).await?;if linked{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Retur sudah tertaut ke PadiFlow. Periksa ulang dengan kunci yang sama melalui jalur Native."})))}}
   }
  }
  if supplier_return{
   if !cargo.as_array().is_some_and(|a|a.len()==1&&a[0]["jenis_kode"]=="RETUR_SUPPLIER"){return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Muatan retur supplier berubah. Periksa kunci asal."})))}
+  let klaim:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM timbangan_klaim WHERE transaksi_id=$1 AND status<>'dilepas')").bind(id).fetch_one(&mut *tx).await?;
+  if klaim{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Retur supplier sudah tertaut. Periksa ulang kunci yang sama melalui jalur Native."})))}
   let exists:bool=sqlx::query_scalar("SELECT to_regclass('retur_supplier') IS NOT NULL").fetch_one(&mut *tx).await?;
   if exists{let linked:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM retur_supplier WHERE timbangan_transaksi_id=$1 OR penerimaan_tiket_id=$1)").bind(id).fetch_one(&mut *tx).await?;if linked{return Ok((StatusCode::CONFLICT,json!({"tersimpan":false,"pesan":"Retur supplier sudah tertaut. Periksa ulang kunci yang sama melalui jalur Native."})))}}
  }
  if plain||plain_bebas||plain_mandiri||plain_return{
   // Same linked exclusion as the #96 Native rollback floor, under ticket lock.
   for(table,query)in[
+   ("timbangan_klaim","SELECT EXISTS(SELECT 1 FROM timbangan_klaim WHERE transaksi_id=$1 AND status<>'dilepas' AND pemakai IN ('penerimaan','penolakan','retur_supplier','retur_pelanggan'))"),
    ("purchase_batches","SELECT EXISTS(SELECT 1 FROM purchase_batches WHERE timbangan_transaksi_id=$1)"),
    ("pk_purchase_batches","SELECT EXISTS(SELECT 1 FROM pk_purchase_batches WHERE timbangan_transaksi_id=$1)"),
    ("retur_supplier","SELECT EXISTS(SELECT 1 FROM retur_supplier WHERE timbangan_transaksi_id=$1 OR penerimaan_tiket_id=$1)"),
