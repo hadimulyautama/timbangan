@@ -4494,7 +4494,8 @@ async def test_retur_bisa_selesai_tanpa_menunggu_rincian_produksi(klien,monkeypa
 
 
 async def test_retur_yang_sudah_masuk_stok_tidak_bisa_diubah_bobotnya(klien,muatan_retur_uji):
-    from sqlalchemy import text, select
+    from sqlalchemy import select
+    from klaim_uji import pakai
     from app.timbangan.models import TimbanganTransaksi
     await login(klien)
     form=(await klien.get(f'{PREFIX}/timbang/RETUR_PELANGGAN')).text
@@ -4506,9 +4507,7 @@ async def test_retur_yang_sudah_masuk_stok_tidak_bisa_diubah_bobotnya(klien,muat
     tid=int(re.search(r'/tiket/(\d+)',tiket.text).group(1))
     await klien.post(f'{PREFIX}/tiket/{tid}',data={'berat_kg':'6000'})
     async with database.SessionLocal() as db:
-        await db.execute(text('CREATE TABLE customer_returns (id INTEGER PRIMARY KEY, timbangan_transaksi_id INTEGER, kode VARCHAR(24))'))
-        await db.execute(text("INSERT INTO customer_returns VALUES (1,:tid,'RET-UJI')"),{'tid':tid})
-        await db.commit()
+        await pakai(db,tid,acuan='RET-UJI',pemakai='retur_pelanggan')
         trx=await db.get(TimbanganTransaksi,tid)
         admin=(await db.execute(select(TimbanganAkun).where(TimbanganAkun.username=='wahid'))).scalar_one()
         with pytest.raises(service.LayananError,match='RET-UJI'):

@@ -2,80 +2,10 @@
  "openapi": "3.1.0",
  "info": {
   "title": "TeraFlow Tiket Internal API",
-  "description": "Pintu tiket untuk PadiFlow: versi, perubahan, dan klaim pemakaian. Aktif hanya bila TERAFLOW_INTERNAL_TOKEN disetel. Header wajib: X-Internal-Token, X-HMU-Company, X-HMU-Ruang. Penolakan aturan dijawab {kode, pesan}; lihat docs/tiket-internal-v1.md.",
+  "description": "Pintu tiket untuk PadiFlow: versi, klaim pemakaian, dan salinan. Aktif hanya bila TERAFLOW_INTERNAL_TOKEN disetel. Header wajib: X-Internal-Token, X-HMU-Company, X-HMU-Ruang. Penolakan aturan dijawab {kode, pesan}; lihat docs/tiket-internal-v1.md.",
   "version": "1.0.0"
  },
  "paths": {
-  "/internal/v1/tiket/perubahan": {
-   "get": {
-    "tags": [
-     "Tiket internal v1"
-    ],
-    "summary": "Perubahan",
-    "operationId": "perubahan_internal_v1_tiket_perubahan_get",
-    "parameters": [
-     {
-      "name": "sesudah",
-      "in": "query",
-      "required": false,
-      "schema": {
-       "type": "string",
-       "maxLength": 32,
-       "default": "",
-       "title": "Sesudah"
-      }
-     },
-     {
-      "name": "batas",
-      "in": "query",
-      "required": false,
-      "schema": {
-       "type": "integer",
-       "maximum": 200,
-       "minimum": 1,
-       "default": 100,
-       "title": "Batas"
-      }
-     },
-     {
-      "name": "x-internal-token",
-      "in": "header",
-      "required": false,
-      "schema": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "X-Internal-Token"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "description": "Successful Response",
-      "content": {
-       "application/json": {
-        "schema": {}
-       }
-      }
-     },
-     "422": {
-      "description": "Validation Error",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      }
-     }
-    }
-   }
-  },
   "/internal/v1/tiket/{tid}": {
    "get": {
     "tags": [
@@ -176,144 +106,6 @@
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/AjukanKlaim"
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "description": "Successful Response",
-      "content": {
-       "application/json": {
-        "schema": {}
-       }
-      }
-     },
-     "422": {
-      "description": "Validation Error",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      }
-     }
-    }
-   }
-  },
-  "/internal/v1/klaim/{kunci}/tercatat": {
-   "post": {
-    "tags": [
-     "Tiket internal v1"
-    ],
-    "summary": "Tercatat",
-    "operationId": "tercatat_internal_v1_klaim__kunci__tercatat_post",
-    "parameters": [
-     {
-      "name": "kunci",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string",
-       "minLength": 8,
-       "maxLength": 64,
-       "pattern": "^[A-Za-z0-9_-]+$",
-       "title": "Kunci"
-      }
-     },
-     {
-      "name": "x-internal-token",
-      "in": "header",
-      "required": false,
-      "schema": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "X-Internal-Token"
-      }
-     }
-    ],
-    "requestBody": {
-     "required": true,
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/Tercatat"
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "description": "Successful Response",
-      "content": {
-       "application/json": {
-        "schema": {}
-       }
-      }
-     },
-     "422": {
-      "description": "Validation Error",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      }
-     }
-    }
-   }
-  },
-  "/internal/v1/klaim/{kunci}/lepas": {
-   "post": {
-    "tags": [
-     "Tiket internal v1"
-    ],
-    "summary": "Lepas",
-    "operationId": "lepas_internal_v1_klaim__kunci__lepas_post",
-    "parameters": [
-     {
-      "name": "kunci",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string",
-       "minLength": 8,
-       "maxLength": 64,
-       "pattern": "^[A-Za-z0-9_-]+$",
-       "title": "Kunci"
-      }
-     },
-     {
-      "name": "x-internal-token",
-      "in": "header",
-      "required": false,
-      "schema": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "X-Internal-Token"
-      }
-     }
-    ],
-    "requestBody": {
-     "required": true,
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/Lepas"
        }
       }
      }
@@ -794,22 +586,6 @@
     ],
     "title": "Laporan"
    },
-   "Lepas": {
-    "properties": {
-     "alasan": {
-      "type": "string",
-      "maxLength": 500,
-      "minLength": 3,
-      "title": "Alasan"
-     }
-    },
-    "additionalProperties": false,
-    "type": "object",
-    "required": [
-     "alasan"
-    ],
-    "title": "Lepas"
-   },
    "Pelaku": {
     "properties": {
      "id": {
@@ -999,22 +775,6 @@
      "nilai"
     ],
     "title": "PerintahAkun"
-   },
-   "Tercatat": {
-    "properties": {
-     "acuan": {
-      "type": "string",
-      "maxLength": 64,
-      "minLength": 1,
-      "title": "Acuan"
-     }
-    },
-    "additionalProperties": false,
-    "type": "object",
-    "required": [
-     "acuan"
-    ],
-    "title": "Tercatat"
    },
    "ValidationError": {
     "properties": {

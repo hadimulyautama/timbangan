@@ -1,13 +1,12 @@
 """PadiFlow melaporkan pemakaian tiket; penjaga TeraFlow memakainya."""
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.timbangan import service, tautan_produksi
 from app.timbangan.klaim.business import services as klaim
 from app.timbangan.klaim.persistence.models import KlaimTiket
 from app.timbangan.models import TimbanganAkun, TimbanganAudit, TimbanganTransaksi
 from hmu_core import Pelanggan
-from tests.pg.test_klaim_pantau import GABAH, _sql, pf  # noqa: F401
 from tests.pg.test_klaim_tiket import _ajukan, _tiket, _versi, pos  # noqa: F401
 from tests.pg.test_produk_terpisah import orang  # noqa: F401
 
@@ -43,11 +42,11 @@ async def coba(mesin, tid, *, hapus=False):
             await db.rollback()
 
 
-async def test_penerimaan_batal_membebaskan_tiket_tetapi_tidak_boleh_dihapus(mesin, pf):  # noqa: F811
-    tid = await _tiket(mesin, pf)
-    # Selama laporan belum lengkap, penjaga lama yang menjawab.
-    await _sql(mesin, GABAH.format(t=tid))
-    assert "GB-1" in await coba(mesin, tid)
+async def test_penerimaan_batal_membebaskan_tiket_tetapi_tidak_boleh_dihapus(mesin, pos):  # noqa: F811
+    tid = await _tiket(mesin, pos)
+    # Laporan yang belum lengkap pun sudah menahan tiketnya.
+    assert await lapor(mesin, baris(tid, acuan="GB-API"), hidup=2) == (["ok"], False)
+    assert "GB-API" in await coba(mesin, tid)
     await aktifkan(mesin, baris(tid, acuan="GB-API"))
     assert "GB-API" in await coba(mesin, tid)
     # Penerimaan dibatalkan di PadiFlow, baris batch-nya tetap ada.
@@ -56,13 +55,13 @@ async def test_penerimaan_batal_membebaskan_tiket_tetapi_tidak_boleh_dihapus(mes
     assert "penerimaan" in await coba(mesin, tid, hapus=True)
     async with mesin() as db:
         trx = await db.get(TimbanganTransaksi, tid)
-        await service.void_transaksi(db, akun=await db.get(TimbanganAkun, pf["pid"]), trx=trx, alasan="salah truk")
+        await service.void_transaksi(db, akun=await db.get(TimbanganAkun, pos["pid"]), trx=trx, alasan="salah truk")
     with pytest.raises(klaim.Tolak, match="dibatalkan"):
         await _ajukan(mesin, tid, await _versi(mesin, tid))
 
 
-async def test_retur_supplier_ditahan_begitu_barangnya_keluar(mesin, pf):  # noqa: F811
-    tid = await _tiket(mesin, pf)
+async def test_retur_supplier_ditahan_begitu_barangnya_keluar(mesin, pos):  # noqa: F811
+    tid = await _tiket(mesin, pos)
     b = baris(tid, "dipegang", "retur_supplier", acuan="RS-1", rincian={"curah": True, "supplier_id": 5})
     await aktifkan(mesin, b)
     assert await coba(mesin, tid) is None  # stok belum bergerak
@@ -79,28 +78,30 @@ async def test_retur_supplier_ditahan_begitu_barangnya_keluar(mesin, pf):  # noq
     assert "RS-1" in await coba(mesin, tid)
 
 
-async def test_laporan_aman_diulang_dan_menolak_pemakai_kedua(mesin, pf):  # noqa: F811
-    a, b = await _tiket(mesin, pf), await _tiket(mesin, pf, "W 2 AA")
+async def test_laporan_aman_diulang_dan_menolak_pemakai_kedua(mesin, pos):  # noqa: F811
+    a, b = await _tiket(mesin, pos), await _tiket(mesin, pos, "W 2 AA")
     assert await lapor(mesin, baris(a, acuan="GB-1"), hidup=2) == (["ok"], False)
     assert await lapor(mesin, baris(a, acuan="GB-1"), baris(a, kunci="kunci-lain-1"), baris(b, kunci=f"kunci-api-{a}"),
                        baris(999999)) == (["bentrok", "bentrok", "tiket_tidak_ada"], None)
     async with mesin() as db:
         k = (await db.scalars(select(KlaimTiket))).all()
         assert [(x.transaksi_id, x.status, x.acuan) for x in k] == [(a, "tercatat", "GB-1")]
-        assert (await klaim.sambungan(db))["penjaga"] == "lama"
+        assert (await klaim.sambungan(db))["penjaga"] == "belum-lengkap"
         assert len((await klaim.sambungan(db))["basis"]) == 12
 
 
-async def test_pk_ditolak_menutup_tiket_dan_pelanggan_mengikuti_pengiriman(mesin, pf):  # noqa: F811
-    a, b = await _tiket(mesin, pf), await _tiket(mesin, pf, "W 2 AA")
+async def test_pk_ditolak_menutup_tiket_dan_pelanggan_mengikuti_pengiriman(mesin, pos):  # noqa: F811
+    a, b = await _tiket(mesin, pos), await _tiket(mesin, pos, "W 2 AA")
     async with mesin() as db:
         p = Pelanggan(nama_pelanggan="Toko Uji")
         db.add(p)
         await db.commit()
         pid = p.id
-    await _sql(mesin, f"UPDATE timbangan_transaksi SET arah='KELUAR', supplier_id=NULL, pihak_nama=NULL WHERE id={b}")
+    async with mesin() as db:
+        await db.execute(text("UPDATE timbangan_transaksi SET arah='KELUAR', supplier_id=NULL, pihak_nama=NULL WHERE id=:b"), {"b": b})
+        await db.commit()
     tolak = baris(a, pemakai="penolakan", acuan="PK-1", rincian={"tutup_paksa": "PK ditolak di produksi: basah"},
-                  pelaku={"id": pf["uid"], "nama": "Bu Uji"})
+                  pelaku={"id": pos["uid"], "nama": "Bu Uji"})
     kirim = baris(b, pemakai="pengiriman", acuan="OUT-1", rincian={"pelanggan_id": pid, "pelanggan": "Toko Uji"})
     tanpa = {**kirim, "rincian": {"pelanggan_id": 987654, "pelanggan": "Belum tersalin"}}
     assert (await lapor(mesin, tolak, tanpa))[0] == ["ok", "sibuk"]
@@ -114,8 +115,8 @@ async def test_pk_ditolak_menutup_tiket_dan_pelanggan_mengikuti_pengiriman(mesin
         assert [(j.entitas_id, j.akun_nama) for j in jejak] == [(ta.kode, "Bu Uji"), (tb.kode, "PadiFlow")]
 
 
-async def test_produk_yang_sudah_jadi_stok(mesin, pf):  # noqa: F811
-    tid = await _tiket(mesin, pf)
+async def test_produk_yang_sudah_jadi_stok(mesin, pos):  # noqa: F811
+    tid = await _tiket(mesin, pos)
     await aktifkan(mesin, baris(tid, acuan="stok beras #5", rincian={"produk": True}))
     async with mesin() as db:
         assert await tautan_produksi.produk_tertaut(db, await db.get(TimbanganTransaksi, tid)) == ["stok beras #5"]

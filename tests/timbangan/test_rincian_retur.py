@@ -14,7 +14,6 @@ from app.timbangan.models import TimbanganAkun, TimbanganTransaksi, TimbanganAud
 
 async def tiket(selesai=True, acuan=None):
     async with database.SessionLocal() as db:
-        await db.execute(text('CREATE TABLE IF NOT EXISTS customer_returns (id INTEGER PRIMARY KEY,timbangan_transaksi_id INTEGER,kode TEXT)'))
         a=await db.scalar(select(TimbanganAkun).where(TimbanganAkun.username=='budi'))
         p=await db.scalar(select(Pelanggan))
         t=await service.simpan_timbang_pertama(db,akun=a,data=service.InputTimbang(
@@ -148,9 +147,6 @@ async def test_dokumen_angka_pencetak_kebijakan_dan_audit(klien,acuan):
 
 async def test_pemeriksaan_normal_tetap_terbuka_dan_tidak_memicu_padi(klien,monkeypatch):
     tid=await tiket(acuan=50)
-    from sqlalchemy import text
-    async with database.SessionLocal() as db:
-        await db.execute(text('CREATE TABLE IF NOT EXISTS customer_returns (id INTEGER PRIMARY KEY,timbangan_transaksi_id INTEGER,kode TEXT)'));await db.commit()
     async def dilarang(*a,**kw):raise AssertionError('Penutupan tidak boleh menerima retur')
     monkeypatch.setattr(klien_produksi,'muatan_retur',dilarang)
     async with database.SessionLocal() as db:
@@ -173,11 +169,10 @@ async def test_pemeriksaan_normal_tetap_terbuka_dan_tidak_memicu_padi(klien,monk
 
 @pytest.mark.parametrize('role',[P.OPERATOR,P.ADMIN,P.SUPERADMIN])
 async def test_retur_tertaut_dilindungi_dan_sopir_boleh_dikoreksi(klien,role):
-    from sqlalchemy import text
+    from klaim_uji import pakai
     tid=await tiket();siapa='budi' if role==P.OPERATOR else 'wahid';await tautkan(siapa,role)
     async with database.SessionLocal() as db:
-        await db.execute(text('CREATE TABLE IF NOT EXISTS customer_returns (id INTEGER PRIMARY KEY,timbangan_transaksi_id INTEGER,kode TEXT)'))
-        await db.execute(text("INSERT INTO customer_returns VALUES (1,:id,'RET-UJI-LINDUNG')"),{'id':tid});await db.commit()
+        await pakai(db,tid,acuan='RET-UJI-LINDUNG',pemakai='retur_pelanggan')
     await login(klien,siapa)
     async with database.SessionLocal() as db:
         a=await db.scalar(select(TimbanganAkun).where(TimbanganAkun.username==siapa));t=await db.get(TimbanganTransaksi,tid)

@@ -60,18 +60,16 @@ async def test_admin_bisa_melihat_pekerjaan_cetak_petugas_sebelumnya(klien):
     assert x['pekerjaan'] is not None, 'Admin tidak melihat pekerjaan aktif milik petugas sebelumnya'
 
 
-@pytest.mark.parametrize('tabel',['finished_goods_stock','byproduct_stock'])
+@pytest.mark.parametrize('jenis',['BERAS_MASUK','BROKEN_MASUK'])
 @pytest.mark.usefixtures('jenis_tersemai')
-async def test_tiket_sumber_stok_produk_padiflow_tidak_boleh_void(db,admin,supplier,tabel):
-    from sqlalchemy import text
+async def test_tiket_sumber_stok_produk_padiflow_tidak_boleh_void(db,admin,supplier,jenis):
+    from klaim_uji import pakai
     d=masuk_gabah('AUDIT-PRODUK',supplier.id,15000)
-    d.jenis_kode='BERAS_MASUK' if tabel=='finished_goods_stock' else 'BROKEN_MASUK'
+    d.jenis_kode=jenis
     d.muatan[0].jenis_kode=d.jenis_kode
     t=await service.simpan_timbang_pertama(db,akun=admin,data=d)
     t=await service.simpan_timbang_kedua(db,akun=admin,kode=t.kode,berat_kg=5000)
-    await db.execute(text('CREATE TABLE '+tabel+' (id INTEGER PRIMARY KEY, source_type VARCHAR(30),source_id INTEGER,berat_kg REAL)'))
-    await db.execute(text('INSERT INTO '+tabel+"(id,source_type,source_id,berat_kg) VALUES(1,'timbangan',:tid,9970)"),{'tid':t.id})
-    await db.commit()
+    await pakai(db,t.id,acuan='stok beras #1',rincian={'produk':True})
     with pytest.raises(service.LayananError):
         await service.void_transaksi(db,akun=admin,trx=t,alasan='Uji konsistensi aplikasi')
     with pytest.raises(service.LayananError,match='stok PadiFlow'):
@@ -149,27 +147,6 @@ async def test_admin_menuntaskan_cetak_tanpa_mengganti_pencetak_semula(klien,has
         wahid=await sesi.scalar(select(TimbanganAkun).where(TimbanganAkun.username=='wahid'))
         assert len(audit)==1 and audit[0].akun_id==wahid.id
         if hasil=='dikonfirmasi':assert (await sesi.scalar(select(TimbanganCetak))).oleh_id==pencetak
-
-@pytest.mark.usefixtures('jenis_tersemai')
-async def test_arsip_penerimaan_tetap_melindungi_tiket_setelah_stok_habis(db,admin,supplier):
-    from sqlalchemy import text
-    d=masuk_gabah('ARSIP-TIKET-1',supplier.id,15000);d.jenis_kode='BERAS_MASUK';d.muatan[0].jenis_kode=d.jenis_kode
-    t=await service.simpan_timbang_pertama(db,akun=admin,data=d)
-    await service.simpan_timbang_kedua(db,akun=admin,kode=t.kode,berat_kg=5000)
-    await db.execute(text('CREATE TABLE activity_logs (id INTEGER PRIMARY KEY, action TEXT,table_name TEXT,aksi TEXT,field_name TEXT,old_value TEXT,new_value TEXT)'))
-    await db.execute(text("INSERT INTO activity_logs VALUES(1,'INSERT','finished_goods_stock','produk_timbang_masuk','timbangan_transaksi_id',:tid,:nama)"),{'tid':str(t.id),'nama':t.kode+' · 9970.00 kg · Beras'})
-    await db.commit()
-    with pytest.raises(service.LayananError,match='arsip penerimaan'):
-        await service.void_transaksi(db,akun=admin,trx=t,alasan='Uji arsip')
-
-@pytest.mark.usefixtures('jenis_tersemai')
-async def test_stok_tidak_terkait_tidak_menghalangi_tiket_baru(db,admin,supplier):
-    from sqlalchemy import text
-    t=await service.simpan_timbang_pertama(db,akun=admin,data=masuk_gabah('BEBAS-LINK',supplier.id,15000))
-    await db.execute(text('CREATE TABLE finished_goods_stock (id INTEGER PRIMARY KEY,source_type TEXT,source_id INTEGER)'))
-    await db.execute(text("INSERT INTO finished_goods_stock VALUES(1,'polishing',:tid)"),{'tid':t.id});await db.commit()
-    await service.void_transaksi(db,akun=admin,trx=t,alasan='Truk batal masuk')
-    assert t.status_transaksi=='VOID'
 
 def test_memori_gagal_login_dibatasi_tanpa_mengubah_jeda_normal(monkeypatch):
     gerbang_masuk.bersihkan();monkeypatch.setattr(gerbang_masuk,'MAKS_KUNCI',16)

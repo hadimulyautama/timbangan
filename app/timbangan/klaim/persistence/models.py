@@ -19,9 +19,8 @@ DIPEGANG = "dipegang"
 TERCATAT = "tercatat"
 DILEPAS = "dilepas"
 
-#: Diajukan PadiFlow lewat API, atau disalin pemantau dari tabel PadiFlow.
+#: Satu-satunya asal klaim: diajukan atau dilaporkan PadiFlow lewat API.
 PADIFLOW = "padiflow"
-PANTAU = "pantau"
 
 
 class VersiTiket(Base):
@@ -78,7 +77,8 @@ class KlaimTiket(Base):
 
 
 class SelisihPenjaga(Base):
-    """Putusan penjaga baru yang berbeda dari penjaga lama. Satu baris per tiket dan tindakan."""
+    """Riwayat masa peralihan: putusan penjaga klaim yang dulu berbeda dari pembacaan
+    tabel PadiFlow. Tidak ditulis lagi sejak Desember 2026; disimpan sebagai bukti."""
     __tablename__ = "timbangan_klaim_selisih"
 
     transaksi_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
@@ -93,7 +93,7 @@ class SelisihPenjaga(Base):
     terakhir: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
-#: Pemakaian PadiFlow sudah dilaporkan seluruhnya; penjaga memakai klaim.
+#: Pemakaian PadiFlow sudah dilaporkan seluruhnya.
 PEMAKAIAN_LENGKAP = "pemakaian_lengkap"
 
 

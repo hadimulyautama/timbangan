@@ -65,11 +65,6 @@ async def _ajukan(mesin, tid, versi, kunci=None, pemakai="penerimaan"):
         return await klaim.ajukan(db, tid=tid, kunci=kunci or str(uuid.uuid4()), pemakai=pemakai, versi=versi)
 
 
-async def _semua(mesin, sesudah="", batas=100):
-    async with mesin() as db:
-        return await klaim.perubahan(db, sesudah=sesudah, batas=batas)
-
-
 async def test_versi_naik_di_setiap_perubahan_dan_hapus_tetap_berjejak(mesin, pos):
     tid = await _tiket(mesin, pos)
     awal = await _versi(mesin, tid)
@@ -100,31 +95,9 @@ async def test_versi_naik_di_setiap_perubahan_dan_hapus_tetap_berjejak(mesin, po
         akun = await db.get(TimbanganAkun, pos["pid"])
         akun.role = P.ke_timbangan(P.SUPERADMIN)
         await service.hapus_transaksi(db, akun=akun, trx=await db.get(TimbanganTransaksi, tid), alasan="uji")
-    terakhir = (await _semua(mesin))["perubahan"][-1]
-    assert (terakhir["tiket_id"], terakhir["dihapus"], terakhir["tiket"]) == (tid, True, None)
-
-
-async def test_perubahan_yang_terlambat_commit_tidak_terlewat(mesin, pos):
-    a, b, c = [await _tiket(mesin, pos, f"W {i} AA") for i in range(1, 4)]
-    hal1 = await _semua(mesin, batas=2)
-    assert [x["tiket_id"] for x in hal1["perubahan"]] == [a, b] and hal1["lanjut"]
-    hal2 = await _semua(mesin, hal1["penanda"])
-    assert [x["tiket_id"] for x in hal2["perubahan"]] == [c] and not hal2["lanjut"]
-    ubah = text("UPDATE timbangan_transaksi SET catatan=:k WHERE id=:i")
-    async with mesin() as lambat, mesin() as cepat:
-        await lambat.execute(ubah, {"k": "lambat", "i": a})
-        await cepat.execute(ubah, {"k": "cepat", "i": b})
-        await cepat.commit()
-        # `b` sudah commit, tetapi ditahan: melewatkannya sekarang aman,
-        # memajukan penanda melewati `a` tidak.
-        tahan = await _semua(mesin, hal2["penanda"])
-        assert tahan["perubahan"] == [] and tahan["penanda"] == hal2["penanda"]
-        await lambat.commit()
-    akhir = await _semua(mesin, tahan["penanda"])
-    assert [x["tiket_id"] for x in akhir["perubahan"]] == [a, b]
-    with pytest.raises(klaim.Tolak) as e:
-        await _semua(mesin, "999999999999.1")
-    assert e.value.kode == "PENANDA_ASING"
+    async with mesin() as db:
+        isi = await dao.baca_tiket(db, tid)
+        assert (isi["dihapus"], isi["tiket"]) == (True, None)
 
 
 async def test_dua_petugas_bersamaan_hanya_satu_yang_memegang(mesin, pos):
@@ -202,10 +175,10 @@ async def test_pintu_tertutup_tanpa_token_perusahaan_atau_integrasi(mesin, pos, 
     async with mesin() as db:
         (await db.get(IntegrasiProdukPerusahaan, (pos["cid"], INTEGRASI))).aktif = False
         await db.commit()
-    assert (await http.get("/internal/v1/tiket/perubahan")).status_code == 403
     assert (await http.post(alamat + "/klaim", json=isian)).status_code == 403
     # Yang terlanjur dipegang tetap bisa diselesaikan sesudah sakelar mati.
-    assert (await http.post(f"/internal/v1/klaim/{kunci}/lepas", json={"alasan": "tidak jadi"})).status_code == 200
+    lepas = {"baris": [{"kunci": kunci, "tiket_id": tid, "pemakai": "penerimaan", "keadaan": "dilepas", "alasan": "tidak jadi"}]}
+    assert (await http.post("/internal/v1/pemakaian", json=lepas)).json()["hasil"] == {kunci: "ok"}
     monkeypatch.setattr(endpoints, "settings", replace(endpoints.settings, internal_api_token=""))
     assert (await http.get(alamat)).status_code == 404
 
@@ -218,17 +191,18 @@ async def test_daur_klaim_lewat_http(mesin, pos, http):
     isian = {"kunci": kunci, "pemakai": "penerimaan", "versi": v}
     r = await http.post(f"/internal/v1/tiket/{tid}/klaim", json=isian)
     assert r.json()["klaim"]["status"] == "dipegang" and r.json()["tiket"]["timbang1_kg"] == "13600.000"
-    alamat = f"/internal/v1/klaim/{kunci}"
+    async def lapor(keadaan, **lain):
+        r = await http.post("/internal/v1/pemakaian", json={"baris": [
+            {"kunci": kunci, "tiket_id": tid, "pemakai": "penerimaan", "keadaan": keadaan, **lain}]})
+        assert r.status_code == 200, r.text
+        return r.json()["hasil"][kunci]
+
     for _ in range(2):
-        r = await http.post(alamat + "/tercatat", json={"acuan": "GB-1"})
-        assert r.status_code == 200 and r.json()["klaim"]["acuan"] == "GB-1"
-    assert (await http.post(alamat + "/tercatat", json={"acuan": "GB-2"})).json()["kode"] == "ACUAN_BERBEDA"
+        assert await lapor("tercatat", acuan="GB-1") == "ok"
     r = await http.post(f"/internal/v1/tiket/{tid}/klaim", json={**isian, "kunci": str(uuid.uuid4())})
     assert r.status_code == 409 and "GB-1" in r.json()["pesan"]
     for _ in range(2):
-        assert (await http.post(alamat + "/lepas", json={"alasan": "Penerimaan dibatalkan"})).status_code == 200
-    assert (await http.post(alamat + "/tercatat", json={"acuan": "GB-1"})).json()["kode"] == "KLAIM_DILEPAS"
+        assert await lapor("dilepas", alasan="Penerimaan dibatalkan") == "ok"
     assert (await http.post(f"/internal/v1/tiket/{tid}/klaim", json=isian)).json()["kode"] == "KLAIM_DILEPAS"
     r = await http.post(f"/internal/v1/tiket/{tid}/klaim", json={**isian, "kunci": str(uuid.uuid4())})
     assert r.status_code == 200
-    assert (await http.post(f"/internal/v1/klaim/{uuid.uuid4()}/lepas", json={"alasan": "tidak ada"})).status_code == 404
