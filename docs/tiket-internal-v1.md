@@ -81,3 +81,5 @@ Setelah itu PadiFlow mulai menyalin dari awal dengan `sesudah` kosong.
 ## Mundur
 
 Kode lama aman berjalan di atas skema 0053; pemicunya tetap mengisi versi. `/health` kode lama akan menyebut skema tidak selaras. Migrasi 0054 bisa diturunkan kapan saja; klaim pantauan ikut dibuang dan dapat disalin ulang. Migrasi 0053 bisa diturunkan selama tabel klaim kosong.
+
+Bila tiket sedang dipegang klaim salinan pemantau (`asal=pantau`), salinannya disegarkan dulu sebelum klaim dijawab. Penerimaan yang baru dibatalkan di PadiFlow karenanya langsung bisa diklaim ulang.
