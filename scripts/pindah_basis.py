@@ -129,8 +129,9 @@ async def salin(lama_url: str, baru_url: str) -> None:
             kata("pg_restore memberi peringatan: " + pulih.stderr.strip()[-800:])
 
         await baru.execute(f"COMMENT ON SCHEMA public IS '{BELUM}'")
-        await _rapikan(baru, milik, salinan, buang)
+        await _rapikan(baru, await lama.fetchval(inti.SQL_BASIS), salinan, buang)
         await _cocokkan(lama, baru, milik, salinan)
+        await _coba_tulis(baru, [t for t in semua if t in milik or t in KIRIM])
 
         # Urutan ini penting: basis data baru dinyatakan sah dulu, baru yang
         # lama dipagari. Terhenti di antaranya aman, karena tanpa pagar di
@@ -151,7 +152,7 @@ async def salin(lama_url: str, baru_url: str) -> None:
         await baru.close()
 
 
-async def _rapikan(c, milik: list[str], salinan: list[str], buang: list[str]) -> None:
+async def _rapikan(c, asal: str, salinan: list[str], buang: list[str]) -> None:
     async with c.transaction():
         await c.execute("SET LOCAL client_min_messages = warning")
         for t in buang:
@@ -165,6 +166,9 @@ async def _rapikan(c, milik: list[str], salinan: list[str], buang: list[str]) ->
                                "WHERE NOT tgisinternal AND tgrelid::regclass::text = ANY($1)", salinan):
             if not (r["tgname"] == f"{AWALAN}salinan_catat" and r["t"] in KIRIM):
                 await c.execute(f'DROP TRIGGER "{r["tgname"]}" ON {r["t"]}')
+        # Pencatat perubahan PadiFlow juga terpasang di tabel yang dipakai
+        # berdua; tabel catatannya sendiri tidak ikut pindah.
+        await c.execute("DROP FUNCTION IF EXISTS salinan_catat() CASCADE")
         # Catatan milik PadiFlow yang tidak ada urusannya dengan pos timbang.
         await c.execute("SET LOCAL session_replication_role = replica")
         for t in KIRIM.values():
@@ -177,12 +181,30 @@ async def _rapikan(c, milik: list[str], salinan: list[str], buang: list[str]) ->
         # Nomor transaksi basis data lama tidak berlaku di sini.
         await c.execute(f"UPDATE {AWALAN}salinan_perubahan SET xid = txid_current()")
         await c.execute("UPDATE timbangan_versi_tiket SET xid = txid_current()")
+        # Ditandai terpisah sejak detik pertama: petugas bisa masuk sebelum
+        # putaran penyalin yang pertama selesai.
         await c.execute(f"DELETE FROM {AWALAN}salinan_sumber")
+        await c.execute(f"INSERT INTO {AWALAN}salinan_sumber (nama, basis, terpisah) VALUES ($1, $2, true)", SUMBER, asal)
         await c.execute(inti.sql_pagar(AWALAN, "PadiFlow", "public"))
         for t in PAGAR:
             if t in salinan:
                 await c.execute(inti.sql_pasang_pagar(AWALAN, t))
     await c.execute("ANALYZE")
+
+
+async def _coba_tulis(c, milik: list[str]) -> None:
+    """Tulis ulang satu baris di setiap tabel, lalu batalkan: pemicunya harus jalan di sini."""
+    for t in milik:
+        kolom = await c.fetchval("SELECT attname FROM pg_attribute WHERE attrelid = to_regclass($1) AND attnum > 0 "
+                                 "AND NOT attisdropped AND attgenerated = '' ORDER BY attnum LIMIT 1", t)
+        coba = c.transaction()
+        await coba.start()
+        try:
+            await c.execute(f'UPDATE {t} SET "{kolom}" = "{kolom}" WHERE ctid = (SELECT ctid FROM {t} LIMIT 1)')
+        except asyncpg.PostgresError as e:
+            raise Gagal(f"{t} belum bisa ditulis di basis data baru: {e}") from e
+        finally:
+            await coba.rollback()
 
 
 async def _cocokkan(lama, baru, milik: list[str], salinan: list[str]) -> None:
@@ -213,7 +235,7 @@ async def _cocokkan(lama, baru, milik: list[str], salinan: list[str]) -> None:
     # Dibandingkan menurut nama: Postgres menulis ulang bunyi CHECK saat dipulihkan.
     for apa, sql in (("indeks", "SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename = ANY($1)"),
                      ("pemicu", "SELECT tgrelid::regclass || '.' || tgname FROM pg_trigger WHERE NOT tgisinternal "
-                                "AND tgrelid::regclass::text = ANY($1)"),
+                                "AND tgname <> 'salinan_catat' AND tgrelid::regclass::text = ANY($1)"),
                      ("ikatan", "SELECT conrelid::regclass || '.' || conname FROM pg_constraint "
                                 "WHERE conrelid::regclass::text = ANY($1) AND (contype <> 'f' OR confrelid::regclass::text = ANY($2))")):
         arg = [[*milik, *(salinan if apa == "indeks" else [])], *([[*milik, *salinan]] if apa == "ikatan" else [])]

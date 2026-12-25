@@ -21,6 +21,10 @@ def upgrade():
         sa.Column('waktu', sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()))
     bind = op.get_bind()
     if bind.dialect.name != 'postgresql':
+        # SQLite hanya dipakai uji skema; tanpa pemicu, tak ada yang disalin.
+        from app.timbangan.salinan.models import PerubahanSalinan, SumberSalinan
+        for model in (PerubahanSalinan, SumberSalinan):
+            model.__table__.create(bind)
         return
     for sql in inti.sql_skema(AWALAN):
         op.execute(sa.text(sql.replace(':', r'\:')))

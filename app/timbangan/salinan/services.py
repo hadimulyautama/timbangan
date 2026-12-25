@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import database
 from app.timbangan import klien_produksi
 from app.timbangan.db import sesi_db
-from app.timbangan.salinan import inti
+from app.timbangan.salinan import inti, models  # noqa: F401 — tabelnya harus terdaftar di metadata
 from app.timbangan.salinan.aturan import AWALAN, KIRIM, SUMBER, TERIMA
 
 log = logging.getLogger("timbangan.salinan")
@@ -106,5 +106,23 @@ async def ganti_sandi_bersama(db: AsyncSession, akun_id: int, versi: int, hash_b
     return int(jawab["versi"])
 
 
+async def catat_masuk_bersama(akun_id: int) -> None:
+    try:
+        await klien_produksi._minta("POST", f"/internal/akun/{akun_id}/sesi", body={"aksi": "masuk"})
+    except klien_produksi.ProduksiTakTersedia as e:
+        log.info("Waktu masuk akun %s belum tercatat di PadiFlow: %s", akun_id, e)
+
+
+async def keluar_bersama(akun_id: int) -> bool:
+    """Putuskan akun bersama di semua perangkat dan aplikasi. → False bila PadiFlow tidak terjangkau."""
+    try:
+        await klien_produksi._minta("POST", f"/internal/akun/{akun_id}/sesi", body={"aksi": "keluar"})
+        await tarik()
+        return True
+    except klien_produksi.ProduksiTakTersedia as e:
+        log.warning("Akun %s belum keluar di perangkat lain: %s", akun_id, e)
+        return False
+
+
 __all__ = ["KIRIM", "TERIMA", "tarik", "terpisah", "pekerja", "ringkasan_kesehatan", "perintah_akun",
-           "ganti_sandi_bersama"]
+           "ganti_sandi_bersama", "catat_masuk_bersama", "keluar_bersama"]

@@ -83,15 +83,9 @@ Dua beda disengaja dan dihitung sebagai `dikenal`:
 - Pembatalan, penghapusan, dan koreksi memakai klaim hanya sesudah laporan pertama lengkap (lihat Laporan pemakaian).
 - Klaim salinan baru muncul paling lambat semenit sesudah PadiFlow menyimpan. Token jangan disetel di produksi sebelum tahap 3 siap.
 
-## Saat basis data dipindah (tahap 7)
+## Saat basis data dipindah
 
-Kolom `xid` memakai nomor transaksi server Postgres asal. Di server baru nomornya mulai dari awal, sehingga perubahan lama akan tertahan terus. Sesudah memulihkan data, sebelum layanan menyala:
-
-```sql
-UPDATE timbangan_versi_tiket SET xid = txid_current();
-```
-
-Setelah itu PadiFlow mulai menyalin dari awal dengan `sesudah` kosong.
+Lihat [basis-data-sendiri.md](basis-data-sendiri.md). `scripts/pindah_basis.py` menyetel ulang nomor transaksi di `timbangan_versi_tiket`, karena server baru menghitung dari awal.
 
 ## Mundur
 
