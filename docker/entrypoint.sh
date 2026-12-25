@@ -12,6 +12,14 @@
 # mati terang-terangan dan terlihat di Railway.
 set -e
 
+# Basis data sendiri. Rinciannya di scripts/pindah_basis.py; gagal berarti
+# berhenti, dan Railway mempertahankan server sebelumnya.
+python -m scripts.pindah_basis
+if [ -n "${TERAFLOW_DATABASE_URL:-}" ] && [ "${TERAFLOW_KEMBALI:-}" != "ya" ]; then
+  export DATABASE_URL="$TERAFLOW_DATABASE_URL"
+  echo "[entrypoint] memakai basis data TeraFlow sendiri."
+fi
+
 siap=""
 for i in 1 2 3 4 5; do
   if python -m scripts.siapkan_skema; then

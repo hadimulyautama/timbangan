@@ -100,6 +100,12 @@ async def _reserve(db, key, actor, path, fingerprint):
 
 
 async def _linked(db, ident):
+    from app.timbangan.klaim.persistence import dao
+    k = await dao.klaim_hidup(db, ident)
+    # Tiket keluar memang dipegang pengiriman sejak dipilih; yang dilarang di
+    # sini hanya penerimaan dan retur, sama dengan daftar tabel di bawah.
+    if k is not None and k.pemakai not in ("pengiriman", "transfer_pk"):
+        return True
     # Tabel lintas aplikasi opsional. Tidak menulis/menambah kunci pada tabel itu.
     pointers = (
         ("purchase_batches", "timbangan_transaksi_id"),

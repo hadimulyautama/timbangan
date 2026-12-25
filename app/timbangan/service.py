@@ -4033,10 +4033,23 @@ async def _ubah_profil_bersama(
     if not sandi_baru:
         return []
     bersama = await db.get(Akun, orang.akun_id)
-    try:
-        versi = await identitas.ganti_sandi(db, bersama, sandi_lama=sandi_lama, sandi_baru=sandi_baru)
-    except identitas.Tolak as e:
-        raise LayananError(e.pesan) from None
+    from app.timbangan.salinan import services as salinan
+    if await salinan.terpisah(db):
+        from hmu_identitas import sandi as S
+        if not await S.cek_sandi_async(sandi_lama, bersama.password_hash):
+            raise LayananError("Kata sandi lama salah.")
+        if await S.cek_sandi_async(sandi_baru, bersama.password_hash):
+            raise LayananError("Kata sandi baru harus berbeda dari yang lama.")
+        try:
+            hash_baru = S.hash_sandi(sandi_baru)
+        except ValueError as e:
+            raise LayananError(str(e)) from None
+        versi = await salinan.ganti_sandi_bersama(db, bersama.id, bersama.token_version or 1, hash_baru)
+    else:
+        try:
+            versi = await identitas.ganti_sandi(db, bersama, sandi_lama=sandi_lama, sandi_baru=sandi_baru)
+        except identitas.Tolak as e:
+            raise LayananError(e.pesan) from None
     orang.token_version = versi  # dibaca rute untuk memasang cookie baru
     await catat_audit(db, akun=orang, aksi="UBAH_AKUN", entitas="akun", entitas_id=orang.id,
                       ringkasan=f"{orang.username}: sandi diubah (akun bersama)", ip=ip)
