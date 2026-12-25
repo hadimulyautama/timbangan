@@ -13,7 +13,7 @@ from app.timbangan.db import sesi_db
 from app.timbangan.models import TimbanganCetak,TimbanganAkun
 from . import dao,linked_rust as LR
 
-_SOURCE_HASHES={'app/timbangan/rincian_supplier.py': 'c9bc53464bc146d86d027bcc14cbfe6b1c8187ea2b4d80f9dc7198a088cab98b', 'app/timbangan/klien_produksi.py': 'b3e643bfb43af5677d41eb471fe814fe4cceda1bf4bac73b4c0fd17fc6db07ee'}
+_SOURCE_HASHES={'app/timbangan/rincian_supplier.py': '18522921db7c7619fbbb16a1dd22ef896edd4ad1580c9307deb9b17b307d43b8', 'app/timbangan/klien_produksi.py': 'b3e643bfb43af5677d41eb471fe814fe4cceda1bf4bac73b4c0fd17fc6db07ee'}
 def enabled():return os.getenv('TERAFLOW_REACT_SUPPLIER_RETURN_DETAIL','1')=='1'
 @lru_cache(maxsize=1)
 def source_ok():
