@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.timbangan.db import sekarang
 from app.timbangan.klaim.persistence import dao
-from app.timbangan.klaim.persistence.models import DILEPAS, DIPEGANG, PADIFLOW, TERCATAT, KlaimTiket
+from app.timbangan.klaim.persistence.models import DILEPAS, DIPEGANG, PADIFLOW, PANTAU, TERCATAT, KlaimTiket
 from app.timbangan.models import TIKET_DITUTUP_PAKSA, TRX_VOID
 
 #: Alur PadiFlow yang memakai tiket. Dipakai menjelaskan penolakan, bukan
@@ -75,6 +75,12 @@ async def _jawab(db: AsyncSession, k: KlaimTiket, *, ulangan: bool) -> dict:
 
 async def ajukan(db: AsyncSession, *, tid: int, kunci: str, pemakai: str, versi: int) -> dict:
     """Pegang satu tiket. Kunci yang sama selalu mendapat klaim yang sama."""
+    # Klaim salinan pemantau bisa tertinggal sampai semenit. Penerimaan yang
+    # baru saja dibatalkan di PadiFlow harus langsung bisa dicatat ulang.
+    pemegang = await dao.klaim_hidup(db, tid)
+    if pemegang is not None and pemegang.asal == PANTAU:
+        from app.timbangan.klaim.business import pantau
+        await pantau.selaraskan(db)
     try:
         tiket = await dao.kunci_tiket(db, tid)
         lama = await dao.klaim(db, kunci)

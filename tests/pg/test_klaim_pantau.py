@@ -179,6 +179,16 @@ async def test_klaim_api_dan_pemantau_tidak_saling_menimpa(mesin, pf):
         assert (await db.scalars(select(SelisihPenjaga).where(SelisihPenjaga.aktif))).all() == []
 
 
+async def test_penerimaan_yang_baru_dibatalkan_langsung_bisa_diklaim(mesin, pf):
+    tid = await _tiket(mesin, pf)
+    await _sql(mesin, GABAH.format(t=tid))
+    await _periksa(mesin, tid)
+    await _sql(mesin, "UPDATE purchase_batches SET dibatalkan_pada=now()")
+    async with mesin() as db:
+        r = await klaim.ajukan(db, tid=tid, kunci="kiriman-api-3", pemakai="penerimaan", versi=await _versi(mesin, tid))
+    assert r["klaim"]["status"] == "dipegang"
+
+
 async def test_putaran_menyeluruh_dan_beda_tak_dikenal(mesin, pf, monkeypatch):
     nomor = [await _tiket(mesin, pf, f"W {i} AA") for i in range(1, 5)]
     await _sql(mesin, GABAH.format(t=nomor[0]))
