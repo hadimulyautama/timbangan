@@ -103,24 +103,11 @@ async def _linked(db, ident):
     from app.timbangan.klaim.persistence import dao
     k = await dao.klaim_hidup(db, ident)
     # Tiket keluar memang dipegang pengiriman sejak dipilih; yang dilarang di
-    # sini hanya penerimaan dan retur, sama dengan daftar tabel di bawah.
+    # sini hanya penerimaan dan retur.
     if k is not None and k.pemakai not in ("pengiriman", "transfer_pk"):
         return True
-    # Tabel lintas aplikasi opsional. Tidak menulis/menambah kunci pada tabel itu.
-    pointers = (
-        ("purchase_batches", "timbangan_transaksi_id"),
-        ("pk_purchase_batches", "timbangan_transaksi_id"),
-        ("retur_supplier", "timbangan_transaksi_id"),
-        ("retur_supplier", "penerimaan_tiket_id"),
-        ("customer_returns", "timbangan_transaksi_id"),
-        ("retur_rincian", "timbangan_transaksi_id"),
-        ("timbangan_siklus_pengiriman", "transaksi_id"),
-    )
-    for table, column in pointers:
-        if await db.scalar(text("SELECT to_regclass(:name) IS NOT NULL"), {"name": table}):
-            if await db.scalar(text(f"SELECT EXISTS(SELECT 1 FROM {table} WHERE {column}=:id)"), {"id": ident}):
-                return True
-    return False
+    return bool(await db.scalar(text("SELECT EXISTS(SELECT 1 FROM timbangan_siklus_pengiriman WHERE transaksi_id=:id)"),
+                                {"id": ident}))
 
 
 async def _snapshot(db, ident, *, lock=False):

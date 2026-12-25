@@ -168,12 +168,11 @@ async def test_membaca_riwayat_detail_dan_pemilih_cetak_tidak_memutasi(klien):
 
 
 async def test_hapus_massal_sebagian_tetap_melindungi_tautan_produksi_dan_audit(klien,app_uji):
-    from app.models import PurchaseBatch
     from app.timbangan.models import TimbanganAudit
+    from klaim_uji import pakai
     semua=await isi_riwayat(database.SessionLocal,3)
     async with database.SessionLocal() as db:
-        db.add(PurchaseBatch(timbangan_transaksi_id=semua[1],kode_batch='GB-UJI-TERLINDUNGI'))
-        await db.commit()
+        await pakai(db,semua[1],acuan='GB-UJI-TERLINDUNGI')
     await _jadi_super(app_uji);await login(klien,'wahid')
     r=await klien.post(PREFIX+'/transaksi/hapus-massal',data={
         'transaksi_id':[str(semua[0]),str(semua[1])],'alasan':'Catatan sintetis uji halaman','konfirmasi':'2'})

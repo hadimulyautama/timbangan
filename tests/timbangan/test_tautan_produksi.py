@@ -2,9 +2,7 @@
 
 Temuan QA X-08 / T-12, 11 September 2026.
 
-Produksi menaut batch pembeliannya ke tiket timbang lewat
-`purchase_batches.timbangan_transaksi_id` (dan pasangannya di
-`pk_purchase_batches`). Timbangan tidak pernah melihat tautan itu. Akibatnya
+Dahulu timbangan tidak pernah melihat bahwa tiketnya sudah dipakai. Akibatnya
 semua tindakan besar berjalan seolah tiketnya masih miliknya sendiri:
 
   · membatalkan tiket yang gabahnya sudah masuk stok produksi;
@@ -18,15 +16,16 @@ Yang benar bukan "tolak diam-diam", melainkan menyebut KODE BATCH-nya, karena
 tindakan berikutnya ada di aplikasi sebelah dan orangnya harus tahu apa yang
 dicari di sana.
 
-Tabel produksi hanya DIBACA di sini. Timbangan tak pernah menulis padanya.
+Pemakaiannya diketahui dari klaim yang dilaporkan PadiFlow; tabel produksi
+tidak pernah dibaca di sini.
 """
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import text
 
 from app.timbangan import logic, service
 from app.timbangan.service import InputMuatan, InputTimbang
+from klaim_uji import pakai
 
 pytestmark = pytest.mark.usefixtures("jenis_tersemai")
 
@@ -42,19 +41,9 @@ def _masuk(kode: str, supplier_id: int | None) -> InputTimbang:
     )
 
 
-async def _taut(db, trx, kode_batch="GB-20260911-02", tabel="purchase_batches"):
-    """Produksi membuat batch dan menautkannya — ditulis langsung, karena
-    tabel itu milik repo sebelah dan timbangan memang tak punya modelnya."""
-    await db.execute(text(
-        f"INSERT INTO {tabel} (id, timbangan_transaksi_id, kode_batch) "
-        "VALUES (:i, :t, :k)"), {"i": 1, "t": trx.id, "k": kode_batch})
-    await db.commit()
-
-
-@pytest.fixture
-def tindakan():
-    """Semua pintu yang harus tahu soal tautan, dengan nama yang terbaca."""
-    return None
+async def _taut(db, trx, kode_batch="GB-20260911-02"):
+    """PadiFlow mencatat penerimaan dan melaporkan pemakaian tiketnya."""
+    await pakai(db, trx.id, acuan=kode_batch)
 
 
 async def test_void_ditolak_bila_sudah_ditaut_produksi(db, petugas, admin, supplier):
@@ -131,16 +120,6 @@ async def test_hapus_permanen_ditolak_dengan_pesan_bukan_galat_500(
         await service.hapus_transaksi(db, akun=super_admin, trx=trx,
                                       alasan="data uji")
     assert "GB-20260911-02" in str(e.value)
-
-
-async def test_taut_pk_juga_terbaca(db, petugas, admin, supplier):
-    """Dua tabel batch, dua kemungkinan tautan — yang diperiksa harus keduanya."""
-    trx = await service.simpan_timbang_pertama(db, akun=petugas,
-                                               data=_masuk("TRX-A-007", supplier.id))
-    await _taut(db, trx, kode_batch="PK-20260911-01", tabel="pk_purchase_batches")
-    with pytest.raises(service.LayananError) as e:
-        await service.void_transaksi(db, akun=admin, trx=trx, alasan="salah")
-    assert "PK-20260911-01" in str(e.value)
 
 
 async def test_tanpa_tautan_semuanya_tetap_berjalan(db, petugas, admin, supplier):

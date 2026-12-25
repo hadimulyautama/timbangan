@@ -1,12 +1,12 @@
-"""SQL versi, perubahan, dan klaim tiket. Tidak memutuskan boleh atau tidaknya."""
+"""SQL versi dan klaim tiket. Tidak memutuskan boleh atau tidaknya."""
 from __future__ import annotations
 
 import json
 
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .models import DILEPAS, PADIFLOW, PANTAU, PEMAKAIAN_LENGKAP, KlaimTiket, Sambungan
+from .models import DILEPAS, PADIFLOW, PEMAKAIAN_LENGKAP, KlaimTiket, Sambungan
 
 _ISI = """
   jsonb_build_object(
@@ -23,24 +23,6 @@ _SATU = text(f"""
      WHERE v.transaksi_id = :tid
 """)
 
-# ── Urut menurut nomor TRANSAKSI, bukan nomor urut biasa ──
-#
-# Nomor urut diambil saat menulis, bukan saat commit. Pembaca yang sudah
-# sampai ke nomor 11 akan melewatkan nomor 10 yang baru commit sesudahnya, dan
-# tiketnya tak pernah tersalin. Dengan membaca hanya transaksi yang lebih tua
-# daripada transaksi tertua yang masih berjalan, apa pun yang commit nanti
-# pasti bernomor lebih besar daripada penanda pembaca.
-_PERUBAHAN = text(f"""
-    SELECT v.transaksi_id, v.versi, v.dihapus, v.xid,
-           CASE WHEN t.id IS NOT NULL THEN {_ISI} END AS isi
-      FROM timbangan_versi_tiket v LEFT JOIN timbangan_transaksi t ON t.id = v.transaksi_id
-     WHERE (v.xid, v.transaksi_id) > (:xid, :tid)
-       AND v.xid < txid_snapshot_xmin(txid_current_snapshot())
-     ORDER BY v.xid, v.transaksi_id
-     LIMIT :batas
-""")
-
-
 def _urai(baris) -> dict:
     # Bobot dikirim sebagai teks desimal apa adanya; pecahan biner di tengah
     # jalan bisa membuat jumlahnya meleset dari yang tersimpan.
@@ -51,15 +33,6 @@ def _urai(baris) -> dict:
 async def baca_tiket(db: AsyncSession, tid: int) -> dict | None:
     baris = (await db.execute(_SATU, {"tid": tid})).first()
     return _urai(baris) if baris else None
-
-
-async def batas_transaksi(db: AsyncSession) -> int:
-    return await db.scalar(text("SELECT txid_snapshot_xmax(txid_current_snapshot())"))
-
-
-async def perubahan(db: AsyncSession, *, xid: int, tid: int, batas: int) -> list[tuple[int, dict]]:
-    baris = (await db.execute(_PERUBAHAN, {"xid": xid, "tid": tid, "batas": batas})).all()
-    return [(b.xid, _urai(b)) for b in baris]
 
 
 async def kunci_tiket(db: AsyncSession, tid: int):
@@ -94,14 +67,13 @@ async def hidup_padiflow(db: AsyncSession, *, sesudah: str = "", batas: int | No
 
 
 async def lengkap(db: AsyncSession) -> bool:
+    """Pernahkah catatan PadiFlow dan TeraFlow terbukti sama jumlahnya? Hanya untuk `/health` dan PadiFlow."""
     return await db.get(Sambungan, PEMAKAIAN_LENGKAP) is not None
 
 
 async def tandai_lengkap(db: AsyncSession) -> None:
     if not await lengkap(db):
         db.add(Sambungan(nama=PEMAKAIAN_LENGKAP))
-        # Salinan pemantau sudah digantikan laporan PadiFlow sendiri.
-        await db.execute(delete(KlaimTiket).where(KlaimTiket.asal == PANTAU))
 
 
 async def identitas_basis(db: AsyncSession) -> str | None:

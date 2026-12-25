@@ -34,10 +34,10 @@ async def layanan(request: Request, x_internal_token: str | None = Header(defaul
 
 
 async def terintegrasi() -> None:
-    """Klaim baru dan salinan hanya saat integrasi menyala.
+    """Klaim baru hanya saat integrasi menyala.
 
-    Memastikan dan melepas klaim TIDAK melewati pintu ini: pemakaian yang
-    terlanjur dibuka harus bisa diselesaikan walau sakelarnya baru dimatikan.
+    Laporan pemakaian TIDAK melewati pintu ini: yang terlanjur dipegang harus
+    bisa diselesaikan atau dilepas walau sakelarnya baru dimatikan.
     """
     async with sesi_db() as db:
         try:
@@ -49,7 +49,6 @@ async def terintegrasi() -> None:
 router = APIRouter(prefix="/internal/v1", tags=["Tiket internal v1"], dependencies=[Depends(layanan)])
 
 TiketId = Annotated[int, Path(ge=1, le=2147483647)]
-Kunci = Annotated[str, Path(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")]
 
 
 class Isian(BaseModel):
@@ -84,14 +83,6 @@ class Laporan(Isian):
     hidup: int | None = Field(default=None, ge=0, strict=True)
 
 
-class Tercatat(Isian):
-    acuan: str = Field(min_length=1, max_length=64)
-
-
-class Lepas(Isian):
-    alasan: str = Field(min_length=3, max_length=500)
-
-
 async def _jalankan(fn) -> JSONResponse:
     async with sesi_db() as db:
         try:
@@ -99,11 +90,6 @@ async def _jalankan(fn) -> JSONResponse:
         except services.Tolak as e:
             return JSONResponse({"kode": e.kode, "pesan": e.pesan, **e.rincian}, status_code=e.status,
                                 headers=TIDAK_DISIMPAN)
-
-
-@router.get("/tiket/perubahan", dependencies=[Depends(terintegrasi)])
-async def perubahan(sesudah: str = Query(default="", max_length=32), batas: int = Query(default=100, ge=1, le=200)):
-    return await _jalankan(lambda db: services.perubahan(db, sesudah=sesudah, batas=batas))
 
 
 @router.get("/tiket/{tid}", dependencies=[Depends(terintegrasi)])
@@ -116,16 +102,6 @@ async def ajukan(tid: TiketId, isian: AjukanKlaim):
     return await _jalankan(lambda db: services.ajukan(db, tid=tid, kunci=isian.kunci, pemakai=isian.pemakai,
                                                       versi=isian.versi,
                                                       pelaku=isian.pelaku.model_dump() if isian.pelaku else None))
-
-
-@router.post("/klaim/{kunci}/tercatat")
-async def tercatat(kunci: Kunci, isian: Tercatat):
-    return await _jalankan(lambda db: services.pastikan_tercatat(db, kunci=kunci, acuan=isian.acuan))
-
-
-@router.post("/klaim/{kunci}/lepas")
-async def lepas(kunci: Kunci, isian: Lepas):
-    return await _jalankan(lambda db: services.lepas(db, kunci=kunci, alasan=isian.alasan))
 
 
 @router.get("/sambungan")

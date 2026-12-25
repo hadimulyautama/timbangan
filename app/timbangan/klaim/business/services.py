@@ -10,9 +10,9 @@ from __future__ import annotations
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.timbangan.db import sekarang
+from app.timbangan.db import sekarang, sesi_db
 from app.timbangan.klaim.persistence import dao
-from app.timbangan.klaim.persistence.models import DILEPAS, DIPEGANG, PADIFLOW, PANTAU, TERCATAT, KlaimTiket
+from app.timbangan.klaim.persistence.models import DILEPAS, DIPEGANG, PADIFLOW, TERCATAT, KlaimTiket
 from app.timbangan import logic
 from app.timbangan.models import (TIKET_DITUTUP_PAKSA, TIKET_TERBUKA, TRX_VOID, TimbanganAudit,
                                   TimbanganTransaksi)
@@ -43,29 +43,6 @@ def _pelaku(p: dict | None) -> dict:
     return {"pelaku_id": p["id"], "pelaku_nama": p.get("nama")} if p else {}
 
 
-def urai_penanda(teks: str) -> tuple[int, int]:
-    if not teks:
-        return 0, 0
-    xid, titik, tid = teks.partition(".")
-    if not titik or not (xid.isascii() and xid.isdigit() and tid.isascii() and tid.isdigit()) or len(teks) > 32:
-        raise Tolak(422, "PENANDA_TIDAK_SAH", "Penanda perubahan tidak dikenal.")
-    return int(xid), int(tid)
-
-
-async def perubahan(db: AsyncSession, *, sesudah: str, batas: int) -> dict:
-    xid, tid = urai_penanda(sesudah)
-    # Penanda dari basis data lain (mis. sebelum pindahan) bisa bernomor lebih
-    # besar daripada yang pernah ada di sini. Dijawab "tidak ada perubahan",
-    # salinannya berhenti diam-diam; jadi pembacanya disuruh mulai dari awal.
-    if xid >= await dao.batas_transaksi(db):
-        raise Tolak(409, "PENANDA_ASING", "Penanda berasal dari basis data lain. Mulai penyalinan dari awal.")
-    baris = await dao.perubahan(db, xid=xid, tid=tid, batas=batas + 1)
-    lanjut = len(baris) > batas
-    baris = baris[:batas]
-    penanda = f"{baris[-1][0]}.{baris[-1][1]['tiket_id']}" if baris else sesudah
-    return {"kontrak": 1, "penanda": penanda, "lanjut": lanjut, "perubahan": [isi for _, isi in baris]}
-
-
 async def baca_tiket(db: AsyncSession, tid: int) -> dict:
     data = await dao.baca_tiket(db, tid)
     if data is None:
@@ -81,12 +58,6 @@ async def _jawab(db: AsyncSession, k: KlaimTiket, *, ulangan: bool) -> dict:
 
 async def ajukan(db: AsyncSession, *, tid: int, kunci: str, pemakai: str, versi: int, pelaku: dict | None = None) -> dict:
     """Pegang satu tiket. Kunci yang sama selalu mendapat klaim yang sama."""
-    # Klaim salinan pemantau bisa tertinggal sampai semenit. Penerimaan yang
-    # baru saja dibatalkan di PadiFlow harus langsung bisa dicatat ulang.
-    pemegang = await dao.klaim_hidup(db, tid)
-    if pemegang is not None and pemegang.asal == PANTAU:
-        from app.timbangan.klaim.business import pantau
-        await pantau.selaraskan(db)
     try:
         tiket = await dao.kunci_tiket(db, tid)
         lama = await dao.klaim(db, kunci)
@@ -128,36 +99,6 @@ async def ajukan(db: AsyncSession, *, tid: int, kunci: str, pemakai: str, versi:
         if _sibuk(e):
             raise Tolak(409, "TIKET_SIBUK", "Tiket sedang diubah di Pos Timbang. Coba lagi sebentar.") from e
         raise
-
-
-async def _ambil(db: AsyncSession, kunci: str) -> KlaimTiket:
-    k = await dao.klaim(db, kunci, kunci_baris=True)
-    # Klaim salinan pemantau mengikuti tabel PadiFlow, bukan perintah API.
-    if k is None or k.asal != PADIFLOW:
-        raise Tolak(404, "KLAIM_TIDAK_ADA", "Klaim tiket tidak ditemukan.")
-    return k
-
-
-async def pastikan_tercatat(db: AsyncSession, *, kunci: str, acuan: str) -> dict:
-    """PadiFlow: catatannya sudah tersimpan, dengan kode `acuan`."""
-    k = await _ambil(db, kunci)
-    if k.status == DILEPAS:
-        raise Tolak(409, "KLAIM_DILEPAS", "Klaim sudah dilepas; catatan PadiFlow perlu diperiksa Admin.")
-    if k.status == TERCATAT and k.acuan != acuan:
-        raise Tolak(409, "ACUAN_BERBEDA", f"Klaim sudah tercatat sebagai {k.acuan}.")
-    if k.status == DIPEGANG:
-        k.status, k.acuan, k.tercatat_pada = TERCATAT, acuan, sekarang()
-        await db.commit()
-    return {"kontrak": 1, "klaim": ringkas(k)}
-
-
-async def lepas(db: AsyncSession, *, kunci: str, alasan: str) -> dict:
-    """PadiFlow: catatannya tidak jadi dibuat, atau sudah dibatalkan di sana."""
-    k = await _ambil(db, kunci)
-    if k.status != DILEPAS:
-        k.status, k.alasan_lepas, k.dilepas_pada = DILEPAS, alasan, sekarang()
-        await db.commit()
-    return {"kontrak": 1, "klaim": ringkas(k)}
 
 
 async def _ikuti(db: AsyncSession, tid: int, k: KlaimTiket) -> bool:
@@ -212,10 +153,7 @@ async def _laporkan_satu(db: AsyncSession, b: dict) -> str:
             return "tiket_tidak_ada"
         pemegang = await dao.klaim_hidup(db, tid)
         if pemegang is not None and pemegang.kunci != kunci:
-            if pemegang.asal != PANTAU:
-                return "bentrok"
-            await db.delete(pemegang)
-            await db.flush()
+            return "bentrok"
     k = lama
     if k is None:
         versi = (await dao.baca_tiket(db, tid))["versi"]
@@ -246,7 +184,7 @@ async def laporkan(db: AsyncSession, *, baris: list[dict], hidup: int | None) ->
 
     `hidup` hanya dikirim bila PadiFlow tak punya laporan tertunda dan setiap
     alurnya wajib klaim. Jumlah yang sama berarti kedua catatan lengkap, dan
-    sejak itu penjaga di sini tidak membaca tabel PadiFlow lagi.
+    itulah yang dilihat `/health`.
     """
     hasil = {}
     for b in baris:
@@ -276,4 +214,10 @@ async def daftar_hidup(db: AsyncSession, *, sesudah: str, batas: int) -> dict:
 
 async def sambungan(db: AsyncSession) -> dict:
     return {"kontrak": 1, "aplikasi": "teraflow", "basis": await dao.identitas_basis(db),
-            "penjaga": "klaim" if await dao.lengkap(db) else "lama"}
+            "penjaga": "klaim" if await dao.lengkap(db) else "belum-lengkap"}
+
+
+async def ringkasan() -> str:
+    """Untuk `/health`: berapa tiket yang sedang dipakai PadiFlow, tanpa menyebut yang mana."""
+    async with sesi_db() as db:
+        return f"penjaga=klaim; hidup={await dao.hidup_padiflow(db)}"

@@ -159,10 +159,10 @@ async def test_hapus_permanen_mempertahankan_snapshot_audit(klien):
         assert json.loads(a.nilai_sebelum)['lintasan_transfer']['tujuan']['silo_id']==103
 
 async def test_relasi_produksi_tetap_melindungi_lokasi_dan_pembatalan(klien):
-    from sqlalchemy import text
+    from klaim_uji import pakai
     await master();tid=await tiket(selesai=False);await tautkan('wahid',P.SUPERADMIN);await login(klien,'wahid')
     async with database.SessionLocal() as db:
-        await db.execute(text("INSERT INTO purchase_batches(id,timbangan_transaksi_id,kode_batch) VALUES (1,:tid,'UJI-TAUT')"),{'tid':tid});await db.commit()
+        await pakai(db,tid,acuan='UJI-TAUT',pemakai='transfer_pk')
         t=await db.get(TimbanganTransaksi,tid);v=service.versi_tiket(t);kode=t.kode
     bodies=[('batal',{'alasan':'Uji'}),('hapus',{'alasan':'Uji','ketik_kode':kode}),('koreksi',{'versi':v,'alasan':'Uji','transfer_asal':'101','transfer_tujuan':'silo:104'}),('jenis',{'jenis_kode':'GABAH_BASAH','alasan':'Uji'})]
     for endpoint,body in bodies:

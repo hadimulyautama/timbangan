@@ -10,6 +10,7 @@ from sqlalchemy import func, select, text
 
 from test_web import app_uji, klien, login  # noqa: F401
 from app import database
+from klaim_uji import pakai
 from app.timbangan import logic, service
 from app.timbangan.models import (
     TimbanganAkun, TimbanganAudit, TimbanganJenis, TimbanganKiriman,
@@ -164,15 +165,13 @@ async def test_koreksi_tiket_sementara_tidak_menghitung_hasil_atau_ringkasan(kli
         assert t.berat_barang_kg == 9975 and t.status_tiket == "SELESAI"
 
 
-@pytest.mark.parametrize("status", ["perintah", "dimuat", "selesai"])
+@pytest.mark.parametrize("status", ["dipegang", "tercatat"])
 @pytest.mark.parametrize("aksi", ["batal", "hapus", "jenis"])
 async def test_tautan_pengiriman_aktif_melindungi_tiket(klien, status, aksi):
     await login(klien)
     tid = await tiket(klien, "PENGIRIMAN")
     async with database.SessionLocal() as db:
-        await db.execute(text("CREATE TABLE outgoing_records (id INTEGER PRIMARY KEY, kode VARCHAR(20), status VARCHAR(20), timbangan_transaksi_id INTEGER)"))
-        await db.execute(text("INSERT INTO outgoing_records VALUES (1,'OUT-UJI-001',:status,:tid)"), {"status": status, "tid": tid})
-        await db.commit()
+        await pakai(db, tid, acuan="OUT-UJI-001", pemakai="pengiriman", status=status)
         t = await db.get(TimbanganTransaksi, tid)
         akun = await db.get(TimbanganAkun, 3)
         akun.role = "SUPERADMIN"
@@ -190,9 +189,7 @@ async def test_pengiriman_batal_tidak_mengunci_tiket(klien):
     await login(klien)
     tid = await tiket(klien, "PENGIRIMAN")
     async with database.SessionLocal() as db:
-        await db.execute(text("CREATE TABLE outgoing_records (id INTEGER PRIMARY KEY, kode VARCHAR(20), status VARCHAR(20), timbangan_transaksi_id INTEGER)"))
-        await db.execute(text("INSERT INTO outgoing_records VALUES (1,'OUT-UJI-001','batal',:tid)"), {"tid": tid})
-        await db.commit()
+        await pakai(db, tid, acuan="OUT-UJI-001", pemakai="pengiriman", status="dilepas")
         t = await db.get(TimbanganTransaksi, tid)
         akun = await db.get(TimbanganAkun, 3)
         await service.void_transaksi(db, akun=akun, trx=t, alasan="Perintah sudah batal")

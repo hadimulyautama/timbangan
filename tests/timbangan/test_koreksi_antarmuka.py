@@ -13,9 +13,6 @@ async def tiket(*,jasa=False,arah='MASUK',kode='GABAH_BASAH',cara='DUA_KALI',sel
  async with database.SessionLocal() as db:
   a=await db.scalar(select(TimbanganAkun).where(TimbanganAkun.username=='budi'))
   t=await service.simpan_timbang_pertama(db,akun=a,data=service.InputTimbang(kunci='ui-koreksi',arah=arah,jenis_kode=kode,berat_kg=5000 if arah in ('KELUAR','RETUR_KELUAR') else (120 if cara=='PARTAI' else 15000),cara_timbang=cara,pihak_nama='Pihak Sintetis' if arah=='TRANSFER' else None,supplier_id=1 if not jasa and arah not in ('TRANSFER','KELUAR') else None,pelanggan_id=1 if jasa else None,jasa=jasa,nomor_polisi='W 123 UJ',nama_sopir='Sopir Lama',muatan=[service.InputMuatan(jenis_kode=kode,jumlah_karung=100,tara_per_karung_kg=.0858,berat_acuan_kg=9990.5,nomor_acuan='UJI-NOTA')]))
-  if arah=='RETUR_MASUK':
-   from sqlalchemy import text
-   await db.execute(text('CREATE TABLE IF NOT EXISTS customer_returns (id integer primary key,timbangan_transaksi_id integer,kode text)'))
   if cara=='DUA_KALI' and selesai:
    t=await service.simpan_timbang_kedua(db,akun=a,kode=t.kode,berat_kg=15000 if arah in ('KELUAR','RETUR_KELUAR') else 5000)
   if cara=='PARTAI':await service.tambah_penimbangan(db,akun=a,kode=t.kode,berat=[160,80])

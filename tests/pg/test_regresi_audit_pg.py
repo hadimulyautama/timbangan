@@ -94,19 +94,13 @@ async def test_snapshot_dipakai_saat_penyelesaian_pg(mesin):
         assert t.status_kontrol == "NORMAL"
 
 
-@pytest.mark.parametrize("status", ["perintah", "dimuat", "selesai"])
+@pytest.mark.parametrize("status", ["dipegang", "tercatat"])
 async def test_pengiriman_tertaut_menahan_void_pg(mesin, status):
     aid, tid, _ = await awal(mesin, "PENGIRIMAN")
     async with mesin() as db:
-        from hmu_core import User
-        from hmu_identitas import peran as P
-        pelaku = User(nama="Petugas produksi sintetis", role=P.ADMIN)
-        db.add(pelaku)
-        await db.flush()
-        # Mendukung fixture mandiri maupun skema lengkap hasil migrasi PadiFlow.
-        # Nama kolom wajib eksplisit; posisi kolom skema lengkap berbeda.
-        await db.execute(text("CREATE TABLE IF NOT EXISTS outgoing_records (id INTEGER PRIMARY KEY, kode VARCHAR(20), status VARCHAR(20), timbangan_transaksi_id INTEGER, tanggal DATE, waktu TIMESTAMPTZ, input_by INTEGER)"))
-        await db.execute(text("INSERT INTO outgoing_records (id,kode,status,timbangan_transaksi_id,tanggal,waktu,input_by) VALUES (1,'OUT-AUDIT',:s,:t,CURRENT_DATE,now(),:u)"), {"s": status, "t": tid, "u": pelaku.id})
+        from app.timbangan.klaim.persistence.models import KlaimTiket
+        db.add(KlaimTiket(kunci="klaim-uji-out", transaksi_id=tid, kode_tiket="uji", pemakai="pengiriman",
+                          versi_tiket=1, status=status, acuan="OUT-AUDIT"))
         await db.commit()
         a = await db.get(TimbanganAkun, aid)
         t = await db.get(TimbanganTransaksi, tid)
