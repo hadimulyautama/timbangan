@@ -22,7 +22,7 @@ async def seed():
  async with engine.begin()as c:
   assert os.environ.get('CANONICAL_SAVE_SCHEMA')=='1'
   versions=list(await c.scalars(text('SELECT version_num FROM alembic_version_timbangan')))
-  assert versions==['0053_versi_klaim_tiket']
+  assert versions==['0054_pantau_klaim']
  async with Session()as db:
   db.add(Perusahaan(id=C,kode='FIX'+str(C),nama='Perusahaan sintetis',aktif=True));db.add(Warehouse(id=1,nama_gudang='Gudang sintetis',kode_fungsi='g1',aktif=True));await db.flush()
   db.add(LokasiPabrik(id=1,company_id=C,kode='uji',nama='Lokasi sintetis'));await db.flush();db.add(PenempatanGudang(warehouse_id=1,company_id=C,lokasi_pabrik_id=1));await db.flush()

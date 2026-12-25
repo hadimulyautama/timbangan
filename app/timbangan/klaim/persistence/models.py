@@ -18,6 +18,10 @@ DIPEGANG = "dipegang"
 TERCATAT = "tercatat"
 DILEPAS = "dilepas"
 
+#: Diajukan PadiFlow lewat API, atau disalin pemantau dari tabel PadiFlow.
+PADIFLOW = "padiflow"
+PANTAU = "pantau"
+
 
 class VersiTiket(Base):
     """Satu baris per tiket, ditulis HANYA oleh pemicu basis data (migrasi 0053).
@@ -60,6 +64,23 @@ class KlaimTiket(Base):
     #: Kode catatan di PadiFlow, mis. nomor batch. Terisi saat dipastikan tercatat.
     acuan: Mapped[str | None] = mapped_column(String(64))
     alasan_lepas: Mapped[str | None] = mapped_column(Text)
+    asal: Mapped[str] = mapped_column(String(12), nullable=False, server_default=PADIFLOW)
     dibuat: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     tercatat_pada: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     dilepas_pada: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SelisihPenjaga(Base):
+    """Putusan penjaga baru yang berbeda dari penjaga lama. Satu baris per tiket dan tindakan."""
+    __tablename__ = "timbangan_klaim_selisih"
+
+    transaksi_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    tindakan: Mapped[str] = mapped_column(String(24), primary_key=True)
+    lama: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    baru: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    sebab: Mapped[str] = mapped_column(String(40), nullable=False)
+    rincian: Mapped[str | None] = mapped_column(Text)
+    #: Mati bila pemeriksaan berikutnya tak menemukannya lagi.
+    aktif: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    pertama: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    terakhir: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

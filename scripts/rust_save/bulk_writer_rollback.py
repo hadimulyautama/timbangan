@@ -12,7 +12,7 @@ async def main():
  import app.timbangan.service as service
  assert Path(service.__file__).is_relative_to(ROOT/'tools/native107')
  async with B.engine.connect()as db:
-  versions=list(await db.scalars(text('SELECT version_num FROM alembic_version_timbangan')));assert versions==['0053_versi_klaim_tiket']
+  versions=list(await db.scalars(text('SELECT version_num FROM alembic_version_timbangan')));assert versions==['0054_pantau_klaim']
  async with httpx.AsyncClient(transport=httpx.ASGITransport(app=B.app),base_url='http://fixture',trust_env=False)as c:
   c.cookies.set(B.security.NAMA_COOKIE,B.security.buat_token_bersama(11,versi=1))
   for _ in range(2):
