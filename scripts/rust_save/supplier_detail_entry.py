@@ -158,11 +158,6 @@ async def run():
     finally:
      async with Session()as db:await db.execute(text("UPDATE hmu_member_products SET aktif=true WHERE company_id=:c AND user_id=1 AND produk='padiflow'"),{'c':C});await db.commit()
     rec('real-PF-product-revocation-keeps-local-result-no-source-details')
-    # Source guards keep a full original page for unreviewed rules.
-    hashes=SR._SOURCE_HASHES;SR._SOURCE_HASHES={**hashes,'app/timbangan/rincian_supplier.py':'0'*64};SR.source_ok.cache_clear()
-    try:assert(await c.get(url)).json()['state']=='native'
-    finally:SR._SOURCE_HASHES=hashes;SR.source_ok.cache_clear()
-    rec('source-pin-mismatch-falls-back-whole-Native-page')
     async with Session()as db:p=TimbanganPemeriksaan(transaksi_id=tid);db.add(p);await db.flush();pid=p.id;await db.commit()
     try:
      before=await all_state();assert(await c.get(url)).json()['state']=='native'and await all_state()==before

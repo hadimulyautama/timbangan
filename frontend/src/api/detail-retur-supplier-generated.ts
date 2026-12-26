@@ -134,7 +134,7 @@ export interface components {
                     alasan: string;
                     catatan: string | null;
                     id: number;
-                    penerimaan_tiket_id: number;
+                    penerimaan_tiket_id: number | null;
                     total_kg: string;
                     items: {
                         kunci_sumber: string;
