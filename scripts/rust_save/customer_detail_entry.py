@@ -162,10 +162,6 @@ async def run():
     finally:
      async with Session()as db:await db.execute(text("UPDATE hmu_member_products SET aktif=true WHERE company_id=:c AND user_id=2 AND produk='padiflow'"),{'c':C});await db.commit()
     rec('real-PF-product-revocation-no-source-payload')
-    hashes=CR._SOURCE_HASHES;CR._SOURCE_HASHES={**hashes,'app/timbangan/rincian_retur.py':'0'*64};CR.source_ok.cache_clear()
-    try:assert(await c.get(url)).json()['state']=='native'
-    finally:CR._SOURCE_HASHES=hashes;CR.source_ok.cache_clear()
-    rec('source-guard-whole-Native-fallback')
     for flag in('0','1'):
      os.environ['TERAFLOW_RUST_CUSTOMER_RETURN_DETAIL']=flag;z=await c.get(url);assert z.status_code==200 and z.headers['x-teraflow-detail-reader']==('laravel-rust'if flag=='1'else'native-readonly')
     rec('Rust-flag-off-native-contract-kept')

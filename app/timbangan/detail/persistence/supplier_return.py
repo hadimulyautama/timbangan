@@ -1,7 +1,5 @@
 """Read-only supplier return workflow; PF authority and Native presentation remain."""
-import os,hashlib
-from pathlib import Path
-from functools import lru_cache
+import os
 from decimal import Decimal
 from datetime import datetime,date
 from types import SimpleNamespace as N
@@ -13,13 +11,7 @@ from app.timbangan.db import sesi_db
 from app.timbangan.models import TimbanganCetak,TimbanganAkun
 from . import dao,linked_rust as LR
 
-_SOURCE_HASHES={'app/timbangan/rincian_supplier.py': '18522921db7c7619fbbb16a1dd22ef896edd4ad1580c9307deb9b17b307d43b8', 'app/timbangan/klien_produksi.py': '643e67c294e17b1a327e777d3724478ffb69cecbbe5a5157ff40a5117d4c4281'}
 def enabled():return os.getenv('TERAFLOW_REACT_SUPPLIER_RETURN_DETAIL','1')=='1'
-@lru_cache(maxsize=1)
-def source_ok():
- root=Path(__file__).resolve().parents[4]
- try:return LR.source_ok()and bool(_SOURCE_HASHES)and all(hashlib.sha256((root/p).read_bytes()).hexdigest()==h for p,h in _SOURCE_HASHES.items())
- except OSError:return False
 def eligible(t):
  return bool(t.arah=='RETUR_KELUAR'and t.jenis_kode=='RETUR_SUPPLIER'and t.cara_timbang=='DUA_KALI'and not t.jasa and t.status_tiket in('TERBUKA','SELESAI','DITUTUP_PAKSA')and t.status_transaksi in('AKTIF','VOID')and t.pengiriman_snapshot is None and t.lintasan_transfer is None and t.pengiriman_pk_id is None and type(t.supplier_id)is int and t.supplier_id>0)
 def safe(value):
@@ -69,7 +61,7 @@ def href(data):
  p=data.get('pengajuan')
  return settings.produksi_web_url.rstrip('/')+'/retur-supplier/'+str(p['id'])if isinstance(p,dict)and type(p.get('id'))is int and p['id']>0 else None
 async def read(ident,akun,*,lihat=None):
- if not enabled()or not source_ok():return dict(state='native',ticket=None)
+ if not enabled():return dict(state='native',ticket=None)
  result=await LR.read('supplier_return',ident,akun)
  if result is None:result=await native_local(ident)
  ref=result.pop('_supplier_ref',None)

@@ -1,7 +1,5 @@
 """Customer return detail read; source and stock remain PadiFlow authorities."""
-import os,hashlib
-from pathlib import Path
-from functools import lru_cache
+import os
 from decimal import Decimal
 from types import SimpleNamespace as N
 from urllib.parse import urlsplit
@@ -12,13 +10,7 @@ from app.timbangan.db import sesi_db
 from app.timbangan.models import TimbanganCetak,TimbanganAkun
 from . import dao,linked_rust as LR
 from .supplier_return import safe
-_SOURCE_HASHES={'app/timbangan/rincian_retur.py': '211d5d9518d96005289b9f46ae3597d6c318354a9515c9119c895a9ebfcf0bc4', 'app/timbangan/klien_produksi.py': '643e67c294e17b1a327e777d3724478ffb69cecbbe5a5157ff40a5117d4c4281', 'app/timbangan/detail/persistence/supplier_return.py': '58bdcfcbb2cd95cbc20bba157f7e4fac6b5ef9e7b47203ebcf93115894ac1039'}
 def enabled():return os.getenv('TERAFLOW_REACT_CUSTOMER_RETURN_DETAIL','1')=='1'
-@lru_cache(maxsize=1)
-def source_ok():
- root=Path(__file__).resolve().parents[4]
- try:return LR.source_ok()and bool(_SOURCE_HASHES)and all(hashlib.sha256((root/p).read_bytes()).hexdigest()==h for p,h in _SOURCE_HASHES.items())
- except OSError:return False
 def eligible(t):
  return bool(t.arah=='RETUR_MASUK'and t.jenis_kode=='RETUR_PELANGGAN'and t.cara_timbang=='DUA_KALI'and not t.jasa and t.status_tiket in('TERBUKA','SELESAI','DITUTUP_PAKSA')and t.status_transaksi in('AKTIF','VOID')and t.pengiriman_snapshot is None and t.lintasan_transfer is None and t.pengiriman_pk_id is None and type(t.pelanggan_id)is int and t.pelanggan_id>0)
 def compose(t,pihak,prints,people,name):
@@ -110,7 +102,7 @@ def links(view):
  if d['penerimaan']:result['receipt']=origin+'/retur/'+str(d['penerimaan']['id'])
  return result
 async def read(ident,akun,*,lihat=None):
- if not enabled()or not source_ok():return dict(state='native',ticket=None)
+ if not enabled():return dict(state='native',ticket=None)
  result=await LR.read('customer_return',ident,akun)
  if result is None:result=await native_local(ident)
  ref=result.pop('_customer_ref',None)

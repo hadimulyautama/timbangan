@@ -14,6 +14,10 @@ it('separates physical50 initial50 and effective20 without claiming a receipt',(
  expect(screen.getByText(/bukan bacaan timbangan baru/)).toBeVisible();expect(document.querySelector('form')).toBeNull();
  expect(screen.getByRole('link',{name:'Buka penerimaan asal di PadiFlow →'})).toHaveAttribute('href','https://example.invalid/barang-masuk/9');
 });
+it('penerimaan asal tanpa tiket timbang tidak diberi tautan kosong',()=>{
+ const t=structuredClone(ticket);t.supplier_return.source.pengajuan!.penerimaan_tiket_id=null;render(<SupplierReturnDetail ticket={t} {...props}/>);
+ expect(screen.getByText('Penerimaan asal dicatat di PadiFlow tanpa tiket timbang.')).toBeVisible();expect(screen.queryByRole('link',{name:/Buka penerimaan asal/})).toBeNull();
+});
 it.each(['dibatasi','tidak_pasti','belum_terhubung']as const)('keeps local result when source is %s',(status)=>{
  const t=structuredClone(ticket);t.supplier_return.source={status,label:status,pesan:'Sumber belum dapat dipastikan',pengajuan:null};t.supplier_return.source_href=null;
  render(<SupplierReturnDetail ticket={t}{...props}/>);expect(screen.getByRole('status')).toHaveTextContent(status);expect(within(screen.getByRole('region',{name:'Hasil timbang retur pemasok'})).getByText('50,00 kg')).toBeVisible();expect(screen.queryByRole('region',{name:'Pencatatan efektif PadiFlow'})).toBeNull();expect(screen.queryByRole('link',{name:/Buka pengajuan/})).toBeNull();

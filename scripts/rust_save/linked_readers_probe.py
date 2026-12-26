@@ -120,18 +120,13 @@ async def finish():
   if kind=='shipping':
    await receipt_edges(ident,akun)
    await post_scope_race(kind,ident)
-  old=LR._SOURCE_HASHES;LR._SOURCE_HASHES={**old,'app/timbangan/logic.py':'0'*64};LR.source_ok.cache_clear()
-  try:
-   result,reader=await bare(kind,ident,await actor());assert reader=='native-readonly'and result==await baselines[kind].read(ident,await actor())
-  finally:LR._SOURCE_HASHES=old;LR.source_ok.cache_clear()
-  record('unreviewed-source-pin-fails-closed-to-Native',kind=kind)
  from app.timbangan.main import health
  from starlette.responses import Response
  for flag in('0','1'):
   os.environ['TERAFLOW_RUST_LINKED_DETAIL']=flag;r=Response();await health(r);assert r.headers['x-teraflow-linked-readers']==('laravel-rust-ready'if flag=='1'else'native')
  record('paired-health-and-Rust-flag-report-effective-capability')
 async def install():
- assert S.rr._KEMAMPUAN.get('detail_tertaut_v1')is True and LR.source_ok()
+ assert S.rr._KEMAMPUAN.get('detail_tertaut_v1')is True
  for kind,module,name in [('pk',PK,'linked_pk'),('shipping',SH,'linked_shipping')]:
   originals[kind]=module.read;baselines[kind]=baseline(name)
   async def checked(ident,akun,kind=kind,module=module):

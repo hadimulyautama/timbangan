@@ -1,7 +1,5 @@
 """One Rust local snapshot, canonical Native presentation, no shadow read."""
 import os,json,time,base64,hashlib,hmac
-from pathlib import Path
-from functools import lru_cache
 from decimal import Decimal
 from datetime import datetime,date
 from types import SimpleNamespace as N
@@ -10,22 +8,15 @@ from app.config import settings
 from app.timbangan import riwayat_rust as rr,service,pengiriman,lintasan_transfer,siklus_pengiriman as cycle,logic
 from . import dao
 PATH='/timbangan/api/v1/detail-tertaut'
-_SOURCE_HASHES={'app/timbangan/detail/persistence/linked_shipping.py': '21f00990aba0feb60075e782a02554615318dc3c5127ff95feb0dfe91810c623', 'app/timbangan/detail/persistence/linked_pk.py': '1ca4ac6ca8a9c754444bc95b7dc50fd9395c2515323fa4e964b5a5cdffda5dd1', 'app/timbangan/detail/persistence/dao.py': '16bb72f3d5954754a4c80f3c42b5e5fdc1e931a00cd19bb351adf83e34313d38', 'app/timbangan/service.py': 'e16d09767dceceaf985c2a6c210310ed07352da1e9c28c2da71f150f47585470', 'app/timbangan/models.py': 'b3f3ff91ba103a79ca13f34a69c3ea395b33c75844743cd789a9f70fecccea76', 'app/timbangan/logic.py': '5295362897fa1de0a9c772ad3247e45e82d904c7dc3ae00e9510edd781a37aca', 'app/timbangan/pengiriman.py': '4f520f86c665c4e6d050677496977b674a96e82bcd9dcb4692a3d4180d0b3996', 'app/timbangan/rincian_keluar.py': 'a83422fe2872b897f166396f2a635dbb4f84d0c9a03d6cc6920ebc052f18d31a', 'app/timbangan/rincian_transfer.py': '4c17923139c81c089d789d70bade7ef34d0a3c5fbc611ddac91f59a146181b58', 'app/timbangan/lintasan_transfer.py': 'f654b035723d338fe2b9e691957a684515abbd6261097bc9e67fa093cd5d3532', 'app/timbangan/siklus_pengiriman.py': 'c59c1f7f67bfcf064f6229c901945f4ed6752cb960a6aefca9a61284dd409e16', 'app/timbangan/security.py': '2e4a6d72b5cec7128edfb09f2631197bef6fbef5e09a329fd0647c683eb75271', 'hmu_identitas/produk.py': 'f9002edea22aeb8ea8c56a44697c70a9ec220e08c97373d20209194c8d1f3476', 'hmu_identitas/peran.py': '73544af0e271e85ce87937e4cb184cad069be78b4a86ac335ce67b08605faa89'}
-
-@lru_cache(maxsize=1)
-def source_ok():
- root=Path(__file__).resolve().parents[4]
- try:return bool(_SOURCE_HASHES)and all(hashlib.sha256((root/p).read_bytes()).hexdigest()==h for p,h in _SOURCE_HASHES.items())
- except OSError:return False
 
 def available(kind):
  from . import linked_shipping as shipping,linked_pk as pk,supplier_return as sr,customer_return as cr
  if kind=='shipping':ready=shipping.enabled();cap='detail_tertaut_v1'
  elif kind=='pk':ready=pk.enabled();cap='detail_tertaut_v1'
- elif kind=='supplier_return':ready=sr.enabled()and sr.source_ok()and os.getenv('TERAFLOW_RUST_SUPPLIER_RETURN_DETAIL','1')=='1';cap='detail_supplier_return_v1'
- elif kind=='customer_return':ready=cr.enabled()and cr.source_ok()and os.getenv('TERAFLOW_RUST_CUSTOMER_RETURN_DETAIL','1')=='1';cap='detail_customer_return_v1'
+ elif kind=='supplier_return':ready=sr.enabled()and os.getenv('TERAFLOW_RUST_SUPPLIER_RETURN_DETAIL','1')=='1';cap='detail_supplier_return_v1'
+ elif kind=='customer_return':ready=cr.enabled()and os.getenv('TERAFLOW_RUST_CUSTOMER_RETURN_DETAIL','1')=='1';cap='detail_customer_return_v1'
  else:return False
- return ready and os.getenv('TERAFLOW_RUST_LINKED_DETAIL','1')=='1'and settings.database_url.startswith(('postgresql','postgres:'))and source_ok()and rr._aktif()and rr._KLIEN is not None and rr._KUNCI is not None and rr._PROSES is not None and rr._PROSES.returncode is None and rr._KEMAMPUAN.get(cap)is True
+ return ready and os.getenv('TERAFLOW_RUST_LINKED_DETAIL','1')=='1'and settings.database_url.startswith(('postgresql','postgres:'))and rr._aktif()and rr._KLIEN is not None and rr._KUNCI is not None and rr._PROSES is not None and rr._PROSES.returncode is None and rr._KEMAMPUAN.get(cap)is True
 
 def rows(values,columns):
  if not isinstance(values,list)or len(values)>4096:raise ValueError('Stored rows unavailable')

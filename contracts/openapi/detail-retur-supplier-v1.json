@@ -739,7 +739,10 @@
                         "minimum": 1
                       },
                       "penerimaan_tiket_id": {
-                        "type": "integer",
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
                         "minimum": 1
                       },
                       "total_kg": {
