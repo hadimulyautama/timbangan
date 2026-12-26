@@ -41,7 +41,7 @@ class TransferDetail(unittest.IsolatedAsyncioTestCase):
   d['ticket'].update(status_tiket='SELESAI',status_transaksi='VOID',total_tara_kg='10.580',berat_barang_kg='3989.420');self.assertEqual(transfer_dao.decode(d,7)['ticket']['berat_barang_kg'],'3989.420')
  async def test_default_off_and_unavailable_keep_complete_native_page(self):
   with patch.dict(os.environ,{'TERAFLOW_REACT_DETAIL_TRANSFER':'0'}):self.assertEqual((await transfer_dao.baca(7,N()))[0],{'state':'native','ticket':None})
-  with patch.dict(os.environ,{'TERAFLOW_REACT_DETAIL_TRANSFER':'1','TERAFLOW_RUST_DETAIL_TRANSFER':'1'}),patch.object(transfer_dao,'sumber_cocok',return_value=False):self.assertEqual((await transfer_dao.baca(7,N()))[1],'native')
+  with patch.dict(os.environ,{'TERAFLOW_REACT_DETAIL_TRANSFER':'1','TERAFLOW_RUST_DETAIL_TRANSFER':'1'}):self.assertEqual((await transfer_dao.baca(7,N()))[1],'native')
  async def test_actual_http_json_auth_and_native_html_stay_separate(self):
   from fastapi import FastAPI
   import httpx

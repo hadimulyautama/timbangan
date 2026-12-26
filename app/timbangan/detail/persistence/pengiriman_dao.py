@@ -1,20 +1,11 @@
 """Read RPC only; transaksi TeraFlow selesai sebelum jaringan ke pemilik data."""
 from decimal import Decimal,InvalidOperation
-from pathlib import Path
-from functools import lru_cache
-import hashlib,os
+import os
 from app.timbangan import pengiriman
 from . import dao
 
 FIELDS={'kiriman_id','kode_perintah','perangkat_kode','petugas1','petugas2','kelompok','total_acuan','tara_karung','petugas_cetak','tara_baris','_snapshot'}
 ROW_FIELDS={'outgoing_item_id','perintah_id','kode_perintah','pelanggan_id','pelanggan','jenis_kode','nama','kualitas_id','merek_produk_id','packaging_material_id','package_size_id','satuan','jumlah','jumlah_karung','berat_kg','tara_per_karung_kg'}
-
-_SOURCE_HASHES={'pengiriman.py': '9b4e90ca9d39169f02f827c141a00d1c40063d2a8817330f5df97ba0507aab40', 'rincian_keluar.py': '1f74cad71274787ed8f684239d6810bb9502a860b2dc2af44f86d4a53b75aa4d'}
-@lru_cache(maxsize=1)
-def sumber_cocok():
-    root=Path(__file__).resolve().parents[2]
-    try:return dao.sumber_cocok() and all(hashlib.sha256((root/k).read_bytes()).hexdigest()==v for k,v in _SOURCE_HASHES.items())
-    except OSError:return False
 
 def decode(raw,ident):
     if not isinstance(raw,dict) or set(raw)!={'state','ticket'} or raw['state'] not in ('missing','native','detail'):raise ValueError('Kontrak pengiriman berbeda')
@@ -71,7 +62,7 @@ async def baca(ident,actor):
     import httpx
     from app.timbangan import riwayat_rust as rr
     from hmu_identitas.ruang_data import klaim_sesi
-    if os.getenv('TERAFLOW_REACT_DETAIL_PENGIRIMAN','1')!='1' or not sumber_cocok() or not rr._aktif() or rr._KLIEN is None or rr._KUNCI is None or rr._PROSES is None or rr._PROSES.returncode is not None:return {'state':'native','ticket':None},'native'
+    if os.getenv('TERAFLOW_REACT_DETAIL_PENGIRIMAN','1')!='1' or not rr._aktif() or rr._KLIEN is None or rr._KUNCI is None or rr._PROSES is None or rr._PROSES.returncode is not None:return {'state':'native','ticket':None},'native'
     claims=klaim_sesi()
     if not claims:return {'state':'native','ticket':None},'native'
     proof={**claims,'actor':actor.id,'role':actor.role,'exp':int(time.time())+2,'path':'/timbangan/api/v1/detail-pengiriman','contract':1,'params':{'id':ident}}

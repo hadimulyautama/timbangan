@@ -1,4 +1,4 @@
-"""Source-pinned Rust aggregate; canonical report/list remain the fallback.
+"""Rust aggregate; canonical report/list remain the fallback.
 
 Each list/count is a single read-only snapshot. Summary and list are independent
 sections, as on the old READ COMMITTED report; no cross-request snapshot claim.
@@ -8,8 +8,6 @@ import asyncio,base64,hashlib,hmac,json,os,time
 from dataclasses import asdict
 from datetime import date
 from decimal import Decimal,InvalidOperation
-from functools import lru_cache
-from pathlib import Path
 import httpx
 from sqlalchemy import select,func,text
 from app.timbangan import service,logic,riwayat_rust
@@ -18,12 +16,6 @@ from app.timbangan.models import TimbanganPemeriksaan,TimbanganTransaksi
 
 COUNTS=('jumlah','tiket_terbuka','perlu_periksa','pemeriksaan_terbuka','jumlah_pemeriksaan_terbuka')
 WEIGHTS=('masuk_kg','keluar_kg','total_barang_kg','total_selisih_kg')
-SOURCE={'service.py':'b5e383a3ab1ea246b3ada1b715c1f0487c365646a2ead57e481fd23401716b18','models.py':'34bbf8b58ddc7ddf595798c666b9bf5925cc8c3a94b66ce58e0060057665713e','logic.py':'5295362897fa1de0a9c772ad3247e45e82d904c7dc3ae00e9510edd781a37aca'}
-@lru_cache(maxsize=1)
-def sumber_cocok():
-    root=Path(__file__).resolve().parents[2]
-    try:return all(hashlib.sha256((root/p).read_bytes()).hexdigest()==v for p,v in SOURCE.items())
-    except OSError:return False
 
 def angka(x):
     d=Decimal(str(x))
@@ -46,7 +38,7 @@ def codec(raw):
 
 async def rust(actor,f):
     rr=riwayat_rust
-    if (not sumber_cocok() or os.environ.get('TERAFLOW_RUST_REKAP','1')!='1'
+    if (os.environ.get('TERAFLOW_RUST_REKAP','1')!='1'
         or f.dari in (date.min,date.max) or f.sampai in (date.min,date.max)
         or not rr._aktif() or rr._KLIEN is None or rr._KUNCI is None or rr._PROSES is None or rr._PROSES.returncode is not None):return None
     from hmu_identitas.ruang_data import klaim_sesi

@@ -13,7 +13,6 @@ def test_actual_rust_dto_allowlist_decimal_identity_and_trace():
     assert [g['subtotal'] for g in p['kelompok']]==['1500','2500']
     assert '_snapshot' not in json.dumps(decoded)
     assert p['tara_baris'][0]=={'urutan':1,'total':'2.0000'}
-    assert D.sumber_cocok()
 
 @pytest.mark.parametrize('damage',['weight','owner','subtotal','total','tare','print','text','extra','void','wrong-ticket'])
 def test_corrupt_or_out_of_scope_dto_is_rejected(damage):
@@ -31,11 +30,10 @@ def test_corrupt_or_out_of_scope_dto_is_rejected(damage):
     with pytest.raises((ValueError,TypeError,KeyError)):D.decode(raw,1)
 
 @pytest.mark.asyncio
-async def test_feature_off_and_source_mismatch_return_whole_native(monkeypatch):
+async def test_feature_off_and_rust_absent_return_whole_native(monkeypatch):
     monkeypatch.setenv('TERAFLOW_REACT_DETAIL_PENGIRIMAN','0')
     assert await D.baca(1,None)==({'state':'native','ticket':None},'native')
     monkeypatch.setenv('TERAFLOW_REACT_DETAIL_PENGIRIMAN','1')
-    monkeypatch.setattr(D,'sumber_cocok',lambda:False)
     assert await D.baca(1,None)==({'state':'native','ticket':None},'native')
 
 @pytest.mark.parametrize('field,bad',[('nama',{'bad':'shape'}),('nama',123),('satuan',{'kg':1}),('kode_perintah',{'id':11}),('kualitas_id',True),('merek_produk_id','4'),('packaging_material_id',-1),('package_size_id',[])])

@@ -4,7 +4,6 @@ from decimal import Decimal
 import supplier_effective_entry as S
 from app.timbangan import siklus_pengiriman as cycle
 from app.timbangan.models import TimbanganSiklusPengiriman as Binding,TimbanganKoreksiSiklus as Receipt
-from app.timbangan.detail.persistence import dao
 async def run():
  results=[]
  def rec(name,**kw):results.append(dict(case=name,**kw));(OUT/f'linked-progress-{C}.json').write_text(json.dumps(results,indent=2))
@@ -70,7 +69,7 @@ async def run():
      async with httpx.AsyncClient(transport=httpx.ASGITransport(app=B.app),base_url='http://fixture',trust_env=False)as anon:
       invariant=await all_state();z=await anon.get('/timbangan/api/v1/detail-pengiriman-siklus?id='+str(tid));assert z.status_code in(303,401)and 'shipping_cycle'not in z.text and await all_state()==invariant
      rec('anonymous-session-no-ticket-disclosure')
-     before=await all_state();rec('GET-native-and-React-DTO-all-business-tables-invariant',tables=len(before),old_frozen_reader_guard=dao.sumber_cocok())
+     before=await all_state();rec('GET-native-and-React-DTO-all-business-tables-invariant',tables=len(before))
      os.environ['TERAFLOW_REACT_DETAIL_SIKLUS']='0'
      try:z=await c.get('/timbangan/api/v1/detail-pengiriman-siklus?id='+str(cases[0]['ticket']));assert z.json()['state']=='native'
      finally:os.environ['TERAFLOW_REACT_DETAIL_SIKLUS']='1'

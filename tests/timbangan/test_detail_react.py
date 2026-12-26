@@ -108,8 +108,7 @@ async def test_shell_early_and_native_action_escape(klien,monkeypatch,tmp_path):
         assert r.status_code==200 and 'x-teraflow-frontend' not in r.headers and 'data-tindakan-sumber' in r.text
     klien.cookies.clear();assert (await klien.get('/timbangan/transaksi/1',follow_redirects=False)).status_code==303
 
-async def test_source_gate_and_rpc_codec():
-    assert dao.sumber_cocok()
+async def test_rpc_codec():
     for j in ({},{'state':'native','ticket':{}},{'state':'detail','ticket':{}}):
         with pytest.raises(ValueError):dao.codec(j,1)
     assert dao.codec({'state':'missing','ticket':None},1)['state']=='missing'
@@ -122,13 +121,6 @@ async def test_source_gate_and_rpc_codec():
         assert kembali(value)=='/timbangan/transaksi'
     back='/timbangan/transaksi?q=Pihak+Uji&batas=50&halaman=2&posisi=1'
     assert kembali(back)==back
-
-async def test_future_domain_source_uses_whole_native_page(klien,monkeypatch):
-    await benih(0,1);await login(klien,'budi')
-    monkeypatch.setattr(dao,'sumber_cocok',lambda:False)
-    j=(await klien.get(API+'?id=1')).json()
-    assert j['state']=='native' and j['ticket'] is None and j['actions']==[]
-    r=await klien.get(j['native_href']);assert r.status_code==200 and 'data-tindakan-sumber' in r.text
 
 async def test_read_after_native_append_and_close_keeps_official_numbers(klien):
     await login(klien,'budi')

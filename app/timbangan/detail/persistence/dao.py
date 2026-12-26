@@ -4,8 +4,6 @@ import base64,hashlib,hmac,json,os,time
 from decimal import Decimal,InvalidOperation
 from datetime import datetime,date
 from zoneinfo import ZoneInfo
-from functools import lru_cache
-from pathlib import Path
 import httpx
 from sqlalchemy import select,text,func
 from app.config import settings
@@ -20,13 +18,6 @@ MUATAN=('urutan','jenis_kode','jumlah_karung','tara_per_karung_kg','berat_acuan_
 LANGKAH=('urutan','berat_kg','waktu','catatan')
 CETAK=('urutan','format','ulang','revisi','alasan','waktu')
 PEMERIKSAAN=('id','status','kategori_hasil','catatan_resolusi','ditutup_pada','dilaporkan_ke')
-_SOURCE_HASHES={'service.py': 'b5e383a3ab1ea246b3ada1b715c1f0487c365646a2ead57e481fd23401716b18', 'models.py': '34bbf8b58ddc7ddf595798c666b9bf5925cc8c3a94b66ce58e0060057665713e', 'logic.py': '5295362897fa1de0a9c772ad3247e45e82d904c7dc3ae00e9510edd781a37aca', 'setelan.py': '700bad1b6356692dfef97f7b8e3a33e62c21fbaff3f89f98dbd44a99ec65008d'}  # Frozen after implementation; mismatch selects canonical fallback.
-
-@lru_cache(maxsize=1)
-def sumber_cocok():
-    root=Path(__file__).resolve().parents[2]
-    try:return bool(_SOURCE_HASHES) and all(hashlib.sha256((root/k).read_bytes()).hexdigest()==v for k,v in _SOURCE_HASHES.items())
-    except OSError:return False
 
 def stamp(v):
     if v is None:return None
@@ -116,7 +107,7 @@ async def rust(ident,actor,version=1):
     rr=riwayat_rust
     if version==3 and os.getenv('TERAFLOW_RUST_DETAIL_PEMERIKSAAN','1')!='1':return None
     if (version>=2 and os.getenv('TERAFLOW_RUST_DETAIL_TRUK','1')!='1'):return None
-    if os.getenv('TERAFLOW_RUST_DETAIL','1')!='1' or not sumber_cocok() or not rr._aktif() or rr._KLIEN is None or rr._KUNCI is None or rr._PROSES is None or rr._PROSES.returncode is not None:return None
+    if os.getenv('TERAFLOW_RUST_DETAIL','1')!='1' or not rr._aktif() or rr._KLIEN is None or rr._KUNCI is None or rr._PROSES is None or rr._PROSES.returncode is not None:return None
     from hmu_identitas.ruang_data import klaim_sesi
     claims=klaim_sesi()
     if not claims:return None

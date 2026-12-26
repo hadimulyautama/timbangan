@@ -1,19 +1,11 @@
 """Bounded read-only Rust projection. Unsupported history keeps the whole Native page."""
 import os,json,time,base64,hashlib,hmac
-from pathlib import Path
-from functools import lru_cache
 from decimal import Decimal,InvalidOperation
 import httpx
 from app.timbangan import riwayat_rust as rr,lintasan_transfer
 from . import dao
 PATH='/timbangan/api/v1/detail-transfer'
 _FIELDS={'lintasan_data','pihak_nama','perangkat_kode','petugas1','petugas2','petugas_cetak'}
-_SOURCE_HASHES={'rincian_transfer.py': '4c17923139c81c089d789d70bade7ef34d0a3c5fbc611ddac91f59a146181b58', 'lintasan_transfer.py': 'f654b035723d338fe2b9e691957a684515abbd6261097bc9e67fa093cd5d3532'}
-@lru_cache(maxsize=1)
-def sumber_cocok():
-    root=Path(__file__).resolve().parents[2]
-    try:return dao.sumber_cocok() and all(hashlib.sha256((root/k).read_bytes()).hexdigest()==v for k,v in _SOURCE_HASHES.items())
-    except OSError:return False
 
 def decode(raw,ident):
     if not isinstance(raw,dict) or set(raw)!={'state','ticket'}:raise ValueError('Kontrak transfer berbeda')
@@ -45,7 +37,7 @@ def decode(raw,ident):
 
 async def baca(ident,actor):
     fallback=({'state':'native','ticket':None},'native')
-    if os.getenv('TERAFLOW_REACT_DETAIL_TRANSFER','0')!='1' or os.getenv('TERAFLOW_RUST_DETAIL_TRANSFER','0')!='1' or not sumber_cocok() or not rr._aktif() or rr._KLIEN is None or rr._KUNCI is None or rr._PROSES is None or rr._PROSES.returncode is not None:return fallback
+    if os.getenv('TERAFLOW_REACT_DETAIL_TRANSFER','0')!='1' or os.getenv('TERAFLOW_RUST_DETAIL_TRANSFER','0')!='1' or not rr._aktif() or rr._KLIEN is None or rr._KUNCI is None or rr._PROSES is None or rr._PROSES.returncode is not None:return fallback
     from hmu_identitas.ruang_data import klaim_sesi
     claims=klaim_sesi()
     if not claims or type(actor.token_version)is not int or actor.token_version<=0:return fallback

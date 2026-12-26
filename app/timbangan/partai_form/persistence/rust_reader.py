@@ -4,7 +4,6 @@ from datetime import datetime
 from decimal import Decimal
 import httpx
 from app.timbangan import riwayat_rust as reader
-from app.timbangan.detail.persistence.dao import sumber_cocok
 PATH='/timbangan/api/v1/partai-form/pendukung'
 TICKET={'id','kode','jenis_kode','status_tiket','aturan_snapshot','pihak','total','jumlah_karung','langkah'}
 def codec(raw,ident):
@@ -27,7 +26,7 @@ def codec(raw,ident):
     return raw
 
 async def baca(db,akun,ident):
-    if(os.getenv('TERAFLOW_RUST_PARTAI_FORM','0')!='1' or not sumber_cocok() or not reader._aktif()
+    if(os.getenv('TERAFLOW_RUST_PARTAI_FORM','0')!='1' or not reader._aktif()
        or reader._KLIEN is None or reader._KUNCI is None or reader._PROSES is None or reader._PROSES.returncode is not None
        or db.get_bind().dialect.name!='postgresql' or db.in_transaction() or db.new or db.dirty or db.deleted):return None
     bind=db.get_bind();isolation=bind.get_execution_options().get('isolation_level') or getattr(bind.dialect,'default_isolation_level',None)

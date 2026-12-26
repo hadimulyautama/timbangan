@@ -16,7 +16,7 @@ async def test_menu_tidak_terlihat_setelah_ditutup(klien,alamat_ui,width,jenis):
     tid=await buat(jenis);await tautkan('wahid',P.SUPERADMIN);await login(klien,'wahid')
     async with async_playwright() as pw:
         b,ctx,page=await browser_uji(pw,klien,alamat_ui,width,'light');errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-        await buka(page,alamat_ui+f'/timbangan/transaksi/{tid}')
+        await buka(page,alamat_ui+f'/timbangan/transaksi/{tid}?mode=native')
         group=page.locator('[data-tindakan-dropdown]');trigger=group.locator('[data-tindakan-trigger]');menu=group.locator('[data-tindakan-menu]')
         assert await group.evaluate("e=>e.tagName==='DIV'")
         for cara in ['tombol','luar','escape']:
