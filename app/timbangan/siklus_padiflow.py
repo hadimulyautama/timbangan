@@ -3,7 +3,6 @@
 Native local retry/preview and peer frame hash are separate versions.
 Only this adapter knows the peer wire shape. No stock writes here.
 """
-from sqlalchemy import select
 from app import database
 from app.timbangan import service,klien_produksi
 

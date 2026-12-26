@@ -20,7 +20,7 @@ sedang melayani manajemen**, dan sebaliknya.
 | Database | `DATABASE_URL` milik TeraFlow sendiri, **berbeda** dari PadiFlow | Bertukar data hanya lewat API; master dari PadiFlow tiba sebagai salinan |
 
 Migrasi dilewati lewat variabel **`LAYANAN=timbangan`**, yang dibaca
-`docker/entrypoint.sh`. Bukan skrip terpisah: Railway mengganti `CMD` tetapi
+`deploy/entrypoint.sh`. Bukan skrip terpisah: Railway mengganti `CMD` tetapi
 **tidak** mengganti `ENTRYPOINT`, jadi berkas itulah yang selalu berjalan
 lebih dulu di service mana pun. Tanpa variabel tersebut, service ini akan ikut
 menjalankan `alembic upgrade head`.

@@ -99,8 +99,3 @@ def now_local() -> datetime:
 # kata demi kata, kini diimpor. Isinya tak berubah.
 from hmu_core import Base, TimestampMixin  # noqa: E402,F401
 
-
-async def get_session() -> AsyncSession:
-    """Dependency FastAPI: satu sesi per permintaan."""
-    async with SessionLocal() as session:
-        yield session

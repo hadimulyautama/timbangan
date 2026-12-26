@@ -6,9 +6,7 @@ dan tidak ada layar tambahan yang tidak dipakai setiap hari.
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta
 from dataclasses import fields
-from zoneinfo import ZoneInfo
 
 import math
 from uuid import uuid4
@@ -19,11 +17,10 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import settings
 from app.timbangan import logic, service, kiriman, klien_produksi, sopir
 from app.timbangan.barang_masuk.write.native_plain import first as native_plain_first, second as native_plain_second, bebas_first as native_bebas_first, bebas_second as native_bebas_second, jasa_first as native_jasa_first, transfer_first as native_transfer_first, mandiri_second as native_mandiri_second, return_incoming_first as native_return_incoming_first, return_outgoing_first as native_return_outgoing_first, return_second as native_return_second
 from app.timbangan import format as fmt
-from app.timbangan.db import get_db, hari_ini, sekarang
+from app.timbangan.db import get_db, sekarang
 from app.timbangan.models import (
     CARA_DUA_KALI,
     CARA_PARTAI,
@@ -91,7 +88,6 @@ async def aliran_penanda(jeda: float = 2.0):
     import asyncio
     import json
 
-    from app import database
 
     terakhir = None
     hidup = 0.0

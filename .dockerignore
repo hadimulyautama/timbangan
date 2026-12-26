@@ -4,7 +4,7 @@
 **/__pycache__
 **/*.pyc
 output
-rust-reader/target
+backend/target
 tests
 scripts/rust_riwayat
 

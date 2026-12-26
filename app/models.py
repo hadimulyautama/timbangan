@@ -95,4 +95,3 @@ class PkPurchaseBatch(Base, TimestampMixin):
     kode_batch: Mapped[str | None] = mapped_column(String(40))
 
 # Metadata bersama untuk monitoring dan pemulihan; tidak mengubah model transaksi.
-from hmu_identitas.monitoring import SumberMonitoring, KejadianPemakaian, PembukaanMasuk, RencanaBantuan, PemulihanAkun

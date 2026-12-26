@@ -2,7 +2,7 @@ import asyncio,os,json
 import common_master as C
 from dataclasses import asdict
 from jsonschema import Draft202012Validator
-SPEC=json.loads((C.SOURCE/"rust-reader/openapi.json").read_text())
+SPEC=json.loads((C.SOURCE/"contracts/openapi/riwayat-internal-v1.json").read_text())
 CONTRACT=Draft202012Validator({"$ref":"#/components/schemas/MasterPenimbangan","components":SPEC["components"]})
 original_decode=C.module._decode
 def decode_checked(data):

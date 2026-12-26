@@ -7,7 +7,6 @@ import hashlib,re
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from app.timbangan import service,logic,pdf,epos
-from app.timbangan.config import tsettings
 from app.timbangan.models import TimbanganTransaksi,TimbanganCetak,TimbanganAkun,TimbanganPekerjaanCetak as Job
 
 AKTIF=('siap','dikirim','pdf_siap')

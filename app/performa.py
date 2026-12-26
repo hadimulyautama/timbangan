@@ -60,28 +60,6 @@ def baca_sekali(fungsi):
     return baca
 
 
-def baca_sesi(fungsi):
-    """Daftar ORM hanya dibagi dalam sesi yang sama, bukan lintas sesi."""
-    tanda = inspect.signature(fungsi)
-
-    @wraps(fungsi)
-    async def baca(db, *args, **kwargs):
-        aktif = _konteks.get()
-        if (aktif is None or not aktif["boleh_memo"]
-                or db.new or db.dirty or db.deleted):
-            return await fungsi(db, *args, **kwargs)
-        nilai = tanda.bind(db, *args, **kwargs)
-        nilai.apply_defaults()
-        kunci = (fungsi, db, tuple((k, v) for k, v in nilai.arguments.items() if k != "db"))
-        memo = aktif["memo"]
-        if kunci not in memo:
-            memo[kunci] = await fungsi(db, *args, **kwargs)
-        hasil = memo[kunci]
-        return list(hasil) if isinstance(hasil, list) else hasil
-
-    return baca
-
-
 class NilaiSingkat:
     """Gabungkan pembacaan bersamaan; kegagalan dan pembatalan tidak disimpan."""
 

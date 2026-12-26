@@ -1,6 +1,6 @@
 import os,logging
 from sqlalchemy.exc import SQLAlchemyError
-from app.timbangan import service,logic
+from app.timbangan import service
 from app.timbangan.antrean.presentation.controllers import DIST,respons
 from app.timbangan.antrean.business.services import SesiBerubah
 from ..business import use_cases

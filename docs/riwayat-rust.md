@@ -13,10 +13,10 @@ HTML, navigasi serta seluruh tindakan timbang/koreksi/batal tetap native.
 URL operator tetap `/timbangan/transaksi`. Sesudah autentikasi native, satu
 permintaan bertanda tangan menuju router Laravel Rust di loopback mengambil
 seluruh data halaman langsung dari PostgreSQL. Tidak ada RPC per query atau
-intersepsi SQL generik. Kontrak internal v1 ada di `openapi.json`.
+intersepsi SQL generik. Kontrak internal v1 ada di `../contracts/openapi/riwayat-internal-v1.json`.
 
 Pengecualian tulis terbatas kini tersedia untuk Simpan timbang kedua Barang
-Masuk reguler. Lihat [kontrak penulis](../docs/timbang-kedua-write-rust.md):
+Masuk reguler. Lihat [kontrak penulis](timbang-kedua-write-rust.md):
 rumus/sesi/antrean tetap kanonis, satu transaksi Rust mengesahkan tiket dan
 receipt. Tidak ada fallback writer setelah hasil POST ambigu. Batas READ ONLY
 di bawah berlaku pada pembaca; pool tetap sama dan hanya unit tulis tersebut

@@ -1,9 +1,8 @@
 """One direct-PG Rust read per form; no per-query RPC or persistent projection."""
 import os,json,time,base64,hashlib,hmac
-from uuid import uuid4
-from datetime import timedelta,date
+from datetime import timedelta
 import httpx
-from app.timbangan import riwayat_rust as reader,service,sopir,logic,master_baca
+from app.timbangan import riwayat_rust as reader, service, logic
 from app.timbangan.db import sekarang
 PATH='/timbangan/api/v1/jasa-timbang/pendukung'
 

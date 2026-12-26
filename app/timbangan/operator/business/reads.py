@@ -2,7 +2,7 @@
 from datetime import datetime
 from sqlalchemy.exc import SQLAlchemyError
 from app.config import settings
-from app.timbangan import format as fmt,logic,versi
+from app.timbangan import format as fmt, versi
 from app.timbangan.security import butuh_akun
 from app.timbangan.antrean.presentation.endpoints import actor
 from app.timbangan.antrean.presentation.controllers import scope
@@ -56,7 +56,7 @@ async def baca_riwayat(request,akun,db):
         'pencarian_lama':dict(dari=old['dari'].isoformat(),sampai=old['sampai'].isoformat(),dari_tampil=fmt.tgl(old['dari'],True),sampai_tampil=fmt.tgl(old['sampai'],True)) if old else None},reader
 
 async def baca_truk(request,akun,halaman,batas,q,kegiatan):
-    from app.timbangan.antrean.business.services import Filter,lengkapi_nama,FilterTidakSah
+    from app.timbangan.antrean.business.services import lengkapi_nama, FilterTidakSah
     from app.timbangan.antrean.persistence.repositories import Truk
     try:
         page=max(1,int(halaman or 1));size=int(batas or 20)
