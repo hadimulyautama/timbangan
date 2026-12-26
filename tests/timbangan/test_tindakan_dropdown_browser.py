@@ -35,8 +35,8 @@ async def test_dropdown_semua_detail_dan_form_asli(klien,alamat_ui,jenis,width):
     async with async_playwright() as pw:
         b,ctx,page=await browser_uji(pw,klien,alamat_ui,width,'dark' if width==390 else 'light');errors=[];posts=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
-        await buka(page,alamat_ui+f'/timbangan/transaksi/{tid}?kembali=/timbangan/transaksi%3Fhal=2');lokasi=page.url
-        source=await klien.get(f'/timbangan/transaksi/{tid}');assert source.status_code==200
+        await buka(page,alamat_ui+f'/timbangan/transaksi/{tid}?mode=native&kembali=/timbangan/transaksi%3Fhal=2');lokasi=page.url
+        source=await klien.get(f'/timbangan/transaksi/{tid}?mode=native');assert source.status_code==200
         dropdown=page.locator('[data-tindakan-dropdown]');await dropdown.wait_for(state='visible')
         guide=page.locator('[data-rd-guide]')
         if await guide.count():assert await guide.evaluate('e=>e.nextElementSibling.matches("[data-tindakan-dropdown]")')
@@ -82,7 +82,7 @@ async def test_hak_akses_dan_pembatalan_asli(klien,alamat_ui,role):
     tid=await dasar();await tautkan('miftah',role);await login(klien,'miftah')
     async with async_playwright() as pw:
         b,ctx,page=await browser_uji(pw,klien,alamat_ui)
-        await buka(page,alamat_ui+f'/timbangan/transaksi/{tid}');dropdown=page.locator('[data-tindakan-dropdown]');await dropdown.wait_for(state='visible')
+        await buka(page,alamat_ui+f'/timbangan/transaksi/{tid}?mode=native');dropdown=page.locator('[data-tindakan-dropdown]');await dropdown.wait_for(state='visible')
         await dropdown.locator('[data-tindakan-trigger]').click();menu=page.locator('[data-tindakan-menu]')
         assert await menu.get_by_role('button',name='Hapus permanen',exact=True).count()==0
         if await menu.get_by_role('button',name='Batalkan transaksi',exact=True).count():
@@ -98,7 +98,7 @@ async def test_hapus_tetap_memerlukan_kode_dan_berhasil_setelah_konfirmasi(klien
     async with database.SessionLocal() as db:kode=(await db.get(TimbanganTransaksi,tid)).kode
     async with async_playwright() as pw:
         b,ctx,page=await browser_uji(pw,klien,alamat_ui)
-        await buka(page,alamat_ui+f'/timbangan/transaksi/{tid}')
+        await buka(page,alamat_ui+f'/timbangan/transaksi/{tid}?mode=native')
         await page.locator('[data-tindakan-trigger]').click()
         await page.locator('[data-tindakan-menu]').get_by_role('button',name='Hapus permanen',exact=True).click()
         form=page.locator('.tf-actions-dialog form[action$="/hapus"]')
@@ -116,7 +116,7 @@ async def test_tindakan_fallback_tanpa_js(klien,alamat_ui):
     async with async_playwright() as pw:
         b=await pw.chromium.launch();ctx=await b.new_context(viewport={'width':320,'height':900},java_script_enabled=False)
         await ctx.add_cookies([{'name':k,'value':v,'url':alamat_ui} for k,v in klien.cookies.items()]);page=await ctx.new_page()
-        await page.goto(alamat_ui+f'/timbangan/transaksi/{tid}')
+        await page.goto(alamat_ui+f'/timbangan/transaksi/{tid}?mode=native')
         assert not await page.locator('[data-tindakan-dropdown]').is_visible()
         await page.locator('[data-rd-actions-fallback]>summary').click()
         assert await page.locator('[data-tindakan-sumber]').get_by_role('link',name='Koreksi',exact=True).is_visible()

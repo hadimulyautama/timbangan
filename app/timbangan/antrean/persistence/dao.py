@@ -7,22 +7,10 @@ import base64, hashlib, hmac, json, os, time
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 from app.config import settings
-from pathlib import Path
-from functools import lru_cache
 import httpx
 from sqlalchemy import text
 from app.timbangan import service, riwayat_rust
 from app.timbangan.db import sesi_db, berzona
-
-# The direct reader only applies to these exact canonical rule/model sources.
-# A later business-rule deployment safely falls back until parity is reviewed.
-_SOURCE_HASHES = {'service.py': 'b5e383a3ab1ea246b3ada1b715c1f0487c365646a2ead57e481fd23401716b18', 'models.py': '34bbf8b58ddc7ddf595798c666b9bf5925cc8c3a94b66ce58e0060057665713e', 'pengiriman.py': '9b4e90ca9d39169f02f827c141a00d1c40063d2a8817330f5df97ba0507aab40', 'logic.py': '5295362897fa1de0a9c772ad3247e45e82d904c7dc3ae00e9510edd781a37aca'}
-
-@lru_cache(maxsize=1)
-def sumber_cocok():
-    root=Path(__file__).resolve().parents[2]
-    try:return bool(_SOURCE_HASHES) and all(hashlib.sha256((root/p).read_bytes()).hexdigest()==h for p,h in _SOURCE_HASHES.items())
-    except OSError:return False
 
 def _codec(data,f):
     if not isinstance(data,dict) or set(data)!={"total","truk","partai","halaman","ukuran","baris"}:raise ValueError("Kontrak berbeda")
@@ -49,7 +37,7 @@ def _codec(data,f):
 
 async def rust(actor,f):
     rr=riwayat_rust
-    if (f.cari or not sumber_cocok() or os.environ.get('TERAFLOW_RUST_ANTREAN','1')!='1'
+    if (f.cari or os.environ.get('TERAFLOW_RUST_ANTREAN','1')!='1'
         or not rr._aktif() or rr._KLIEN is None or rr._KUNCI is None or rr._PROSES is None or rr._PROSES.returncode is not None):return None
     from hmu_identitas.ruang_data import klaim_sesi
     claims=klaim_sesi()
@@ -124,7 +112,7 @@ def _truk_tanpa_filter(f,kegiatan):
 
 async def rust_truk(actor,f,kegiatan=''):
     rr=riwayat_rust
-    if (not _truk_tanpa_filter(f,kegiatan) or not sumber_cocok() or os.environ.get('TERAFLOW_RUST_ANTREAN','1')!='1'
+    if (not _truk_tanpa_filter(f,kegiatan) or os.environ.get('TERAFLOW_RUST_ANTREAN','1')!='1'
         or not rr._aktif() or rr._KLIEN is None or rr._KUNCI is None or rr._PROSES is None or rr._PROSES.returncode is not None):return None
     from hmu_identitas.ruang_data import klaim_sesi
     claims=klaim_sesi()

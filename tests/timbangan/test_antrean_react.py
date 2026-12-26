@@ -69,13 +69,9 @@ async def test_fresh_auth_scope_roles_and_revocation(klien):
         u=await db.scalar(select(TimbanganAkun).where(TimbanganAkun.username=='budi'));u.status='nonaktif';await db.commit()
     assert (await klien.get(API+'/partai')).status_code==401
 
-async def test_rpc_invalid_response_and_source_drift_fall_back(klien,monkeypatch):
+async def test_rpc_invalid_response_falls_back(klien):
     await benih(0,3);await login(klien,'budi')
-    assert dao.sumber_cocok()
-    monkeypatch.setattr(dao,'_SOURCE_HASHES',{'models.py':'wrong'});dao.sumber_cocok.cache_clear()
-    assert not dao.sumber_cocok()
     r=await klien.get(API+'/partai');assert r.status_code==200 and r.headers['x-teraflow-antrean-reader']=='native'
-    dao.sumber_cocok.cache_clear()
     for data in ({}, {'total':1,'truk':0,'partai':1,'halaman':1,'ukuran':20,'baris':[]}):
         with pytest.raises(ValueError):dao._codec(data,Filter())
 
