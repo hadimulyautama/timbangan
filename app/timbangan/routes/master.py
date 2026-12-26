@@ -6,23 +6,21 @@ keputusan yang harus lewat revisi SOP, bukan lewat kotak isian di ponsel.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, Form, Request, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Supplier
 from app.timbangan import format as fmt
 from app.timbangan import klien_produksi, service, setelan, kemasan_tara
 from app.timbangan import versi as _versi
 from app.timbangan.config import tsettings
-from app.timbangan.db import get_db, hari_ini
+from app.timbangan.db import get_db
 from app.timbangan.models import (
     TimbanganAkun,
     TimbanganJenis,
 )
-from app.timbangan.routes.pos import _angka
 from app.timbangan.security import (
     AksesDitolak,
     NAMA_COOKIE,

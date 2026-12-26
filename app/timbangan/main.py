@@ -6,7 +6,7 @@ dan sebaliknya. Sejak 31 Agustus 2026 pemisahan itu bukan lagi soal service
 saja melainkan repo: keduanya tidak lagi saling memicu rilis.
 
 Migrasi TIDAK dijalankan dari sini melainkan oleh entrypoint image
-(`docker/entrypoint.sh` → `scripts/siapkan_skema.py`), sebelum server menyala.
+(`deploy/entrypoint.sh` → `scripts/siapkan_skema.py`), sebelum server menyala.
 Dulu migrasi memang dilewati sama sekali karena riwayatnya milik service lain;
 sekarang repo ini memiliki rangkaiannya sendiri dengan tabel versi terpisah.
 

@@ -1,5 +1,4 @@
 import os
-from urllib.parse import urlencode
 from app.timbangan import service,format as fmt
 from app.timbangan.web import PREFIX,ringkas_aturan
 

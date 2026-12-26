@@ -1,12 +1,11 @@
 from __future__ import annotations
-import hashlib, hmac, json, os, html
+import os, html
 from pathlib import Path
 import logging
 from sqlalchemy.exc import SQLAlchemyError
 from fastapi import Request
 from starlette.responses import HTMLResponse, JSONResponse
 from app.config import settings
-from app.timbangan.security import NAMA_COOKIE, _kunci
 from app.timbangan.business.services.legacy_session import scope
 from app.timbangan.antrean.business import use_cases
 from app.timbangan.antrean.business.services import Filter, FilterTidakSah, SesiBerubah

@@ -44,33 +44,11 @@ from app.timbangan.config import tsettings
 from app.timbangan.db import berzona, sekarang
 from app.timbangan.tautan_produksi import pastikan_bebas_tautan, pastikan_retur_supplier, produk_tertaut, retur_supplier_curah
 from app.timbangan.models import (
-    CARA_DUA_KALI,
-    CARA_PARTAI,
-    CARA_SEKALI,
-    PEMERIKSAAN_DIBUKA,
-    PEMERIKSAAN_SELESAI,
-    ROLE_ADMIN,
-    ROLE_SUPERADMIN,
-    ROLES,
-    TIKET_DITUTUP_PAKSA,
-    TIKET_SELESAI,
-    TIKET_TERBUKA,
-    TRX_AKTIF,
-    TRX_VOID,
-    TimbanganAkun,
-    TimbanganPenimbangan,
-    TimbanganAudit,
-    TimbanganCetak,
-    TimbanganFoto,
-    TimbanganJenis,
-    TimbanganNomor,
-    TimbanganKendaraan,
-    TimbanganMuatan,
-    TimbanganPemeriksaan,
-    TimbanganSkorSupplier,
-    TimbanganSupplierProfil,
-    TimbanganTaraStandar,
-    TimbanganTransaksi,
+    CARA_DUA_KALI, CARA_PARTAI, CARA_SEKALI, PEMERIKSAAN_DIBUKA, PEMERIKSAAN_SELESAI,
+    ROLE_ADMIN, ROLE_SUPERADMIN, ROLES, TIKET_DITUTUP_PAKSA, TIKET_SELESAI, TIKET_TERBUKA,
+    TRX_AKTIF, TRX_VOID, TimbanganAkun, TimbanganPenimbangan, TimbanganAudit, TimbanganCetak,
+    TimbanganJenis, TimbanganNomor, TimbanganKendaraan, TimbanganMuatan, TimbanganPemeriksaan,
+    TimbanganSupplierProfil, TimbanganTaraStandar, TimbanganTransaksi,
 )
 
 
@@ -575,21 +553,6 @@ async def kendaraan_dari_nopol(
     return kendaraan
 
 
-async def profil_supplier(
-    db: AsyncSession, supplier_id: int, *, buat: bool = True
-) -> TimbanganSupplierProfil | None:
-    profil = (await db.execute(
-        select(TimbanganSupplierProfil).where(
-            TimbanganSupplierProfil.supplier_id == supplier_id
-        )
-    )).scalars().first()
-    if profil is None and buat:
-        profil = TimbanganSupplierProfil(supplier_id=supplier_id)
-        db.add(profil)
-        await db.flush()
-    return profil
-
-
 #: Lawan transaksi menurut arah: model, kolomnya di transaksi, nama kolomnya.
 #:
 #: **Barang masuk hanya supplier, pengiriman hanya pelanggan.** Menawarkan
@@ -809,13 +772,6 @@ async def kendaraan_pilihan(db: AsyncSession) -> list[KendaraanDikenal]:
     return hasil
 
 
-async def supplier_pilihan(
-    db: AsyncSession, *, hari: int = 120
-) -> tuple[list[Supplier], list[Supplier]]:
-    """Khusus arah masuk. Dipertahankan karena dipakai layar tara standar."""
-    return await pihak_pilihan(db, logic.MASUK, hari=hari)
-
-
 async def daftar_supplier(
     db: AsyncSession, *, hanya_aktif: bool = True
 ) -> list[Supplier]:
@@ -889,22 +845,6 @@ async def simpan_tara_standar(
         "Pencatatan sampling dihentikan. Transaksi baru memakai tara umum "
         "dari aturan komoditas atau master kemasan. Data historis tetap tersimpan."
     )
-
-
-async def tara_jatuh_tempo(db: AsyncSession, *, dalam_hari: int = 14) -> list:
-    """Sampling tara yang akan atau sudah kedaluwarsa — bahan radar."""
-    batas = sekarang().date() + timedelta(days=dalam_hari)
-    q = (
-        select(TimbanganTaraStandar, Supplier.nama_supplier)
-        .outerjoin(Supplier, Supplier.id == TimbanganTaraStandar.supplier_id)
-        .where(
-            TimbanganTaraStandar.status == "BERLAKU",
-            TimbanganTaraStandar.berlaku_sampai.is_not(None),
-            TimbanganTaraStandar.berlaku_sampai <= batas,
-        )
-        .order_by(TimbanganTaraStandar.berlaku_sampai)
-    )
-    return list((await db.execute(q)).all())
 
 
 # ═══════════════════════════ Aturan kunci & koreksi ═══════════════════════
@@ -3389,18 +3329,6 @@ async def tutup_paksa(
     return trx
 
 
-async def kunci_transaksi(
-    db: AsyncSession, *, akun: TimbanganAkun, trx: TimbanganTransaksi
-) -> TimbanganTransaksi:
-    trx.terkunci = True
-    trx.dikunci_pada = sekarang()
-    await catat_audit(
-        db, akun=akun, aksi="KUNCI", entitas="transaksi", entitas_id=trx.kode,
-    )
-    await db.commit()
-    return trx
-
-
 # ═══════════════════════════ Akun ═══════════════════════════
 
 async def hapus_transaksi(
@@ -3667,18 +3595,6 @@ async def _jaga_wewenang_super(
         raise LayananError(
             "Hanya Super Admin yang bisa mengangkat Super Admin baru."
         )
-
-
-async def jaga_pemberian_peran(
-    db: AsyncSession, *, admin: TimbanganAkun, role: str
-) -> None:
-    """Dipakai saat MEMBUAT akun. Pagarnya sama dengan saat mengubah peran —
-    kalau tidak, Admin cukup membuat akun Super Admin baru dan masuk dengannya.
-    """
-    if role == ROLE_SUPERADMIN and not admin.is_super and await _super_aktif_ada(db):
-        raise LayananError("Hanya Super Admin yang bisa mengangkat Super Admin baru.")
-    if role not in ROLES:
-        raise LayananError(f"Peran '{role}' tidak dikenal.")
 
 
 async def ubah_akun(
@@ -4250,33 +4166,6 @@ async def catat_cetak(
     return baris
 
 
-async def simpan_foto(
-    db: AsyncSession,
-    *,
-    akun: TimbanganAkun,
-    trx: TimbanganTransaksi,
-    nama_file: str,
-    mime: str,
-    konten: bytes,
-    jenis: str = "LAIN",
-) -> TimbanganFoto:
-    maks_mb = (await setelan.semua(db))["maks_foto_mb"]
-    if len(konten) > maks_mb * 1024 * 1024:
-        raise LayananError(f"Foto terlalu besar (maksimal {maks_mb:g} MB).")
-    foto = TimbanganFoto(
-        transaksi_id=trx.id, jenis=jenis, nama_file=nama_file[:255],
-        mime=mime or "image/jpeg", ukuran_byte=len(konten), konten=konten,
-        diunggah_oleh_id=akun.id,
-    )
-    db.add(foto)
-    await catat_audit(
-        db, akun=akun, aksi="UNGGAH_FOTO", entitas="transaksi", entitas_id=trx.kode,
-        ringkasan=f"{jenis}: {nama_file}",
-    )
-    await db.commit()
-    return foto
-
-
 # ═══════════════════════════ Query & filter ═══════════════════════════
 
 @dataclass
@@ -4539,26 +4428,6 @@ async def id_menganggur_pada_halaman(db: AsyncSession, baris: list[BarisTransaks
             and berzona(b.trx.timbang1_waktu_sistem) < batas}
 
 
-async def tiket_menganggur(db: AsyncSession) -> list[BarisTransaksi]:
-    """Tiket terbuka yang sudah kelewat lama — kandidat ditutup paksa."""
-    jam = (await setelan.semua(db))["jam_tiket_menganggur"]
-    batas = sekarang() - timedelta(hours=jam)
-    q = (
-        select(TimbanganTransaksi,
-               func.coalesce(Supplier.nama_supplier, Pelanggan.nama_pelanggan))
-        .outerjoin(Supplier, Supplier.id == TimbanganTransaksi.supplier_id)
-        .outerjoin(Pelanggan, Pelanggan.id == TimbanganTransaksi.pelanggan_id)
-        .where(
-            TimbanganTransaksi.status_tiket == TIKET_TERBUKA,
-            TimbanganTransaksi.status_transaksi == TRX_AKTIF,
-            TimbanganTransaksi.timbang1_waktu_sistem < batas,
-        )
-        .order_by(TimbanganTransaksi.timbang1_waktu_sistem)
-    )
-    from app.timbangan.pengiriman import ringkasan_hidup
-    return await ringkasan_hidup(db, [BarisTransaksi(trx=t, supplier_nama=n) for t, n in (await db.execute(q)).all()])
-
-
 async def ambil_transaksi(
     db: AsyncSession, transaksi_id: int
 ) -> BarisTransaksi | None:
@@ -4573,11 +4442,6 @@ async def ambil_transaksi(
         return None
     from app.timbangan.pengiriman import ringkasan_hidup
     return (await ringkasan_hidup(db, [BarisTransaksi(trx=baris[0], supplier_nama=baris[1])]))[0]
-
-
-def ke_ringkas(baris: list[BarisTransaksi]) -> list[logic.TransaksiRingkas]:
-    """Bentuk yang dipakai deteksi pola & skor — tanpa objek DB."""
-    return [r for b in baris if (r := _transaksi_ringkas(b.trx, b.supplier_nama)) is not None]
 
 
 def _transaksi_ringkas(t, supplier_nama) -> logic.TransaksiRingkas | None:
@@ -4795,41 +4659,3 @@ async def monitoring_supplier(
     hasil.sort(key=lambda b: (b.skor.skor_total if b.skor else 100))
     return hasil
 
-
-async def simpan_skor(db: AsyncSession, baris: list[BarisMonitoring]) -> int:
-    """Simpan cache skor 'TERKINI' — dihitung ulang, bukan ditumpuk."""
-    disimpan = 0
-    for b in baris:
-        if b.skor is None:
-            continue
-        lama = (await db.execute(
-            select(TimbanganSkorSupplier).where(
-                TimbanganSkorSupplier.supplier_id == b.supplier_id,
-                TimbanganSkorSupplier.periode == "TERKINI",
-            )
-        )).scalars().first()
-        data = dict(
-            skor_total=b.skor.skor_total,
-            kategori=b.skor.kategori,
-            jumlah_transaksi=b.jumlah_transaksi,
-            komponen_json=json.dumps(b.skor.komponen, ensure_ascii=False),
-            pola_json=json.dumps(
-                [
-                    {"kode": p.kode, "judul": p.judul,
-                     "keterangan": p.keterangan, "tingkat": p.tingkat}
-                    for p in b.pola
-                ],
-                ensure_ascii=False,
-            ),
-            dihitung_pada=sekarang(),
-        )
-        if lama is None:
-            db.add(TimbanganSkorSupplier(
-                supplier_id=b.supplier_id, periode="TERKINI", **data
-            ))
-        else:
-            for kolom, nilai in data.items():
-                setattr(lama, kolom, nilai)
-        disimpan += 1
-    await db.commit()
-    return disimpan

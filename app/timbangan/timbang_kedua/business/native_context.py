@@ -1,6 +1,6 @@
 from uuid import uuid4
 from datetime import timedelta
-from app.timbangan import service,logic,pengiriman,klien_produksi
+from app.timbangan import service, logic, pengiriman
 from app.timbangan.db import sekarang
 from app.timbangan.web import PREFIX
 from app.timbangan.tautan_produksi import retur_supplier_curah

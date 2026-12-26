@@ -26,7 +26,7 @@ from app.timbangan.security import (
     tujuan_aman,
 )
 from app.timbangan.salinan import services as salinan
-from app.timbangan.web import BASE_DIR, PREFIX, redirect, render
+from app.timbangan.web import BASE_DIR, PREFIX, render
 from hmu_identitas import masuk as identitas
 
 router = APIRouter(prefix=PREFIX)

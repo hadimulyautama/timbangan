@@ -1,5 +1,7 @@
 # Frontend dan backend TeraFlow
 
+Susunan folder: [standar-struktur.md](standar-struktur.md).
+
 Frontend berada di frontend/ dan dibangun mandiri dengan React + TypeScript. Satu shell, tema, navigasi dan bundle digunakan lintas halaman. Komunikasi aplikasi memakai REST/JSON berversi dengan OpenAPI 3.1 dan tipe TypeScript yang dihasilkan dari kontrak.
 
 Frontend hanya memiliki tampilan, interaksi, format tampilan, pilihan yang sudah diotorisasi server, pembatalan permintaan lama dan status jaringan. Frontend tidak menghitung hasil timbang resmi, netto, tara, selisih, ambang kontrol atau nomor transaksi; tidak memutus hak akses, kelayakan master atau keberhasilan penyimpanan. Pemeriksaan input domain berasal dari backend dan tidak menggantikan validasi ulang saat Simpan.

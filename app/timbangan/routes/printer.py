@@ -23,7 +23,6 @@ from fastapi.responses import Response
 from app.timbangan import epos
 from app.timbangan.db import get_db
 from hmu_dokumen.perusahaan import baca
-from app.timbangan.config import tsettings
 from app.timbangan.models import TimbanganAkun
 from app.timbangan.security import butuh_akun
 from app.timbangan.web import PREFIX, render

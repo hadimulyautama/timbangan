@@ -8,7 +8,6 @@ from functools import wraps
 from inspect import signature
 from types import SimpleNamespace
 from uuid import UUID
-from urllib.parse import urlencode
 import httpx
 from fastapi.responses import JSONResponse
 from sqlalchemy import text,Numeric,select
@@ -86,7 +85,9 @@ async def attempt(kw):
  except ValueError:return answer({'tersimpan':False,'pesan':'Waktu kiriman tidak sah.'},422)
  fp=hashlib.sha256(json.dumps([sorted(form.multi_items(),key=lambda p:p[0]),cap],ensure_ascii=False).encode()).hexdigest()
  await db.connection(execution_options={'isolation_level':'REPEATABLE READ'});await db.execute(text("SET LOCAL TIME ZONE 'UTC'"))
- from app.timbangan.models import TimbanganKiriman,TimbanganTransaksi,TimbanganJenis,TimbanganMuatan,TimbanganSopir,TimbanganSopirAlias,TimbanganKendaraan
+ from app.timbangan.models import (
+     TimbanganKiriman, TimbanganTransaksi, TimbanganJenis, TimbanganMuatan, TimbanganKendaraan,
+ )
  receipt=await db.get(TimbanganKiriman,key)
  if receipt is not None:
   if receipt.akun_id!=actor.id:return answer({'tersimpan':False,'pesan':'Kunci ini milik akun lain.'},403)

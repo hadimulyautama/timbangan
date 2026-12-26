@@ -1,14 +1,7 @@
 use laravel::config::database::{ConnectionConfig, Database};
 use laravel::db::sqlx::postgres::PgConnectOptions;
 use std::str::FromStr;
-#[path = "../../../rust-reader/src/acuan.rs"]
-pub(crate) mod acuan;
-#[path = "../../../rust-reader/src/master.rs"]
-pub(crate) mod master;
-#[path = "../../../rust-reader/src/master_penimbangan.rs"]
-pub(crate) mod master_penimbangan;
-#[path = "../../../rust-reader/src/riwayat.rs"]
-pub(crate) mod riwayat;
+use crate::persistence::pembaca::{acuan, master_penimbangan, riwayat};
 use laravel::foundation::ApplicationBuilder;
 use laravel::prelude::*;
 pub fn configure() -> ApplicationBuilder {

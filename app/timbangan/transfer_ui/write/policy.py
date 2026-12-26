@@ -1,5 +1,5 @@
 """Only the existing manual G1-to-G2 route; linked PK and free-text legacy remain Native."""
-import json,math
+import math
 from app.timbangan import logic
 
 def rule_supported(rule):

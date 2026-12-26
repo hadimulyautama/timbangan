@@ -1,7 +1,6 @@
 """Rute transaksi: daftar, rincian, koreksi, pembatalan, cetak, pemeriksaan."""
 from __future__ import annotations
 
-from datetime import date, timedelta
 from urllib.parse import urlencode, urlsplit
 
 from fastapi import APIRouter, Depends, Form, Request
@@ -11,11 +10,9 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.timbangan import epos, logic, pdf, service, sopir, koreksi as borang_koreksi
-from app.timbangan.config import tsettings
-from app.timbangan.db import get_db, hari_ini
-from app.timbangan.models import TimbanganAkun, TimbanganCetak, TimbanganPemeriksaan, TimbanganTransaksi
+from app.timbangan.db import get_db
+from app.timbangan.models import TimbanganAkun, TimbanganCetak, TimbanganTransaksi
 from app.config import settings
-from app.timbangan.routes.pos import _angka
 from app.timbangan.security import (
     butuh_admin,
     butuh_akun,
@@ -246,7 +243,6 @@ async def form_koreksi(
     except DBAPIError:
         batas_tautan = "Tautan PadiFlow belum dapat dipastikan. Server tetap memeriksa pembatasannya saat menyimpan."
     from app.timbangan import siklus_pengiriman as cycle
-    from app.timbangan.models import TimbanganKoreksiSiklus
     cycle_binding=await cycle.binding(db,b.trx.id)
     current=await cycle.state(db,b.trx) if cycle_binding else None
     pending=[current] if current and current.status=='pending' else []
@@ -515,21 +511,6 @@ async def pilih_cetak(
             kembali=f"{PREFIX}/transaksi/{transaksi_id}" + ("?"+urlencode({'kembali':_kembali_riwayat(request)}) if _kembali_riwayat(request) else ""))
     except service.LayananError as e:
         return redirect("/transaksi" if akun.is_admin else "/", err=str(e))
-
-
-async def _riwayat_cetak(db: AsyncSession, transaksi_id: int):
-    return list((await db.execute(
-        select(TimbanganCetak)
-        .where(TimbanganCetak.transaksi_id == transaksi_id)
-        .order_by(TimbanganCetak.urutan)
-    )).scalars())
-
-
-async def _bahan_cetak(db: AsyncSession, transaksi_id: int, akun):
-    """Data yang sama untuk kedua ukuran — hanya tata letaknya berbeda."""
-    b = await _ambil(db, transaksi_id, akun)
-    aturan = await service.aturan_untuk(db, b.trx.jenis_kode)
-    return b, aturan
 
 
 async def _isi_bukti(db, transaksi_id, akun):

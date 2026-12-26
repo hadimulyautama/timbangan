@@ -89,10 +89,9 @@ Backend baru dibangun dari `backend/Cargo.toml`, dengan composition root
 repository/DAO pada direktori lapisan masing-masing. Controller tidak
 mengimpor implementasi repository; bootstrap memasangkannya ke use case.
 
-Modul pembaca #35 tetap disimpan satu kali di `rust-reader/src` dan dirujuk
-oleh composition root backend; tidak ada salinan aturan lama, proses baru,
-atau pool kedua. Image membangun satu binary melalui manifest backend;
-manifest legacy dipertahankan untuk kompatibilitas sumber lama. Ini migrasi
+Modul pembaca #35 kini di `backend/src/persistence/pembaca` (dulu `rust-reader/src`);
+tidak ada salinan aturan lama, proses baru, atau pool kedua. Image membangun
+satu binary melalui manifest backend. Ini migrasi
 Antrean saja, bukan pernyataan seluruh TeraFlow sudah berpindah struktur.
 
 Navigasi halaman dilakukan tanpa transition tertunda: setelah URL berubah,

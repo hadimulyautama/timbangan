@@ -1,7 +1,7 @@
 import asyncio,os,json,time,base64,hmac,hashlib
 import common as C
 from jsonschema import Draft202012Validator
-SPEC=json.loads((C.SOURCE/"rust-reader/openapi.json").read_text())
+SPEC=json.loads((C.SOURCE/"contracts/openapi/riwayat-internal-v1.json").read_text())
 CONTRACT=Draft202012Validator(SPEC["components"]["schemas"]["Acuan"])
 from sqlalchemy import text
 async def main():

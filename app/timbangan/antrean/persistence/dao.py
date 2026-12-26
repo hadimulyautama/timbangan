@@ -13,7 +13,6 @@ import httpx
 from sqlalchemy import text
 from app.timbangan import service, riwayat_rust
 from app.timbangan.db import sesi_db, berzona
-from app.timbangan.antrean.business.services import Filter
 
 # The direct reader only applies to these exact canonical rule/model sources.
 # A later business-rule deployment safely falls back until parity is reviewed.

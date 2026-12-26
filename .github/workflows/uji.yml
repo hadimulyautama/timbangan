@@ -1,7 +1,5 @@
 name: uji
 on:
-  push:
-    branches: ["codex/teraflow-history-controls-release-20261211", "codex/teraflow-canonical-shell-20261212"]
   workflow_dispatch:
     inputs:
       cakupan:

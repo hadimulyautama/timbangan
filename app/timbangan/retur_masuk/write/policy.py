@@ -1,5 +1,5 @@
 """Only the canonical unlinked customer-return local unit."""
-import json,math
+import math
 from app.timbangan import logic,service
 KIND='RETUR_PELANGGAN'
 def rule_supported(rule):
