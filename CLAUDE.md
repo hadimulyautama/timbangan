@@ -145,7 +145,7 @@ Sebuah kunci akun layanan Google pernah BOCOR ke transkrip lewat
 - **JANGAN** memakai `--kv`, dalam bentuk apa pun.
 - **JANGAN** memakai `railway config pull --include-variables`.
 - Melihat NAMA variabel dengan aman: `railway variable list --service
-  timbangan --json`, disalurkan ke pengurai JSON yang mencetak kuncinya saja.
+  teraflow --json`, disalurkan ke pengurai JSON yang mencetak kuncinya saja.
 
 ## Cetak
 

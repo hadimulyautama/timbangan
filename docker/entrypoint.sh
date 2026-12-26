@@ -2,8 +2,8 @@
 # Selaraskan skema lebih dulu, baru serahkan ke perintah utama.
 #
 # Repo ini memiliki rangkaian migrasinya sendiri dengan tabel versi terpisah
-# (`alembic_version_timbangan`), karena databasenya dipakai bersama sistem
-# penggilingan yang punya rangkaiannya sendiri. Rinciannya di
+# (`alembic_version_timbangan`). Basis datanya sendiri sejak 26 Desember 2026;
+# lihat docs/basis-data-sendiri.md. Rincian penyelarasannya di
 # scripts/siapkan_skema.py dan migrations/env.py.
 #
 # Gagal setelah lima percobaan berarti BERHENTI, bukan menyala apa adanya.
@@ -11,14 +11,6 @@
 # timbangan dan menyimpannya salah — jauh lebih buruk daripada service yang
 # mati terang-terangan dan terlihat di Railway.
 set -e
-
-# Basis data sendiri. Rinciannya di scripts/pindah_basis.py; gagal berarti
-# berhenti, dan Railway mempertahankan server sebelumnya.
-python -m scripts.pindah_basis
-if [ -n "${TERAFLOW_DATABASE_URL:-}" ] && [ "${TERAFLOW_KEMBALI:-}" != "ya" ]; then
-  export DATABASE_URL="$TERAFLOW_DATABASE_URL"
-  echo "[entrypoint] memakai basis data TeraFlow sendiri."
-fi
 
 siap=""
 for i in 1 2 3 4 5; do

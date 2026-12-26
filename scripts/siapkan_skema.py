@@ -38,12 +38,25 @@ TABEL_PENANDA = "timbangan_transaksi"
 REVISI_WARISAN = "0026_timbangan_hapus_pengawas"
 
 
+class BasisDitinggalkan(Exception):
+    """`DATABASE_URL` menunjuk basis data yang sudah ditinggalkan TeraFlow."""
+
+
 async def periksa() -> str:
     async with dapatkan_engine().connect() as conn:
         async def ada(nama: str) -> bool:
             return bool((await conn.execute(
                 text("SELECT to_regclass(:n)"), {"n": nama}
             )).scalar())
+
+        # Tanda ini ditinggalkan saat TeraFlow pindah ke basis datanya sendiri
+        # (26 Desember 2026). Tabel tiket di sana kini salinan milik PadiFlow:
+        # menyala di atasnya berarti menimbang pada data yang tertinggal.
+        if await ada("timbangan_sambungan"):
+            tujuan = (await conn.execute(text(
+                "SELECT nilai FROM timbangan_sambungan WHERE nama = 'pindah_basis'"))).scalar()
+            if tujuan:
+                raise BasisDitinggalkan(tujuan)
 
         if await ada(TABEL_VERSI):
             terisi = (await conn.execute(
@@ -60,7 +73,12 @@ def jalankan(perintah: list[str]) -> int:
 
 
 def main() -> None:
-    langkah = asyncio.run(periksa())
+    try:
+        langkah = asyncio.run(periksa())
+    except BasisDitinggalkan as e:
+        print(f"[skema] BERHENTI: ini basis data PadiFlow; TeraFlow sudah pindah ke {e}. "
+              "Setel DATABASE_URL ke Postgres-TeraFlow.", flush=True)
+        sys.exit(1)
     if langkah == "stamp":
         print(
             "[skema] Tabel timbangan sudah ada tetapi riwayat migrasinya belum "

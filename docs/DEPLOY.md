@@ -1,6 +1,6 @@
 # Deploy modul Timbangan ke Railway
 
-**Service kedua, database yang sama.**
+**Service kedua, database sendiri** (sejak 26 Desember 2026, lihat [basis-data-sendiri.md](basis-data-sendiri.md)).
 Versi 1.0 · 30 Agustus 2026
 
 Modul Timbangan berjalan sebagai service Railway tersendiri di atas repo dan
@@ -17,7 +17,7 @@ sedang melayani manajemen**, dan sebaliknya.
 | Migrasi | **Hanya service `app`** yang menjalankan `alembic upgrade head` | Dua service yang bermigrasi bersamaan akan berebut skema |
 | Urutan deploy | Saat skema berubah: **`app` dulu**, baru `timbangan` | Tabel harus ada sebelum dipakai |
 | Replica | Service `timbangan` **boleh lebih dari satu** | Tidak memegang token bot Telegram, jadi tidak ada bentrok long-polling |
-| Database | `DATABASE_URL` **sama persis** dengan service `app` | Satu sumber kebenaran; tidak ada master tandingan |
+| Database | `DATABASE_URL` milik TeraFlow sendiri, **berbeda** dari PadiFlow | Bertukar data hanya lewat API; master dari PadiFlow tiba sebagai salinan |
 
 Migrasi dilewati lewat variabel **`LAYANAN=timbangan`**, yang dibaca
 `docker/entrypoint.sh`. Bukan skrip terpisah: Railway mengganti `CMD` tetapi
@@ -68,7 +68,7 @@ Wajib:
 
 | Variabel | Nilai | Catatan |
 |---|---|---|
-| `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` | Referensi, bukan salinan — ikut berubah sendiri bila database dipindah |
+| `DATABASE_URL` | `${{Postgres-TeraFlow.DATABASE_URL}}` | Referensi ke Postgres TeraFlow, bukan Postgres PadiFlow |
 | `TIMBANGAN_SECRET_KEY` | string acak panjang | **Wajib.** Tanpa ini, semua sesi login hangus setiap kali server restart |
 | `TIMBANGAN_ADMIN_PASSWORD` | sandi admin awal | Hanya dipakai sekali, saat tabel akun masih kosong |
 | `LAYANAN` | `timbangan` | **Wajib.** Tanpa ini service ikut menjalankan migrasi Alembic |
