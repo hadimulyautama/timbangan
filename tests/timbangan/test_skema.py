@@ -57,6 +57,7 @@ MIGRASI = (
     AKAR / "migrations" / "versions" / "0054_pantau_klaim.py",
     AKAR / "migrations" / "versions" / "0055_pemakaian_padiflow.py",
     AKAR / "migrations" / "versions" / "0056_salinan.py",
+    AKAR / "migrations" / "versions" / "0057_penulis_audit.py",
 )
 
 # Daftar di atas DITULIS TANGAN, dan karena itu ia basi tiap kali ada migrasi

@@ -56,14 +56,16 @@ async def lifespan(app: FastAPI):
     tugas=asyncio.create_task(pekerja())
     from app.timbangan.salinan.services import pekerja as tarik_salinan
     tugas_salinan=asyncio.create_task(tarik_salinan())
-    from app.timbangan import riwayat_rust
+    from app.timbangan import hitung_rust, riwayat_rust
+    latar=[tugas,tugas_salinan]
     try:
         await riwayat_rust.mulai()
+        latar.append(asyncio.create_task(hitung_rust.pekerja()))
         yield
     finally:
         await riwayat_rust.tutup()
         await pengumpul.tutup()
-        for t in (tugas,tugas_salinan):
+        for t in latar:
             t.cancel()
             with suppress(asyncio.CancelledError):await t
 
@@ -102,6 +104,10 @@ async def health(response: Response = None) -> dict:
         from app.timbangan.salinan.services import ringkasan_kesehatan
         try:response.headers['X-TeraFlow-Salinan']=await ringkasan_kesehatan()
         except Exception:response.headers['X-TeraFlow-Salinan']='tak-terbaca'
+        from app.timbangan import hitung_rust
+        response.headers['X-TeraFlow-Hitung']=hitung_rust.ringkasan_cocok()
+        try:response.headers['X-TeraFlow-Penulis']=await hitung_rust.ringkasan_jalur()
+        except Exception:response.headers['X-TeraFlow-Penulis']='tak-terbaca'
         from app.timbangan.audit_ui.presentation import siap as audit_ui_ready
         response.headers["X-TeraFlow-Audit-UI"]="react-ready" if audit_ui_ready() else "native"
         from app.timbangan.pengaturan.presentation.controllers import siap_operasional

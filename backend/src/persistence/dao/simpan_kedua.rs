@@ -106,12 +106,12 @@ pub(crate) async fn unit(p:&Value,claims:&Value,operation:crate::business::model
   sqlx::query("DELETE FROM timbangan_muatan WHERE transaksi_id=$1").bind(id).execute(&mut *tx).await?;
   sqlx::query("INSERT INTO timbangan_muatan(transaksi_id,urutan,jenis_kode,nomor_acuan,jumlah_karung,tara_per_karung_kg,berat_acuan_kg,tara_standar_id,catatan,kualitas_id,merek_produk_id,packaging_material_id,package_size_id) SELECT $1,x.urutan,x.jenis_kode,x.nomor_acuan,x.jumlah_karung,x.tara_per_karung_kg,x.berat_acuan_kg,x.tara_standar_id,x.catatan,x.kualitas_id,x.merek_produk_id,x.packaging_material_id,x.package_size_id FROM jsonb_populate_recordset(NULL::timbangan_muatan,$2::text::jsonb) x").bind(id).bind(p["cargo"].to_string()).execute(&mut *tx).await?;
  }
- sqlx::query("INSERT INTO timbangan_audit(akun_id,akun_nama,aksi,entitas,entitas_id,ringkasan,nilai_sesudah,perangkat_kode,ip) SELECT x.akun_id,x.akun_nama,x.aksi,x.entitas,x.entitas_id,x.ringkasan,x.nilai_sesudah,x.perangkat_kode,x.ip FROM jsonb_populate_record(NULL::timbangan_audit,$1::text::jsonb) x").bind(p["audit"].to_string()).execute(&mut *tx).await?;
+ sqlx::query("INSERT INTO timbangan_audit(akun_id,akun_nama,aksi,entitas,entitas_id,ringkasan,nilai_sesudah,perangkat_kode,ip,penulis) SELECT x.akun_id,x.akun_nama,x.aksi,x.entitas,x.entitas_id,x.ringkasan,x.nilai_sesudah,x.perangkat_kode,x.ip,'rust' FROM jsonb_populate_record(NULL::timbangan_audit,$1::text::jsonb) x").bind(p["audit"].to_string()).execute(&mut *tx).await?;
  if p["inspection"]==true{
   let existing:Option<i32>=sqlx::query_scalar("SELECT id FROM timbangan_pemeriksaan WHERE transaksi_id=$1 AND status='DIBUKA' LIMIT 1").bind(id).fetch_optional(&mut *tx).await?;
   if existing.is_none(){
    let check:i32=sqlx::query_scalar("INSERT INTO timbangan_pemeriksaan(transaksi_id,dibuka_oleh_id,status,created_at,updated_at) VALUES($1,$2,'DIBUKA',now(),now()) RETURNING id").bind(id).bind(actor).fetch_one(&mut *tx).await?;
-   sqlx::query("INSERT INTO timbangan_audit(akun_id,akun_nama,aksi,entitas,entitas_id,ringkasan) VALUES($1,$2,'PEMERIKSAAN_DIBUKA','pemeriksaan',$3,$4)").bind(actor).bind(p["audit"]["akun_nama"].as_str()).bind(check.to_string()).bind(format!("{}: {}",ticket["kode"].as_str().unwrap_or(""),p["updates"]["status_kontrol"].as_str().unwrap_or(""))).execute(&mut *tx).await?;
+   sqlx::query("INSERT INTO timbangan_audit(akun_id,akun_nama,aksi,entitas,entitas_id,ringkasan,penulis) VALUES($1,$2,'PEMERIKSAAN_DIBUKA','pemeriksaan',$3,$4,'rust')").bind(actor).bind(p["audit"]["akun_nama"].as_str()).bind(check.to_string()).bind(format!("{}: {}",ticket["kode"].as_str().unwrap_or(""),p["updates"]["status_kontrol"].as_str().unwrap_or(""))).execute(&mut *tx).await?;
   }
  }
  sqlx::query(include_str!("simpan_kedua_process.sql")).bind(id.to_string()).bind(p["process"].to_string()).execute(&mut *tx).await?;

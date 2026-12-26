@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.timbangan import logic, service, kiriman, klien_produksi, sopir
+from app.timbangan import hitung_rust, logic, service, kiriman, klien_produksi, sopir
 from app.timbangan.barang_masuk.write.native_plain import first as native_plain_first, second as native_plain_second, bebas_first as native_bebas_first, bebas_second as native_bebas_second, jasa_first as native_jasa_first, transfer_first as native_transfer_first, mandiri_second as native_mandiri_second, return_incoming_first as native_return_incoming_first, return_outgoing_first as native_return_outgoing_first, return_second as native_return_second
 from app.timbangan import format as fmt
 from app.timbangan.db import get_db, sekarang
@@ -1050,7 +1050,7 @@ async def pratinjau_timbang_kedua(
                 berat_acuan_kg=berat_acuan_kg, nomor_acuan=nomor_acuan))
         service.periksa_jumlah_karung(muatan, wajib=wajib_karung)
         bermuatan, kosong = service._bermuatan_dan_kosong(t.arah, float(t.timbang1_kg), kedua)
-        hasil = logic.hitung(
+        hasil, penghitung = await hitung_rust.hitung(
             aturan=aturan, berat_bermuatan_kg=bermuatan,
             berat_kosong_kg=kosong, muatan=muatan,
             tara_lain_kg=float(t.tara_lain_kg or 0),
@@ -1060,7 +1060,7 @@ async def pratinjau_timbang_kedua(
         return await jawab({"tersedia": False, "pesan": str(e)}, 422)
     except klien_produksi.ProduksiTakTersedia as e:
         return await jawab({"tersedia": False, "pesan": f"Muatan dari Produksi belum bisa dibaca: {e}"}, 422)
-    return await jawab({"tersedia": True, "nilai": {
+    jawaban = await jawab({"tersedia": True, "nilai": {
         "Netto timbangan": fmt.kg(hasil.netto_timbangan_kg),
         "Potongan tara": fmt.kg(hasil.total_tara_kg),
         "Berat barang": fmt.kg(hasil.berat_barang_kg),
@@ -1068,6 +1068,8 @@ async def pratinjau_timbang_kedua(
             "Selisih dari dokumen": ("+" if hasil.selisih_kg > 0 else "") + fmt.kg(hasil.selisih_kg)}
            if hasil.berat_acuan_kg > 0 else {}),
     }, "pembanding": hasil.berat_acuan_kg > 0, "cycle_proof":cycle_proof})
+    jawaban.headers["X-TeraFlow-Hitung"] = penghitung
+    return jawaban
 
 
 from app.timbangan.timbang_kedua.write.writer import entry as regular_second_writer

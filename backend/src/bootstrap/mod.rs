@@ -33,6 +33,7 @@ pub fn configure() -> ApplicationBuilder {
                 route.get("/v1/detail-transfer", detail_transfer);
                 route.get("/v1/detail-tertaut", detail_linked);
                 route.get("/v1/timbang-kedua", timbang_kedua);
+                route.post("/v1/hitung", crate::presentation::controllers::hitung::hitung_banyak);
                 route.post("/v1/timbang-kedua/simpan", crate::presentation::controllers::simpan_kedua::save);
                 route.post("/v1/jasa-timbang/simpan-sekali", crate::presentation::controllers::simpan_sekali::save);
                 route.post("/v1/partai/tambah-sementara", crate::presentation::controllers::partai_append::save);

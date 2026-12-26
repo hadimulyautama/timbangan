@@ -848,6 +848,8 @@ class TimbanganAudit(Base):
     nilai_sesudah: Mapped[str | None] = mapped_column(Text)
     perangkat_kode: Mapped[str | None] = mapped_column(String(8))
     ip: Mapped[str | None] = mapped_column(String(45))
+    # "rust" atau "python"; kosong pada baris sebelum peralihan T2 dicatat.
+    penulis: Mapped[str | None] = mapped_column(String(8), default="python")
 
 
 class TimbanganNomor(Base):

@@ -50,7 +50,7 @@ pub(crate) async fn unit(p:&Value,claims:&Value)->Result<(StatusCode,Value),sqlx
  sqlx::query("INSERT INTO timbangan_penimbangan(transaksi_id,urutan,berat_kg,waktu,petugas_id,catatan,kunci_baris) SELECT $1,x.urutan,x.berat_kg,x.waktu,x.petugas_id,x.catatan,x.kunci_baris FROM jsonb_populate_recordset(NULL::timbangan_penimbangan,$2::text::jsonb) x").bind(id).bind(p["extra_steps"].to_string()).execute(&mut *tx).await?;
  }
  sqlx::query("UPDATE timbangan_transaksi SET timbang1_kg=$2::text::numeric,updated_at=now() WHERE id=$1").bind(id).bind(p["total"].as_str().ok_or_else(||err("total"))?).execute(&mut *tx).await?;
- sqlx::query("INSERT INTO timbangan_audit(akun_id,akun_nama,aksi,entitas,entitas_id,ringkasan,nilai_sesudah,perangkat_kode,ip) SELECT x.akun_id,x.akun_nama,x.aksi,x.entitas,x.entitas_id,x.ringkasan,x.nilai_sesudah,x.perangkat_kode,x.ip FROM jsonb_populate_record(NULL::timbangan_audit,$1::text::jsonb) x").bind(p["audit"].to_string()).execute(&mut *tx).await?;
+ sqlx::query("INSERT INTO timbangan_audit(akun_id,akun_nama,aksi,entitas,entitas_id,ringkasan,nilai_sesudah,perangkat_kode,ip,penulis) SELECT x.akun_id,x.akun_nama,x.aksi,x.entitas,x.entitas_id,x.ringkasan,x.nilai_sesudah,x.perangkat_kode,x.ip,'rust' FROM jsonb_populate_record(NULL::timbangan_audit,$1::text::jsonb) x").bind(p["audit"].to_string()).execute(&mut *tx).await?;
  sqlx::query(include_str!("simpan_kedua_process.sql")).bind(id.to_string()).bind(p["process"].to_string()).execute(&mut *tx).await?;
  let answer=p["answer"].clone();sqlx::query("UPDATE timbangan_kiriman SET jawaban=$2 WHERE kunci=$1").bind(key).bind(answer.to_string()).execute(&mut *tx).await?;
  tx.commit().await?;Ok((StatusCode::OK,answer))
