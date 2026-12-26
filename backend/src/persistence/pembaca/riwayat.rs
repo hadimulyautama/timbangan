@@ -54,7 +54,7 @@ pub fn siapkan() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 pub async fn readiness() -> Response {
-    let capabilities = ["detail_customer_return_v1","detail_supplier_return_v1","detail_tertaut_v1","second_regular_save_v1","second_regular_draft_v1","second_jasa_draft_v1","second_jasa_save_v1","second_bebas_draft_v1","second_bebas_save_v1","first_bebas_once_save_v1","first_bebas_once_identity_v1","partai_append_save_v1","partai_finish_save_v1","partai_add_finish_save_v1","partai_create_save_v1","partai_create_plain_v1","partai_append_plain_v1","partai_finish_plain_v1","partai_add_finish_plain_v1","partai_create_regular_v2","partai_create_multi_v1","partai_create_finish_v1","partai_create_external_v1","partai_existing_batch_v1","first_regular_incoming_v1","first_regular_plain_v1","first_regular_plain_external_v1","second_regular_plain_external_draft_v1","second_regular_plain_draft_v1","first_regular_external_v1","first_external_queued_identity_v1","first_bebas_plain_once_v1","first_bebas_plain_two_v1","second_bebas_plain_v1","first_jasa_plain_v1","first_transfer_plain_v1","second_jasa_plain_v1","second_transfer_plain_v1","first_return_incoming_plain_v1","first_return_outgoing_plain_v1","second_return_incoming_plain_v1","second_return_outgoing_plain_v1","first_return_outgoing_v1","second_return_outgoing_draft_v1","second_return_outgoing_save_v1","first_return_incoming_v1","second_return_incoming_draft_v1","second_return_incoming_save_v1","first_transfer_manual_v1","first_transfer_identity_v1","first_incoming_jasa_v1","first_bebas_two_save_v1","first_driver_identity_v1","first_new_vehicle_v1","second_transfer_manual_draft_v1","second_transfer_manual_save_v1"]
+    let capabilities = ["hitung_v1","detail_customer_return_v1","detail_supplier_return_v1","detail_tertaut_v1","second_regular_save_v1","second_regular_draft_v1","second_jasa_draft_v1","second_jasa_save_v1","second_bebas_draft_v1","second_bebas_save_v1","first_bebas_once_save_v1","first_bebas_once_identity_v1","partai_append_save_v1","partai_finish_save_v1","partai_add_finish_save_v1","partai_create_save_v1","partai_create_plain_v1","partai_append_plain_v1","partai_finish_plain_v1","partai_add_finish_plain_v1","partai_create_regular_v2","partai_create_multi_v1","partai_create_finish_v1","partai_create_external_v1","partai_existing_batch_v1","first_regular_incoming_v1","first_regular_plain_v1","first_regular_plain_external_v1","second_regular_plain_external_draft_v1","second_regular_plain_draft_v1","first_regular_external_v1","first_external_queued_identity_v1","first_bebas_plain_once_v1","first_bebas_plain_two_v1","second_bebas_plain_v1","first_jasa_plain_v1","first_transfer_plain_v1","second_jasa_plain_v1","second_transfer_plain_v1","first_return_incoming_plain_v1","first_return_outgoing_plain_v1","second_return_incoming_plain_v1","second_return_outgoing_plain_v1","first_return_outgoing_v1","second_return_outgoing_draft_v1","second_return_outgoing_save_v1","first_return_incoming_v1","second_return_incoming_draft_v1","second_return_incoming_save_v1","first_transfer_manual_v1","first_transfer_identity_v1","first_incoming_jasa_v1","first_bebas_two_save_v1","first_driver_identity_v1","first_new_vehicle_v1","second_transfer_manual_draft_v1","second_transfer_manual_save_v1"]
         .into_iter().map(|name| (name.to_owned(), serde_json::Value::Bool(true)))
         .collect::<serde_json::Map<String, serde_json::Value>>();
     (StatusCode::OK, Json(serde_json::json!({"instance": &KONFIG.get().expect("Startup wajib").instance,
@@ -141,6 +141,14 @@ async fn baca(request: Request) -> Result<HalamanRiwayat, StatusCode> {
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
 }
 
+/// Isi ini benar ditandatangani proses induknya.
+pub(crate) fn tanda_cocok(tanda: &str, isi: &str) -> bool {
+    let Some(cfg) = KONFIG.get() else { return false };
+    let Ok(mut mac) = Hmac::<Sha256>::new_from_slice(&cfg.kunci) else { return false };
+    mac.update(isi.as_bytes());
+    URL_SAFE_NO_PAD.decode(tanda).is_ok_and(|t| mac.verify_slice(&t).is_ok())
+}
+
 pub(crate) fn bukti<T: serde::de::DeserializeOwned>(
     request: &Request,
     path: &str,
@@ -155,14 +163,9 @@ pub(crate) fn bukti<T: serde::de::DeserializeOwned>(
     if encoded.len() > 16384 || sig.len() > 128 {
         return Err(StatusCode::FORBIDDEN);
     }
-    let mut mac = Hmac::<Sha256>::new_from_slice(&cfg.kunci).map_err(|_| StatusCode::FORBIDDEN)?;
-    mac.update(encoded.as_bytes());
-    mac.verify_slice(
-        &URL_SAFE_NO_PAD
-            .decode(sig)
-            .map_err(|_| StatusCode::FORBIDDEN)?,
-    )
-    .map_err(|_| StatusCode::FORBIDDEN)?;
+    if !tanda_cocok(sig, encoded) {
+        return Err(StatusCode::FORBIDDEN);
+    }
     let proof: Bukti<T> = serde_json::from_slice(
         &URL_SAFE_NO_PAD
             .decode(encoded)

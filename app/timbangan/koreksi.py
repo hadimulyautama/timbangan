@@ -5,7 +5,7 @@ field kosong mempertahankan nilai lama, dan hanya perubahan nyata dikirim ke
 layanan koreksi yang memegang lock, versi, izin, audit serta sinkronisasi.
 """
 from dataclasses import fields
-from app.timbangan import service,logic,format as fmt
+from app.timbangan import hitung_rust,service,logic,format as fmt
 from app.timbangan.routes.pos import _angka, _karung
 
 LABEL={'timbang1_kg':'Timbang pertama','timbang2_kg':'Timbang kedua','nomor_polisi':'Nomor polisi','nama_sopir':'Nama sopir','supplier_id':'Pihak','pelanggan_id':'Pemilik / pelanggan','catatan':'Catatan','jumlah_karung':'Jumlah karung','tara_per_karung_kg':'Tara per karung','berat_acuan_kg':'Berat menurut dokumen','nomor_acuan':'Nomor dokumen'}
@@ -82,4 +82,4 @@ async def pratinjau(db,trx,perubahan,muatan):
     else:
         if kedua is None or trx.status_tiket=='TERBUKA':return None
         bermuatan,kosong=service._bermuatan_dan_kosong(trx.arah,pertama,float(kedua))
-    return logic.hitung(aturan=aturan,berat_bermuatan_kg=bermuatan,berat_kosong_kg=kosong,muatan=baris,tara_lain_kg=float(trx.tara_lain_kg or 0),kapasitas_kg=(await service.setelan.semua(db))['kapasitas_jembatan_kg'])
+    return (await hitung_rust.hitung(aturan=aturan,berat_bermuatan_kg=bermuatan,berat_kosong_kg=kosong,muatan=baris,tara_lain_kg=float(trx.tara_lain_kg or 0),kapasitas_kg=(await service.setelan.semua(db))['kapasitas_jembatan_kg']))[0]

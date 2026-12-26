@@ -238,6 +238,90 @@
           }
         }
       }
+    },
+    "/v1/hitung": {
+      "post": {
+        "operationId": "hitungTimbangV1",
+        "security": [
+          {
+            "signature": []
+          }
+        ],
+        "description": "Rumus timbang untuk beberapa timbangan sekaligus, tanpa membaca atau menulis database. `payload` adalah teks JSON berisi array Timbangan; tanda tangannya HMAC-SHA256 atas teks itu.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "payload"
+                ],
+                "properties": {
+                  "payload": {
+                    "type": "string",
+                    "maxLength": 262144,
+                    "contentMediaType": "application/json",
+                    "contentSchema": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Timbangan"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Satu jawaban per timbangan, urutannya sama",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "hasil"
+                        ],
+                        "properties": {
+                          "hasil": {
+                            "$ref": "#/components/schemas/HasilTimbang"
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "galat"
+                        ],
+                        "properties": {
+                          "galat": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Tanda tangan salah atau isinya terlalu besar"
+          },
+          "422": {
+            "description": "Isi tidak sesuai kontrak"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -843,6 +927,178 @@
             "additionalProperties": {
               "type": "number"
             }
+          }
+        }
+      },
+      "AngkaTeks": {
+        "type": "string",
+        "description": "Float ditulis sebagai teks supaya tidak ada bit yang hilang; `inf` sah untuk kapasitas."
+      },
+      "Timbangan": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "aturan",
+          "berat_bermuatan_kg",
+          "berat_kosong_kg",
+          "muatan",
+          "tara_lain_kg",
+          "kapasitas_kg"
+        ],
+        "properties": {
+          "aturan": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "arah",
+              "acuan",
+              "ambang_jenis",
+              "ambang_arah",
+              "ambang_nilai",
+              "ambang_investigasi_nilai"
+            ],
+            "properties": {
+              "arah": {
+                "type": "string"
+              },
+              "acuan": {
+                "type": "string"
+              },
+              "ambang_jenis": {
+                "type": "string"
+              },
+              "ambang_arah": {
+                "type": "string"
+              },
+              "ambang_nilai": {
+                "$ref": "#/components/schemas/AngkaTeks"
+              },
+              "ambang_investigasi_nilai": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/AngkaTeks"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "berat_bermuatan_kg": {
+            "$ref": "#/components/schemas/AngkaTeks"
+          },
+          "berat_kosong_kg": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AngkaTeks"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "muatan": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "jumlah_karung",
+                "tara_per_karung_kg",
+                "berat_acuan_kg"
+              ],
+              "properties": {
+                "jumlah_karung": {
+                  "type": "integer"
+                },
+                "tara_per_karung_kg": {
+                  "$ref": "#/components/schemas/AngkaTeks"
+                },
+                "berat_acuan_kg": {
+                  "$ref": "#/components/schemas/AngkaTeks"
+                }
+              }
+            }
+          },
+          "tara_lain_kg": {
+            "$ref": "#/components/schemas/AngkaTeks"
+          },
+          "kapasitas_kg": {
+            "$ref": "#/components/schemas/AngkaTeks"
+          }
+        }
+      },
+      "HasilTimbang": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "berat_bermuatan_kg",
+          "berat_kosong_kg",
+          "netto_timbangan_kg",
+          "jumlah_karung",
+          "total_tara_kg",
+          "berat_barang_kg",
+          "berat_acuan_kg",
+          "selisih_kg",
+          "selisih_persen",
+          "batas_bawah_kg",
+          "batas_atas_kg",
+          "status",
+          "keterangan"
+        ],
+        "properties": {
+          "berat_bermuatan_kg": {
+            "type": "number"
+          },
+          "berat_kosong_kg": {
+            "type": "number"
+          },
+          "netto_timbangan_kg": {
+            "type": "number"
+          },
+          "jumlah_karung": {
+            "type": "integer"
+          },
+          "total_tara_kg": {
+            "type": "number"
+          },
+          "berat_barang_kg": {
+            "type": "number"
+          },
+          "berat_acuan_kg": {
+            "type": "number"
+          },
+          "selisih_kg": {
+            "type": "number"
+          },
+          "selisih_persen": {
+            "type": "number"
+          },
+          "batas_bawah_kg": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "batas_atas_kg": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "status": {
+            "enum": [
+              "NORMAL",
+              "PERLU_PEMERIKSAAN",
+              "INVESTIGASI",
+              "KURANG",
+              "KELEBIHAN",
+              "TANPA_KONTROL"
+            ]
+          },
+          "keterangan": {
+            "type": "string"
           }
         }
       }

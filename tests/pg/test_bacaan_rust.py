@@ -72,7 +72,7 @@ async def _bandingkan(klien, monkeypatch, sakelar, kepala, alamat, **params):
 
 
 async def _jadikan_admin(mesin, o):
-    """Peran di perusahaan disamakan dengan profil lokal; bila berbeda, formulir dan Transfer memakai Python."""
+    """Rekap hanya untuk Admin perusahaan. Uji lain sengaja memakai peran yang berbeda dari profil lokalnya."""
     async with mesin() as db:
         (await db.get(AksesProdukAnggota, (o["cid"], o["uid"], TERAFLOW))).peran = P.ADMIN
         await db.commit()
@@ -155,7 +155,6 @@ async def test_rincian_pengiriman_dan_transfer(mesin, klien, rust, monkeypatch):
     """Tidak ada pembaca Python yang setara; acuannya isi tersimpan pada tiket."""
     for nama in ("REACT", "RUST"):
         monkeypatch.setenv(f"TERAFLOW_{nama}_DETAIL_TRANSFER", "1")
-    await _jadikan_admin(mesin, rust)
     p = rust["plid"]
     baris = lambda n, **k: dict(jenis_kode="BERAS", nama="Beras", jumlah_karung=86, berat_kg="4290.125", tara_per_karung_kg="0.12",  # noqa: E731
                                 satuan="karung", perintah_id=n, kode_perintah=f"DO-{n}", outgoing_item_id=n) | k
@@ -208,7 +207,6 @@ async def test_formulir_lanjut_partai_dan_timbang_kedua(mesin, klien, rust, monk
     monkeypatch.setattr(controllers, "DIST", tmp_path)
     for nama in ("REACT_TIMBANG_KEDUA", *(f"{a}_TIMBANG_KEDUA_{b}" for a in ("REACT", "RUST") for b in ("JASA", "BEBAS"))):
         monkeypatch.setenv("TERAFLOW_" + nama, "1")
-    await _jadikan_admin(mesin, rust)
     _masuk(klien, rust)
     s, p = rust["sid"], rust["plid"]
     m = ("MASUK", "GABAH_BASAH")
