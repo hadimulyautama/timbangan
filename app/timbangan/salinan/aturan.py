@@ -59,6 +59,3 @@ TERIMA = _peta(
 
 #: Salinan yang tidak boleh ditulis TeraFlow sama sekali.
 PAGAR = tuple(n for n, t in TERIMA.items() if not t.isi_saja)
-#: Tabel TeraFlow yang tidak boleh lagi ditulis di basis data PadiFlow.
-#: Kendaraan, tara, dan catatan pemakaian memang masih ditulis di sana.
-PAGAR_LAMA = tuple(n for n in KIRIM if n.startswith("timbangan_") and n != "timbangan_kendaraan")

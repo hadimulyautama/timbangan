@@ -1,7 +1,7 @@
 # TeraFlow di basis datanya sendiri
 
-Sampai 0055 TeraFlow menumpang di Postgres milik PadiFlow. Sejak 0056 ia bisa
-memakai Postgres sendiri. Kedua aplikasi hanya berbicara lewat API; tidak ada
+Sampai 0055 TeraFlow menumpang di Postgres milik PadiFlow. Sejak 26 Desember
+2026 ia memakai Postgres sendiri (`Postgres-TeraFlow`). Kedua aplikasi hanya berbicara lewat API; tidak ada
 SQL yang menyeberang.
 
 ## Siapa memiliki apa
@@ -32,34 +32,17 @@ sudah dipakai.
 data yang berbeda; `satu-basis` berarti masih menumpang. `galat=0; selisih=0`
 berarti salinannya lengkap. `umur` yang terus naik berarti sambungannya putus.
 
-## Memindahkan
+## Basis data lama
 
-Syarat: `/health` PadiFlow menyebut `penjaga=klaim` dan kedua aplikasi sudah
-memakai rilis dengan skema 0056 (TeraFlow) dan 0145 (PadiFlow).
+HMU dipindahkan sekali dengan `scripts/pindah_basis.py`, yang sudah dihapus
+sesudah selesai; terakhir ada di komit `43f0de25`. Tabel `timbangan_*` di
+basis data PadiFlow kini salinan milik PadiFlow dan dipagari. TeraFlow menolak
+menyala bila `DATABASE_URL` menunjuk ke sana (`scripts/siapkan_skema.py`).
+Tidak ada jalan kembali ke basis data lama: tiket baru hanya ada di yang baru.
 
-1. Buat cadangan Postgres yang sekarang.
-2. Buat layanan Postgres baru yang kosong di proyek yang sama. Versinya tidak
-   boleh lebih tua daripada yang sekarang.
-3. Pilih waktu tanpa truk di timbangan. Penyimpanan tiket ditahan selama
-   penyalinan.
-4. Di layanan TeraFlow, setel `TERAFLOW_DATABASE_URL` sebagai rujukan ke
-   `DATABASE_URL` Postgres baru. `DATABASE_URL` yang lama JANGAN diubah dulu:
-   itulah sumber salinannya. Terapkan.
-5. `scripts/pindah_basis.py` berjalan sebelum server menyala: menahan penulisan,
-   menyalin, mencocokkan jumlah dan isi baris, nomor urut, indeks, pemicu, dan
-   ikatan, mencoba menulis, lalu memagari tabel TeraFlow di basis data lama.
-6. Periksa kedua `/health` seperti di atas.
+## Perusahaan baru
 
-Bila salah satu langkah gagal, server baru tidak menyala, basis data lama belum
-dipagari, dan Railway tetap menjalankan server sebelumnya. Sebabnya tertulis di
-log deploy pada baris `[pindah]`. Hapus variabelnya atau perbaiki, lalu ulangi.
-
-## Kembali
-
-Hanya bisa selama belum ada tiket yang dibuat atau diubah di basis data baru:
-setel `TERAFLOW_KEMBALI=ya` (biarkan `TERAFLOW_DATABASE_URL`), terapkan. Bila
-sudah ada, skrip menolak dan menyebut jumlahnya, karena kembali akan
-menghilangkannya.
-
-Menghapus `TERAFLOW_DATABASE_URL` begitu saja sesudah pindah juga ditolak:
-server tidak mau menyala di atas basis data yang sudah ditinggalkan.
+Belum bisa dimulai dari Postgres TeraFlow yang benar-benar kosong: migrasi
+0022 menambah kolom pada `suppliers`, tabel buatan migrasi PadiFlow. Sampai itu
+dibereskan, jalannya: jalankan migrasi PadiFlow lalu TeraFlow di satu Postgres,
+kemudian pindahkan dengan skrip dari komit `43f0de25`.

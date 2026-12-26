@@ -28,6 +28,8 @@ Peta tingkat sistem — tiga modul, fondasi bersama, kepemilikan tabel, dan atur
 
 ### 2.1 Dua service, satu database
 
+> Riwayat. Sejak 26 Desember 2026 databasenya terpisah: [basis-data-sendiri.md](basis-data-sendiri.md).
+
 Modul ini berjalan sebagai **service Railway sendiri**, terpisah dari agen AI dan bot Telegram, tetapi memakai **repo, image, dan PostgreSQL yang sama**.
 
 ```
@@ -64,7 +66,7 @@ Modul ini berjalan sebagai **service Railway sendiri**, terpisah dari agen AI da
 | Hal | Aturan |
 |---|---|
 | Repo & image | Satu, dengan dua perintah start berbeda |
-| Database | Satu `DATABASE_URL`; tabel `timbangan_*`, `suppliers`, `users` dipakai bersama |
+| Database | `DATABASE_URL` sendiri; `suppliers` dan `users` adalah salinan dari PadiFlow |
 | Migrasi Alembic | Satu riwayat, tetapi **hanya service `app` yang menjalankannya saat start** — bila keduanya menjalankan, deploy bersamaan akan berebut |
 | Integrasi agen | Agen membaca tabel yang sama lewat bundel tool `timbangan`; tidak ada panggilan HTTP antar-service |
 

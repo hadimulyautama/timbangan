@@ -58,10 +58,6 @@ Header `X-TeraFlow-Klaim` pada `/health` berisi `penjaga=klaim; hidup=<jumlah ti
 - Tiket yang dihapus permanen dijawab dengan `dihapus: true` dan `tiket: null`.
 - Bobot dikirim sebagai teks desimal.
 
-## Saat basis data dipindah
-
-Lihat [basis-data-sendiri.md](basis-data-sendiri.md). `scripts/pindah_basis.py` menyetel ulang nomor transaksi di `timbangan_versi_tiket`, karena server baru menghitung dari awal.
-
 ## Mundur
 
 Skemanya tidak berubah sejak 0056, jadi kode rilis sebelumnya aman dijalankan lagi. Tabel `timbangan_klaim_selisih` tinggal sebagai riwayat masa peralihan dan tidak ditulis lagi.
